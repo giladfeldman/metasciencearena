@@ -3,7 +3,6 @@
   "title": "prereg-deviation-v1 player output (task set v2)",
   "description": "Per-dimension deviation judgements comparing the paper to the preregistration.",
   "type": "object",
-  "additionalProperties": false,
   "required": [
     "deviations"
   ],
@@ -12,7 +11,6 @@
       "type": "array",
       "items": {
         "type": "object",
-        "additionalProperties": false,
         "required": [
           "dimension",
           "deviation",

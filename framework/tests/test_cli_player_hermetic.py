@@ -410,8 +410,32 @@ def test_served_model_falls_back_to_the_largest_call_when_nothing_matches(monkey
     assert adapter.last_response_meta()["served_model"] == "some-renamed-snapshot"
 
 
-def test_run_records_carry_a_containment_block_and_legacy_ones_read_uncontrolled():
+def test_containment_verified_is_bound_to_the_probed_cli_version(monkeypatch):
+    """d-cbcd0f: a nonce probe of claude-code 2.1.224 says nothing about 2.1.316.
+
+    Every power-review pretest record (2026-11-01) said verified=True with the note
+    'nonce probe, claude-code 2.1.224' while 2.1.316 ran. A record now says verified only
+    when the version that ran is the version that was probed."""
+    for cli, probed, newer in (("claude", "2.1.224 (Claude Code)", "2.1.316 (Claude Code)"),
+                               ("codex", "codex-cli 0.162.1", "codex-cli 0.166.0")):
+        monkeypatch.setattr(hermetic, "cli_version", lambda b, v=probed: v)
+        same = hermetic.record_containment([cli, "--print"])
+        assert same["verified"] is True, cli
+        monkeypatch.setattr(hermetic, "cli_version", lambda b, v=newer: v)
+        other = hermetic.record_containment([cli, "--print"])
+        assert other["verified"] is False, cli
+        assert "not re-verified" in other["verified_note"]
+        assert hermetic._version_number(newer) in other["verified_note"]
+        assert hermetic.containment_state({"provenance": {"containment": other}}) ==             hermetic.CONTAINMENT_UNVERIFIED
+        # an unreadable version is never a match
+        monkeypatch.setattr(hermetic, "cli_version", lambda b: None)
+        assert hermetic.record_containment([cli, "--print"])["verified"] is False
+
+
+def test_run_records_carry_a_containment_block_and_legacy_ones_read_uncontrolled(monkeypatch):
     """CC3: keep and LABEL. Absence of the block is the signal, never a backfill."""
+    monkeypatch.setattr(hermetic, "cli_version",
+                        lambda b: hermetic.PROBED_CLI_VERSIONS.get(hermetic.normalise_binary(b)))
     fresh = {"provenance": {"containment": hermetic.record_containment(["claude", "--print"])}}
     assert hermetic.containment_state(fresh) == hermetic.CONTAINMENT_HERMETIC
 

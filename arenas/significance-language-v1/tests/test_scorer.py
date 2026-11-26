@@ -18,6 +18,44 @@ scorer = _load("_significance_language_scorer", "scorer.py")
 generator = _load("_significance_language_generator_s", "generator.py")
 
 
+# v3 (d-b37565): the scorer locates each quote in the task input, so it is called with the
+# envelope of the task the ground truth belongs to. These helpers keep that pairing.
+_ENVELOPES: dict = {}
+_GT_TASK: dict = {}
+_raw_generate, _raw_ground_truth = generator.generate, generator.ground_truth
+
+
+def _generate(*a, **k):
+    tasks = list(_raw_generate(*a, **k))
+    _ENVELOPES.update({t["task_id"]: t for t in tasks})
+    return tasks
+
+
+def _ground_truth(task_id, *a, **k):
+    gt = _raw_ground_truth(task_id, *a, **k)
+    _GT_TASK[id(gt)] = task_id
+    return gt
+
+
+generator.generate, generator.ground_truth = _generate, _ground_truth
+
+
+class _EnvelopeScorer:
+    """`scorer.score(out, gt)` as before, with the matching task envelope passed along."""
+
+    def __init__(self, mod):
+        self._mod = mod
+
+    def __getattr__(self, name):
+        return getattr(self._mod, name)
+
+    def score(self, out, gt, envelope=None):
+        return self._mod.score(out, gt, envelope=envelope or _ENVELOPES[_GT_TASK[id(gt)]])
+
+
+scorer = _EnvelopeScorer(scorer)
+
+
 def _oracle_output(gt, confidence=1.0):
     """A perfect player: reproduces every gold flag (span + category)."""
     return {"flags": [
@@ -140,8 +178,8 @@ def test_each_error_category_can_be_emitted():
     assert any(f["category"] == "flag_missed" for f in s_miss["findings"])
 
 
-def test_overconfident_wrong_player_loses_calibration():
-    """A player wrong with high confidence should be penalised on calibration."""
+def test_overconfident_wrong_player_shows_in_brier():
+    """v2 (d-76d165): a confident false alarm raises Brier (and costs precision)."""
     t3 = _first_tier(0, 3)
     gt = generator.ground_truth(t3["task_id"])
     text = t3["input"]["text"]
@@ -151,4 +189,50 @@ def test_overconfident_wrong_player_loses_calibration():
          "category": "marginal_significance", "confidence": 1.0}
     ]}
     s = scorer.score(out, gt)
-    assert s["breakdown"]["calibration"] < 1.0
+    assert s["breakdown"]["brier"] == 1.0
+
+
+def _task_with_flags(n=1):
+    for seed in range(5):
+        for t in generator.generate("v1", seed=seed):
+            gt = generator.ground_truth(t["task_id"])
+            if len(gt["flags"]) >= n:
+                return t, gt
+    raise AssertionError("no task with enough gold flags")
+
+
+def test_category_enters_the_composite():
+    """v2 (d-5de7ba): every category wrong at confidence 0 scored 1.0 under v1."""
+    _t, gt = _task_with_flags()
+    cats = ["marginal_significance", "spin_overclaim", "causal_overclaim",
+            "one_sided_unjustified", "p_just_over_threshold_spin"]
+    out = _oracle_output(gt, confidence=0.0)
+    for f in out["flags"]:
+        f["category"] = cats[(cats.index(f["category"]) + 1) % len(cats)]
+    s = scorer.score(out, gt)
+    assert s["breakdown"]["f1"] == 1.0 and s["primary"] == 0.0
+
+
+def test_flags_are_located_by_their_text_not_their_offsets():
+    """v2 (d-5de7ba): right text, offsets off by 8 or 20 = oracle; garbled text = miss."""
+    _t, gt = _task_with_flags()
+    for k in (8, 20, 60):
+        out = _oracle_output(gt)
+        for f in out["flags"]:
+            f["span"]["char_start"] += k
+            f["span"]["char_end"] += k
+        assert scorer.score(out, gt)["primary"] == 1.0, k
+    out = _oracle_output(gt)
+    for f in out["flags"]:
+        f["span"]["text"] = "XXXX"
+    assert scorer.score(out, gt)["primary"] == 0.0
+
+
+def test_confidence_never_changes_primary():
+    _t, gt = _task_with_flags()
+    for conf in (1.0, 0.3, 0.0):
+        assert scorer.score(_oracle_output(gt, confidence=conf), gt)["primary"] == 1.0
+    out = _oracle_output(gt)
+    for f in out["flags"]:
+        del f["confidence"]
+    assert scorer.score(out, gt)["breakdown"]["brier"] is None

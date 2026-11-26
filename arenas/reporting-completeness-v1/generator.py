@@ -86,6 +86,52 @@ _CONFUSABLE_CLEAN = {
 }
 
 
+def _vnum(task_set_version: str) -> int:
+    """`"v2"` -> 2. Every v2 change below is gated on this, so v1 regenerates as published."""
+    return int(str(task_set_version).lstrip("vV"))
+
+
+# Task set v2 (2026-11-12, d-a6994c). Mechanism fixed: "a template is keyed with a missing
+# piece although the piece is present in another form". The generator treated the `es`
+# piece as the only effect size, but two templates' `stat` piece is itself one
+# (`stat_is_effect_size` in catalogs/tests.yaml: b, r). Knocking out `es` there leaves an
+# effect size in the sentence, so v1's missing_effect_size on regression_beta
+# (rc-t4-0-s0, 1 of 25 players agreed) is miskeyed. v2 never places a defect on a template
+# that still reports the knocked-out piece; the defect moves to the next slot whose
+# template is eligible and that slot's old template stays clean (index-driven, so
+# revealed/private parity holds).
+_PIECE_STILL_IN_STAT = {"missing_effect_size": "stat_is_effect_size"}
+
+
+def _eligible(template: dict, defect) -> bool:
+    flag = _PIECE_STILL_IN_STAT.get(defect)
+    return flag is None or not template.get(flag, False)
+
+
+def _move_off_ineligible(modes: list) -> list:
+    """v2: move each defect off a template that still reports the knocked-out piece.
+
+    The defect goes to the nearest following clean (None) slot whose template is eligible,
+    cyclically; the template it left renders clean. Raises if no slot qualifies.
+    """
+    modes = list(modes)
+    n = len(modes)
+    for i in range(n):
+        tmpl, defect = modes[i]
+        if defect is None or _eligible(tmpl, defect):
+            continue
+        for step in range(1, n):
+            j = (i + step) % n
+            tj, dj = modes[j]
+            if dj is None and _eligible(tj, defect):
+                modes[j] = (tj, defect)
+                modes[i] = (tmpl, None)
+                break
+        else:
+            raise ValueError(f"no eligible slot for {defect!r} in this paragraph")
+    return modes
+
+
 def _load_tests() -> list[dict]:
     with (CATALOGS_DIR / "tests.yaml").open("r", encoding="utf-8") as f:
         return yaml.safe_load(f)
@@ -96,7 +142,8 @@ def _seed_int(*parts) -> int:
     return int(h[:16], 16)
 
 
-def _render_sentence(opt: dict, defect: str | None) -> tuple[str, dict | None]:
+def _render_sentence(opt: dict, defect: str | None, *, ci_anchor_whole_estimate: bool = False
+                     ) -> tuple[str, dict | None]:
     """Render one reported-test sentence.
 
     `defect` is one of: None (clean complete sentence), a member of DEFECT_KINDS
@@ -156,6 +203,11 @@ def _render_sentence(opt: dict, defect: str | None) -> tuple[str, dict | None]:
     if defect == "missing_ci":
         # Complete except the CI is absent.
         s = f"The effect was significant, {stat}, {p_exact}, {es}, {supported}."
+        if ci_anchor_whole_estimate:
+            # v2: the template's `stat` is itself the effect size the CI belonged to (b, r),
+            # so the estimate lacking its interval is the run from stat to es. v1 anchored on
+            # `es` alone: on rc-t6-0-s0, 9 stored answers quoted "b = 0.52" and missed.
+            return s, {"sub": f"{stat}, {p_exact}, {es}", "category": defect}
         return s, {"sub": f"{es}", "category": defect}
 
     if defect == "missing_df":
@@ -203,14 +255,18 @@ def _resolve_span(paragraph: str, sentence_start: int, sub: str) -> dict:
     return {"text": sub, "char_start": local, "char_end": local + len(sub)}
 
 
-def _assemble(task_id, tier, sentences_modes, rng, split, visibility) -> tuple[dict, dict]:
+def _assemble(task_id, tier, sentences_modes, rng, split, visibility,
+              task_set_version: str = "v1") -> tuple[dict, dict]:
     """sentences_modes: list of (test_template, defect_or_None)."""
+    v2 = _vnum(task_set_version) >= 2
     parts: list[str] = []
     pending_spans: list[tuple[int, str, str]] = []  # (sentence_index, sub, category)
     for test in sentences_modes:
         template, defect = test
         opt = rng.choice(template["value_options"])
-        sentence, span_meta = _render_sentence(opt, defect)
+        sentence, span_meta = _render_sentence(
+            opt, defect,
+            ci_anchor_whole_estimate=v2 and bool(template.get("stat_is_effect_size")))
         sent_idx = len(parts)
         parts.append(sentence)
         if span_meta is not None:
@@ -236,7 +292,8 @@ def _assemble(task_id, tier, sentences_modes, rng, split, visibility) -> tuple[d
     envelope = {
         "task_id": task_id,
         "arena_id": "reporting-completeness-v1",
-        "task_set_version": "v1",
+        # v1 wrote the literal "v1" here; the argument is "v1" for v1, so v1 is unchanged.
+        "task_set_version": task_set_version,
         "split": split,
         "visibility": visibility,
         "difficulty": {"tier": tier, "n_defects": n_defects},
@@ -259,10 +316,20 @@ def generate(task_set_version: str, seed: int, split: str = "revealed"):
     n = len(tests)
     n_kinds = len(DEFECT_KINDS)
 
+    v2 = _vnum(task_set_version) >= 2
+
     def emit(tier, idx, sentences_modes):
-        tid = f"rc-t{tier}-{idx}-s{seed}"
+        if v2 and split != "revealed":
+            # v1 put the seed in every task id; a private id would then carry the 128-bit
+            # private seed into every run record. v2: a one-way digest instead.
+            tag = hashlib.sha256(f"rc-private-id|{task_set_version}|{seed}".encode("utf-8")).hexdigest()[:12]
+            tid = f"rc-t{tier}-{idx}-h{tag}"
+        else:
+            tid = f"rc-t{tier}-{idx}-s{seed}"
         rng = random.Random(_seed_int(task_set_version, seed, tier, idx))
-        env, gt = _assemble(tid, tier, sentences_modes, rng, split, visibility)
+        if v2:
+            sentences_modes = _move_off_ineligible(sentences_modes)
+        env, gt = _assemble(tid, tier, sentences_modes, rng, split, visibility, task_set_version)
         _GROUND_TRUTH_CACHE[tid] = gt
         return env
 

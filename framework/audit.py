@@ -872,15 +872,16 @@ def resolve_task_set_version(arena_dir: Path, explicit: str | None = None) -> st
     """
     if explicit:
         return explicit
-    try:
-        import yaml
+    import yaml
 
-        from framework.discovery import resolve_task_set_version as _resolve
+    from framework.discovery import resolve_task_set_version as _resolve
 
-        manifest = yaml.safe_load((arena_dir / "arena.yaml").read_text(encoding="utf-8")) or {}
-        return _resolve(manifest)
-    except Exception:
-        return "v1"
+    # No fallback (d-614c94): this used to return "v1" on ANY exception -- an unreadable
+    # manifest or a ladder with no current version was audited at v1, the same silent
+    # default the build had. An arena whose current version cannot be resolved now fails
+    # the audit loudly.
+    manifest = yaml.safe_load((arena_dir / "arena.yaml").read_text(encoding="utf-8")) or {}
+    return _resolve(manifest)
 
 
 def load_arena_records(arena_dir: Path, task_set_version: str = "v1") -> list[dict]:

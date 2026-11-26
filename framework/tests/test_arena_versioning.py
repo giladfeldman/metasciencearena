@@ -28,6 +28,7 @@ from framework.discovery import (
     ArenaDiscoveryError,
     is_frozen,
     load_arena,
+    publishable_versions,
     resolve_task_set_version,
     task_set_status,
     version_ladder,
@@ -45,18 +46,49 @@ def _manifest(entries: list[dict]) -> dict:
 # --- resolution --------------------------------------------------------------
 
 
-def test_legacy_ladder_resolves_to_the_last_entry():
-    """An arena that declares no status keeps the old behaviour exactly.
+def test_one_entry_legacy_ladder_is_current():
+    """A one-entry ladder with no status is unambiguous: that entry is current."""
+    m = _manifest([{"version": "v1", "n_tasks": 10, "released_on": "2026-01-01"}])
+    assert resolve_task_set_version(m) == "v1"
+    assert [v["status"] for v in version_ladder(m)] == ["current"]
 
-    19 of 22 arenas are in this state; changing what they resolve to would have
-    silently re-pointed the whole leaderboard.
-    """
+
+def test_multi_entry_ladder_without_status_is_refused():
+    """d-614c94: "the last entry is current" with several entries is a default, and
+    declaring a new version used to silently re-point the board. Now it is refused."""
     m = _manifest([
         {"version": "v1", "n_tasks": 10, "released_on": "2026-01-01"},
         {"version": "v2", "n_tasks": 10, "released_on": "2026-02-01"},
     ])
-    assert resolve_task_set_version(m) == "v2"
-    assert [v["status"] for v in version_ladder(m)] == ["superseded", "current"]
+    with pytest.raises(ArenaDiscoveryError):
+        version_ladder(m)
+    with pytest.raises(ArenaDiscoveryError):
+        resolve_task_set_version(m)
+
+
+def test_no_current_version_is_refused_not_defaulted_to_v1():
+    """resolve_task_set_version used to return "v1" when nothing was current."""
+    with pytest.raises(ArenaDiscoveryError):
+        resolve_task_set_version(_manifest([]))
+    m = _manifest([{"version": "v1", "n_tasks": 1, "released_on": "2026-01-01", "status": "frozen"}])
+    with pytest.raises(ArenaDiscoveryError):
+        resolve_task_set_version(m)
+
+
+def test_publishable_versions_allowlist():
+    """Mirror of publication.mjs::isPublishable: draft never, history only with records."""
+    from framework.discovery import is_publishable, publishable_versions
+    m = _manifest([
+        {"version": "v1", "n_tasks": 1, "released_on": "2026-01-01", "status": "superseded"},
+        {"version": "v2", "n_tasks": 1, "released_on": "2026-01-02", "status": "frozen"},
+        {"version": "v3", "n_tasks": 1, "released_on": "2026-01-03", "status": "current"},
+        {"version": "v4", "n_tasks": 1, "released_on": "2026-01-04", "status": "draft"},
+    ])
+    with_records = {"v1", "v4"}
+    assert [v["version"] for v in publishable_versions(m, lambda v: v in with_records)] == ["v1", "v3"]
+    assert is_publishable({"status": "draft"}, True) is False
+    assert is_publishable({"status": "bogus"}, True) is False
+    assert is_publishable({"status": "current"}, False) is True
 
 
 def test_status_beats_position():
@@ -190,9 +222,16 @@ def test_python_resolution_matches_the_published_index():
             f"{arena_id}: Python resolves {resolved} but the published index "
             f"advertises {entry['task_set_version']}"
         )
-        assert [v["version"] for v in version_ladder(manifest)] == \
+        runs = path.parent / "runs"
+
+        def has_records(v, runs=runs):
+            d = runs / v
+            return d.is_dir() and any(p.stat().st_size > 0 for p in d.glob("*.jsonl")
+                                      if "__rescored" not in p.name)
+
+        assert [v["version"] for v in publishable_versions(manifest, has_records)] == \
             [v["version"] for v in entry.get("task_set_versions", [])], \
-            f"{arena_id}: ladder disagrees with the published one"
+            f"{arena_id}: published ladder disagrees with the publishable one"
         checked += 1
     assert checked > 0, "no arenas compared -- a vacuous pass would prove nothing"
 

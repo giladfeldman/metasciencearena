@@ -450,13 +450,20 @@ def _difficulty_breakdown(focal_records: list[dict], envelopes_by_task: dict[str
         return {"by_axis": {}}
 
     by_axis: dict[str, dict[Any, list[float]]] = defaultdict(lambda: defaultdict(list))
+    # COVERAGE (d-a3a8c7): only tasks whose envelope is published (the public key) carry a
+    # difficulty, so on a universe task set (342 public of 592) the breakdown covers part of
+    # the scored records. Both counts are published so the part is never read as the whole.
+    n_scored = n_with_difficulty = 0
     for r in focal_records:
         if not _is_scored(r):
             continue
+        n_scored += 1
         env = envelopes_by_task.get(r["task_id"])
         if not env:
             continue
         diff = env.get("difficulty", {})
+        if diff:
+            n_with_difficulty += 1
         primary = float(r["score"]["primary"])
         for axis, value in diff.items():
             by_axis[axis][value].append(primary)
@@ -468,7 +475,7 @@ def _difficulty_breakdown(focal_records: list[dict], envelopes_by_task: dict[str
             mean = sum(primaries) / len(primaries)
             rows.append({"value": value, "n_scored": len(primaries), "primary_mean": mean})
         out[axis] = rows
-    return {"by_axis": out}
+    return {"by_axis": out, "n_scored_records": n_scored, "n_scored_with_difficulty": n_with_difficulty}
 
 
 def _vs_competitors(

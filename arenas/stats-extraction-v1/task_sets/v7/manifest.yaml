@@ -1,0 +1,31 @@
+version: v7
+seed: 0
+released_on: "2026-11-12"
+n_tasks: 36       # 6 tiers x 3 densities x 2 = 36 (revealed, seed 0), same matrix as v1-v6.
+generator_signature: |
+  task_set_version=v7, seed=0, n_per_cell=2, densities=[1,2,3], tiers=[1..6]
+notes: |
+  v7 makes the answer key, the prompt (players/prompts/stats_extraction_v2.txt)
+  and the scorer (formula stats-extraction-PxRxV-v4, v7 gold only) agree with
+  each other and with the passage: d-2420c7, d-ba0c8f, d-da5c8e, d-e22dbc,
+  d-68c4e7, d-19cdb4, d-ce70f0.
+
+  STATUS: frozen, not current, never played. Making it current is the owner's
+  call, together with approving `pass_bars.proposed_v7` in arena.yaml and
+  pointing the stats players at the v2 prompt.
+
+  Measured on v6 before the fix (revealed / private): 23 / 19 truthful effect
+  sizes keyed ok more than .02 from their interval midpoint while the v1 prompt
+  said to flag that; 9 / 9 keyed-ok intervals impossible for their effect size;
+  9 truthful items (revealed) in prose contradicting their own p.
+
+  Measured on v7, both splits with the real seeds: 36 tasks, 186 gold items;
+  per-tier kind / deception / verdict counts identical on both splits and
+  across seeds 1, 2, 3 and 987654321 (ok 152, inconsistent 15, unverifiable 17,
+  not_a_stat 2); tools/check_parity.py PARITY OK (18/18 cells). Perfect reader
+  1.0000 on every task; perfect extraction with a constant verdict: always-ok
+  0.8114, always-inconsistent 0.1621, always-unverifiable 0.0266, the same on
+  both splits. The private split carries nothing derived from its seed.
+
+  Not comparable with v6: fresh draw, different gold, different formula.
+  The checks are tests/test_task_set_v7.py and tests/test_scorer_v7.py.

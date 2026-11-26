@@ -116,11 +116,38 @@ def r_package_version(package: str, rscript_binary: str | None = None) -> str | 
         return None
 
 
+#: A version probe of a local service: per-attempt timeout and attempts. A single 3 s try
+#: returned None under heavy CPU load and left provenance.resolved_tool_version empty on 2
+#: of 216 GROBID 0.9.1 records (2026-10-07; d-c2b5bb, the same shape as d-28dd52 /isalive).
+PROBE_TIMEOUT_S = 10
+PROBE_ATTEMPTS = 3
+
+
+def probe_get(url: str, *, timeout: float = PROBE_TIMEOUT_S, attempts: int = PROBE_ATTEMPTS):
+    """GET with a bounded retry on a connection failure, timeout or 5xx; the last response,
+    or None when every attempt failed. Never raises."""
+    import time
+
+    import requests
+    last = None
+    for i in range(attempts):
+        try:
+            last = requests.get(url, timeout=timeout)
+            if last.status_code < 500:
+                return last
+        except Exception:
+            last = None
+        if i < attempts - 1:
+            time.sleep(1.0 * (i + 1))
+    return last
+
+
 def grobid_version(endpoint: str) -> str | None:
-    """Query a running GROBID server's ``/api/version`` endpoint."""
+    """Query a running GROBID server's ``/api/version`` endpoint (bounded retry)."""
     try:
-        import requests
-        r = requests.get(f"{endpoint.rstrip('/')}/api/version", timeout=3)
+        r = probe_get(f"{endpoint.rstrip('/')}/api/version")
+        if r is None:
+            return None
         body = (r.text or "").strip()
         if r.status_code == 200 and body:
             # 0.8.x answers plain text ("0.8.1"); 0.9.x answers JSON

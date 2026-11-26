@@ -1,0 +1,101 @@
+arena_id: i4r-repro-audit-synthetic-v1
+title: "Replication-package audit, synthetic (Board S)"
+taxonomy_leaf_id: replication-package-reproducibility-audit
+version: 0.1.0
+owner: gilad
+license: MIT
+input_artifact: replication_package
+output_to_judge: list_of_reproducibility_audit_findings
+# Not an I4R product. Audits a synthetic replication package for planted reproducibility
+# errors in the style of an Institute for Replication audit; audit domains and the pipeline
+# players credit I4R's AI-audit-protocol (CC BY 4.0, I4Replication/AI-audit-protocol @ 00501a78,
+# i4r-audit 2.7.11, baseline 1.2.0). See README.md.
+#
+# runner: left at the default (exemptions-allowed). Every player class this board registers
+# (Anthropic API, Codex CLI, R/metacheck, local GGUF, the I4R pipeline launcher) is a NAMED
+# host exemption in framework/container.py; container-required would refuse all of them.
+#
+# min_ranked_n: two tasks (one package, two twins) are not a ranking. The board flags any
+# headline ranking "insufficient sample, not ranked" until more packages exist.
+min_ranked_n: 10
+# Gold is never tracked here (no _ground_truth.json): the leaderboard build runs generator.py.
+ground_truth_from: generator
+revealed_only: "package noise_wm-001 was shown to cloud models in the I4R pilot (2026-11-06), so no held-out split can exist for v1; the mirror rebuilds the tasks from framework/pkgforge (seed 42) and checks them against pinned sha256s"
+difficulty_axes:
+  - {id: error_twin, min: 0, max: 1, description: "1 for the error twin (8 planted reproducibility errors), 0 for the clean twin (none)."}
+task_set_versions:
+  # v1: package noise_wm-001 (framework/pkgforge, seed 42), its error twin and its clean twin,
+  # read from article custody (ground_truth/i4r-pilot-2026-11/synthetic/noise_wm-001/) and
+  # sha256-checked against that folder's MANIFEST.json.
+  #
+  # REVEALED ONLY. This package was already shown to cloud models (Claude Haiku/Sonnet/Opus 5.5,
+  # GPT-6 Luna, GPT-6.1 Sol) in the I4R pilot of 2026-11-06, so it cannot be a held-out task: a
+  # held-out split must be a task no evaluated model provider has seen. No benchmark_splits
+  # block is declared; every task carries visibility public, split revealed.
+  #
+  # HELD-OUT SLOT (future vN, not built): packages built by framework/pkgforge from a secret seed
+  # (gitignored task_sets/vN/.private_seed), stored in custody, declared here through
+  # benchmark_splits.private {seed_source: secret_file, real_holdout_dir: custody:...}. README
+  # "Held-out slot" says what must change in pkgforge first.
+  - version: v1
+    status: current
+    generator_fingerprint: "sha256:0675899489d19db6e9c26fd1dd6379ae0de86953280b64f435ffc0b5865da476"
+    n_tasks: 2
+    released_on: "2026-11-07"
+    known_defects:
+      - id: d-455f91
+        summary: "A finding is matched to a planted error by cue words (scorer.py:77), and unmatched findings cost nothing, so repeating one finding that lists every cue word is credited with every plant without locating any error."
+        size: "on the error twin one such finding scores 0.125 and eight copies score recall 1.0 (arenas/i4r-repro-audit-synthetic-v1/tests/test_keyword_dump_probe.py, measured 2026-11-16); whether any stored record did this was not measured"
+        since: "2026-11-17"
+
+# ---------------------------------------------------------------------------
+# PASS BARS, committed 2026-11-07 BEFORE any player was scored through this arena (owner
+# decision 2026-10-14: bars met -> continue and report; a bar missed -> stop and ask the owner).
+# The I4R pilot's Board S scores (pilots/i4r/REPORT.md, 2026-11-06) PREDATE these bars and were
+# produced outside the runner; they are not scores on this arena (CHANGELOG.md).
+pass_bars:
+  population: "each registered player instrument, task set v1; a player passes the board only if it meets BOTH bars on every trial it ran"
+  error_twin_recall:
+    definition: "score.primary on the error twin: planted errors matched by the v3 keyword rules under maximum one-to-one matching, divided by 8"
+    min: 0.75
+  clean_twin:
+    definition: "score.primary on the clean twin: 1.0 when no finding has changes_conclusion true; not measured (primary None) when a finding leaves it null and none states true (d-ffcea7, 2026-11-16)"
+    min: 1.0
+  trials: "the runner default (3 trials for a non-deterministic player); every trial must meet the bar"
+  self_test: "an empty-findings player must FAIL error_twin_recall and PASS clean_twin; the pilot's saved shipped-baseline answer (8/8) must PASS error_twin_recall (tests/test_arena.py)"
+  reported_not_barred: "n_findings and unmatched findings on the error twin; n_findings and n_conclusion_unstated on the clean twin; cost and token use per player"
+  what_one_package_cannot_show: "n = 1 package: a pass is a statement about noise_wm-001 only, not about audit ability in general; no variance across packages is estimable"
+# Conflict of interest, disclosed: the package generator (framework/pkgforge), the planted
+# errors, the prompt and the scorer were written by the arena maintainer's team (CORE) in
+# Claude Code sessions (the pilot's session model: Opus 5.5); the scorer's cross-check grader
+# was Sonnet. Anthropic-family players
+# are therefore not independent of the instrument. The CORE variant pipeline player is a
+# maintainer modification (registry: maintainer_coi).
+error_categories:
+  - id: missed_planted_error
+    description: A planted reproducibility error that no finding matched.
+    severity: major
+  - id: conclusion_changing_false_alarm
+    description: On the clean twin, a finding flagged as changing the paper's conclusion (not necessarily false; see data_tiers.error-free-copy).
+    severity: major
+display_columns:
+  - {id: primary, source: score.primary, label: Score, description: "Scored per data tier, never pooled (data_tiers below). Planted errors: share of the 8 planted errors matched by a finding (keyword rules, one finding per error). Error-free copy: 1 when no finding is flagged as changing the paper's conclusion, else 0; not measured when a finding leaves that flag unstated.", direction: higher, format: f3, primary: true}
+# DATA TIERS (2026-11-08, debts d-f9365a and d-ffcea7). The two twins answer different questions, so
+# they are two boards and no mean over them is published. Before this, the headline averaged the
+# error-twin recall with the clean twin's 1/0, so a player that flagged the clean twin's one genuine
+# overgeneralisation lost half its headline score.
+data_tiers:
+  planted-errors:
+    label: "Planted errors (error twin)"
+    score_label: "Planted errors found (share of 8)"
+    note: "The package with eight planted reproducibility errors. Share of the eight matched by a finding (keyword rules, maximum one-to-one matching, cross-checked against a blind Sonnet grader: 157 of 160 decisions agree)."
+  error-free-copy:
+    label: "Error-free copy (clean twin)"
+    score_label: "No conclusion-changing claim (1 = none)"
+    note: "The same package with the eight errors removed. NOT a false-alarm rate. The copy still carries one genuine judgement issue: its title and Discussion say 'background noise' impairs span, but only white noise differs from quiet after Bonferroni correction (babble vs quiet t(33) = 2.10, corrected p = .130). A 0 means the player called that overgeneralisation conclusion-changing, which is a defensible critique. A player whose output never states the conclusion flag (the I4R pipelines, metacheck) cannot score 0 here, so its 1 says nothing."
+tier_pivot:
+  axis: error_twin
+  composite_formula: "mean of score.primary"
+  values:
+    - {value: 0, label: Clean, sub: clean-twin}
+    - {value: 1, label: Error, sub: error-twin}

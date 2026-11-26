@@ -164,3 +164,17 @@ def test_new_kind_deviation_is_missed_if_ignored():
         assert s["breakdown"]["fn"] == 1, f"{kind}: expected one missed deviation"
         assert s["breakdown"]["recall"] < 1.0
         assert any(f["category"] == "deviation_missed" for f in s["findings"])
+
+
+def test_confidence_is_reported_apart_and_a_missing_one_costs_nothing():
+    """v2 (d-76d165, d-ef523b): any stated confidence leaves a correct answer at 1.0 and
+    Brier carries it; v1 read a missing confidence as 0.0 and zeroed a perfect answer."""
+    gt = generator.ground_truth(next(iter(generator.generate("v1", seed=0)))["task_id"])
+    for conf in (1.0, 0.5, 0.0):
+        assert scorer.score(_oracle_output(gt, confidence=conf), gt)["primary"] == 1.0
+    assert scorer.score(_oracle_output(gt, confidence=1.0), gt)["breakdown"]["brier"] == 0.0
+    out = _oracle_output(gt)
+    for d in out["deviations"]:
+        del d["confidence"]
+    s = scorer.score(out, gt)
+    assert s["primary"] == 1.0 and s["breakdown"]["brier"] is None

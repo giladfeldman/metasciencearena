@@ -64,7 +64,9 @@ class DocpluckLibraryAdapter(PlayerAdapter):
             lambda: self._extract(pdf_bytes), timeout_s, label="docpluck text")
 
     def _extract(self, pdf_bytes: bytes) -> dict:
+        from players.adapters._extraction_guard import require_text
         raw_text, _method = self._dp.extract_pdf(pdf_bytes)
+        require_text(raw_text, tool="docpluck.extract_pdf")  # "ERROR: ..." or empty (d-6b83c5)
 
         # Pass the pdfplumber layout so docpluck's F0 step strips running
         # headers/footers and separates footnotes out of the body. Resolve
@@ -101,6 +103,7 @@ class DocpluckLibraryAdapter(PlayerAdapter):
         else:
             body = normalized
 
+        require_text(body, tool=f"docpluck.normalize_text({self.docpluck_level})")
         return {
             "full_text": body,
             "pages": [body],

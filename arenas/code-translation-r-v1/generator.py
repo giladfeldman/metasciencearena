@@ -68,6 +68,58 @@ def _codebook(dataset_name: str) -> list[dict]:
     return out
 
 
+GOLD_V2_DIR = SRC_DIR / "gold_v2"
+DEFINITIONS_V2 = SRC_DIR / "statistic_definitions_v2.yaml"
+
+
+def is_v2(task_set_version: str) -> bool:
+    """Task set v2 and later use per-language gold, defined statistics and the package gate.
+
+    v1 stays byte-identical: every v2 behaviour below is reached only through this test.
+    """
+    if task_set_version == "v1":
+        return False
+    if task_set_version == "v2":
+        return True
+    raise ValueError(f"unknown task set version for code-translation-r-v1: {task_set_version!r}")
+
+
+def load_gold_v2(analysis_id: str, lang: str) -> dict | None:
+    """v2 gold FOLLOWS THE SOURCE LANGUAGE (d-a94716).
+
+    Stata: what Stata 19 itself computes from the verbatim script
+    (tools/build_gold_stata.py -> gold_v2/<analysis>.stata.json). SPSS: the reference R
+    written to SPSS semantics (gold/<analysis>.json, the v1 file); SPSS is not installed
+    here, so those values are derived, cross-checked in PSPP (see CHANGELOG v2).
+    """
+    if lang == "stata":
+        p = GOLD_V2_DIR / f"{analysis_id}.stata.json"
+        return json.loads(p.read_text(encoding="utf-8")) if p.exists() else None
+    if lang == "spss":
+        return load_gold(analysis_id)
+    raise ValueError(f"no v2 gold source for language {lang!r}")
+
+
+def statistic_definitions(analysis_id: str | None, required: list[str],
+                          override: dict | None = None) -> dict:
+    """One definition per required statistic; a missing one is an error, never blank.
+
+    A curated analysis uses only its own table; a held-out case (analysis_id None) uses
+    its meta.yaml `statistic_definitions`, then the `_generic` table.
+    """
+    table = _load_yaml(DEFINITIONS_V2)
+    pool = dict(table.get(analysis_id) or {}) if analysis_id else dict(table.get("_generic") or {})
+    pool.update(override or {})
+    out = {}
+    for name in required:
+        text = str(pool.get(name) or "").strip()
+        if not text:
+            raise ValueError(f"no v2 definition for statistic {name!r} of "
+                             f"{analysis_id or 'a held-out case'}")
+        out[name] = text
+    return out
+
+
 def load_gold(analysis_id: str) -> dict | None:
     """Executed gold statistics for one analysis, or None if not built yet."""
     p = GOLD_DIR / f"{analysis_id}.json"
@@ -139,6 +191,12 @@ def generate(task_set_version: str, seed: int, split: str = "revealed") -> Itera
         if real:
             yield from _generate_held_out(task_set_version, seed, real)
             return
+        if is_v2(task_set_version):
+            # v2: without the real scripts the private split would be the public matrix
+            # with public gold under new ids - not held out at all (consult 2026-11-12 #1).
+            raise FileNotFoundError(
+                "code-translation-r v2 private split needs task_sets/v1/_held_out/ (the real "
+                "third-party scripts); it never falls back to the public matrix")
 
     for entry in _catalog():
         analysis_id = entry["id"]
@@ -151,7 +209,9 @@ def generate(task_set_version: str, seed: int, split: str = "revealed") -> Itera
             if not src.exists():
                 raise FileNotFoundError(f"missing source script: {src}")
 
-            task_id = f"xlat-{analysis_id}-{lang}-s{seed}"
+            v2 = is_v2(task_set_version)
+            task_id = (f"xlat-v2-{analysis_id}-{lang}-s{seed}" if v2
+                       else f"xlat-{analysis_id}-{lang}-s{seed}")
             envelope = {
                 "task_id": task_id,
                 "arena_id": ARENA_ID,
@@ -172,8 +232,11 @@ def generate(task_set_version: str, seed: int, split: str = "revealed") -> Itera
                     "analysis_description": entry.get("description", "").strip(),
                 },
             }
+            if v2:
+                envelope["input"]["statistic_definitions"] = statistic_definitions(
+                    analysis_id, list(required))
 
-            _GROUND_TRUTH_CACHE[task_id] = {
+            gt = {
                 "analysis_id": analysis_id,
                 "source_language": lang,
                 "tier": tier,
@@ -185,7 +248,20 @@ def generate(task_set_version: str, seed: int, split: str = "revealed") -> Itera
                 "mistake_kinds": _trap_kinds(entry),
                 "gold_statistics": load_gold(analysis_id),
             }
+            if v2:
+                gt["mistake_kinds"] = _trap_kinds(entry, lang)
+                gt["gold_statistics"] = load_gold_v2(analysis_id, lang)
+                gt["gold_source"] = GOLD_SOURCE_V2[lang]
+                gt["scoring_rules"] = "v2"
+            _GROUND_TRUTH_CACHE[task_id] = gt
             yield envelope
+
+
+#: Where each language's v2 gold comes from (recorded in every v2 gold row).
+GOLD_SOURCE_V2 = {
+    "stata": "executed in Stata 19 from the verbatim source script (tools/build_gold_stata.py)",
+    "spss": "reference R written to SPSS semantics (tools/build_gold.py); SPSS not installed, cross-checked in PSPP",
+}
 
 
 def _generate_held_out(task_set_version: str, seed: int,
@@ -201,10 +277,15 @@ def _generate_held_out(task_set_version: str, seed: int,
         case_id = case["_dir"].name
         lang = case["source_language"]
         lang_axis = 1 if lang == "spss" else 2
-        task_id = f"xlat-holdout-{case_id}-{lang}-s{seed}"
+        v2 = is_v2(task_set_version)
+        # v2: the case folder's name never enters an id (ids reach run records and
+        # dumps); an opaque hash of it does. v1 ids are unchanged.
+        label = _opaque_case_id(case_id) if v2 else case_id
+        # v2: a held-out id carries no seed (a 128-bit secret must not reach a record).
+        task_id = (f"xlat-v2-holdout-{label}-{lang}-private" if v2
+                   else f"xlat-holdout-{case_id}-{lang}-s{seed}")
         required = list(case.get("gold_statistics") or case["_gold"].keys())
-
-        yield {
+        env = {
             "task_id": task_id,
             "arena_id": ARENA_ID,
             "task_set_version": task_set_version,
@@ -220,9 +301,13 @@ def _generate_held_out(task_set_version: str, seed: int,
                 "analysis_description": (case.get("description") or "").strip(),
             },
         }
+        if v2:
+            env["input"]["statistic_definitions"] = statistic_definitions(
+                None, required, case.get("statistic_definitions"))
+        yield env
 
-        _GROUND_TRUTH_CACHE[task_id] = {
-            "analysis_id": f"holdout-{case_id}",
+        gt = {
+            "analysis_id": f"holdout-{label}",
             "source_language": lang,
             "tier": int(case["tier"]),
             # Real cases carry their OWN data file; dataset_csv() resolves it.
@@ -235,9 +320,20 @@ def _generate_held_out(task_set_version: str, seed: int,
             "mistake_kinds": list(case.get("mistake_kinds") or []),
             "gold_statistics": case["_gold"],
         }
+        if v2:
+            # A held-out case's gold.json is built from its own verified reference in
+            # its own source language, so it already follows that language.
+            gt["gold_source"] = "held-out case gold.json (reference in the case's source language)"
+            gt["scoring_rules"] = "v2"
+        _GROUND_TRUTH_CACHE[task_id] = gt
 
 
-def _trap_kinds(entry: dict) -> list[str]:
+def _opaque_case_id(case_id: str) -> str:
+    import hashlib
+    return hashlib.sha256(case_id.encode("utf-8")).hexdigest()[:10]
+
+
+def _trap_kinds(entry: dict, lang: str | None = None) -> list[str]:
     """Stable trap labels per analysis, for parity matching.
 
     Derived from the tier rather than parsed out of the prose in catalog.yaml,
@@ -255,7 +351,16 @@ def _trap_kinds(entry: dict) -> list[str]:
         7: ["pairwise_vs_listwise"],
         8: ["frequency_weight_state"],
         9: ["split_file_state"],
-    }[entry["tier"]]
+    }[entry["tier"]] + (LANGUAGE_TRAPS_V2.get((entry["id"], lang), []) if lang else [])
+
+
+#: v2 only: traps that exist in ONE source language. Stata's numeric missing (.) is
+#: larger than every number, so `keep if hours >= 20` KEEPS missing hours; SPSS
+#: SELECT IF drops them. Every (analysis, language) pair whose gold differs between
+#: the two languages must be listed here (tests/test_v2_source_language_gold.py).
+LANGUAGE_TRAPS_V2: dict[tuple[str, str], list[str]] = {
+    ("pipeline_select_model", "stata"): ["stata_missing_sorts_above_numbers"],
+}
 
 
 def ground_truth(task_id: str) -> dict:
@@ -271,8 +376,9 @@ def ground_truth(task_id: str) -> dict:
         tail = task_id.rsplit("-s", 1)
         if len(tail) == 2 and tail[1].isdigit():
             seed = int(tail[1])
+        version = "v2" if task_id.startswith("xlat-v2-") else "v1"
         for split in ("revealed", "private"):
-            for _ in generate("v1", seed, split):
+            for _ in generate(version, seed, split):
                 pass
             if task_id in _GROUND_TRUTH_CACHE:
                 break

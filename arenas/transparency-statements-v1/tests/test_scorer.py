@@ -132,13 +132,46 @@ def test_findings_use_object_anchors():
             assert isinstance(f["anchor"], dict)
 
 
-def test_calibration_component_present():
+def test_confidence_is_reported_apart():
+    """v2 (d-76d165): Brier carries confidence; omitting it no longer beats stating it."""
     t3 = _first(3)
     gt = generator.ground_truth(t3["task_id"])
     s = scorer.score(_oracle_output(gt, confidence=1.0), gt)
-    assert "calibration" in s["breakdown"]
-    # Perfect correct + full confidence => perfectly calibrated.
-    assert s["breakdown"]["calibration"] == 1.0
+    assert s["breakdown"]["brier"] == 0.0
+    for conf in (1.0, 0.6, 0.0):
+        assert scorer.score(_oracle_output(gt, confidence=conf), gt)["primary"] == 1.0
+    out = _oracle_output(gt)
+    out.pop("confidence")
+    s = scorer.score(out, gt)
+    assert s["primary"] == 1.0 and s["breakdown"]["brier"] is None
+
+
+def test_a_fabricated_statement_or_a_wrong_url_is_wrong():
+    """v2 (d-3c3cbf): the prompt asks for the statement copied and the url quoted."""
+    t1 = _first(1)
+    gt = generator.ground_truth(t1["task_id"])
+    out = _oracle_output(gt)
+    out["coi"]["statement"] = "zzz fabricated statement"
+    s = scorer.score(out, gt)
+    assert s["primary"] < 1.0
+    assert any(f["category"] == "statement_misquoted" for f in s["findings"])
+    out = _oracle_output(gt)
+    field = next(f for f in ("data", "code", "materials") if gt[f]["url"])
+    out[field]["url"] = "https://example.org/not-the-link"
+    s = scorer.score(out, gt)
+    assert s["primary"] < 1.0
+    assert any(f["category"] == "url_misquoted" for f in s["findings"])
+
+
+def test_url_and_statement_formats_a_careful_reader_would_accept():
+    t1 = _first(1)
+    gt = generator.ground_truth(t1["task_id"])
+    out = _oracle_output(gt)
+    for f in ("data", "code", "materials"):
+        if out[f]["url"]:
+            out[f]["url"] = " " + out[f]["url"].upper().replace("HTTPS://", "http://www.") + "/ "
+    out["coi"]["statement"] = "Competing interests. " + gt["coi"]["statement"]
+    assert scorer.score(out, gt)["primary"] == 1.0
 
 
 def test_each_error_category_can_be_emitted():
@@ -214,3 +247,31 @@ def test_funding_on_request_fooled_player_is_penalised():
     assert s["breakdown"]["fp"] >= 1
     assert s["breakdown"]["field_accuracy"] < 1.0
     assert any(f["category"] == "statement_false_positive" for f in s["findings"])
+
+
+def test_a_fragment_or_an_oversized_quote_is_not_the_statement():
+    """Consult 2026-11-11 (Sonnet), finding 3: containment let 4 characters of the
+    statement, or a quote far longer than it, count as "copy its statement text"."""
+    t1 = _first(1)
+    gt = generator.ground_truth(t1["task_id"])
+    field = next(f for f in ("coi", "funding") if gt[f]["present"] and len(gt[f]["statement"]) > 40)
+    statement = gt[field]["statement"]
+    for quote in (statement[:6], statement + " " + "Unrelated surrounding manuscript text. " * 4):
+        out = _oracle_output(gt)
+        out[field]["statement"] = quote
+        s = scorer.score(out, gt)
+        assert s["primary"] < 1.0, quote
+        assert any(f["category"] == "statement_misquoted" for f in s["findings"])
+
+
+def test_a_doi_link_through_dx_doi_org_is_the_same_link():
+    """Consult 2026-11-11 (Sonnet), finding 4: dx.doi.org and doi.org resolve the same DOI."""
+    for t in generator.generate("v1", seed=0):
+        gt = generator.ground_truth(t["task_id"])
+        field = next((f for f in ("data", "code", "materials", "prereg")
+                      if (gt[f].get("url") or "").startswith("https://doi.org/")), None)
+        if field:
+            break
+    out = _oracle_output(gt)
+    out[field]["url"] = gt[field]["url"].replace("https://doi.org/", "https://dx.doi.org/")
+    assert scorer.score(out, gt)["primary"] == 1.0

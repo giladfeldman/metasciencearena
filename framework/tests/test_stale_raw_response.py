@@ -44,6 +44,11 @@ def test_a_raising_container_call_exposes_no_previous_telemetry(monkeypatch):
     "TimeoutExpired: Command '['docker', 'run']' timed out after 420 seconds",
     "TransportError",
     "RuntimeError: p: OpenAI-compatible endpoint returned HTTP 429: quota",
+    # A CONTAINED player (framework/container.py) adds one `RuntimeError: ` and keeps the
+    # 429 body as its raw: retry-failed settled all 37 idv1 Groq 429s as "answered"
+    # (2026-11-17) until timeouts.CONTAINER_WRAP_PATTERN unwrapped it.
+    "RuntimeError: RuntimeError: p: OpenAI-compatible endpoint returned HTTP 429: quota",
+    "RuntimeError: ProxyError: HTTPSConnectionPool(host='api.cohere.ai', port=443): Max retries",
 ])
 def test_a_transport_failure_is_never_an_answer_even_with_a_raw(error):
     rec = {"run_id": "r1", "score": {"primary": 0.0, "breakdown": {"error": error}}}

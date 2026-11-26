@@ -163,6 +163,64 @@ class CallPlan:
     started_utc: str = field(default_factory=_utc_now)
 
 
+def _home_pattern():
+    """A regex for the home directory in any separator form (slash, backslash, or a
+    doubled backslash inside a repr or JSON), or None when there is no home to mask."""
+    try:
+        home = str(Path.home()).replace("\\", "/").rstrip("/").lower()
+    except RuntimeError:
+        return None
+    if not home:
+        return None
+    sep = r"(?:\\\\|\\|/)"
+    return re.compile(sep.join(re.escape(p) for p in home.split("/"))
+                      + r"(?=\\|/|$|[\"'\s,;\]])", re.IGNORECASE)
+
+
+def mask_home_paths(text: str) -> str:
+    """``text`` with every home-directory prefix replaced by ``~`` (d-fdd3cc).
+
+    For free text that is published -- a stored ``score.breakdown.error`` such as a
+    ``TimeoutExpired`` that quotes the CLI's absolute path -- where ``portable_argv``'s
+    per-argument handling does not apply."""
+    pat = _home_pattern()
+    return pat.sub("~", text) if pat is not None and isinstance(text, str) else text
+
+
+def portable_argv(argv: Sequence) -> list:
+    """The argv as recorded: the binary by name, not its absolute path (d-ff8edb).
+
+    ``shutil.which`` resolves ``claude`` to ``C:/Users/<account>/.local/bin/claude.EXE``,
+    and the call_config built from this block is published, so the OS account name reached
+    the public site. Any other absolute path under the home directory keeps only ``~/...``.
+    """
+    try:
+        home = str(Path.home()).replace("\\", "/").rstrip("/").lower()
+    except RuntimeError:
+        home = ""
+    # A home path embedded in an argument (``--settings=<home>/x``, a JSON blob whose
+    # backslashes are doubled) names the account too (sciencearena-review 2026-11-08).
+    embedded = None
+    if home:
+        sep = r"(?:\\\\|\\|/)"
+        embedded = re.compile(sep.join(re.escape(p) for p in home.split("/"))
+                              + r"(?=\\|/|$|[\"'\s,;])", re.IGNORECASE)
+    out = []
+    for i, a in enumerate(argv):
+        if isinstance(a, str) and os.path.isabs(a):
+            norm = a.replace("\\", "/")
+            if i == 0:
+                out.append(Path(norm).name)
+                continue
+            if home and norm.lower().startswith(home + "/"):
+                out.append("~" + norm[len(home):])
+                continue
+        if isinstance(a, str) and embedded is not None:
+            a = embedded.sub("~", a)
+        out.append(a)
+    return out
+
+
 def prepare(argv: Sequence[str], *, effort: str | None, purpose: str,
             cwd: str | Path | None = None, allow_tools: Sequence[str] = (),
             effort_reason: str | None = None, extra_env: dict[str, str] | None = None,
@@ -209,8 +267,8 @@ def prepare(argv: Sequence[str], *, effort: str | None, purpose: str,
         "binary": binary,
         "cli_version": hermetic.cli_version(binary) if binary else None,
         # A prompt passed as an argument (agy, cursor-agent) is replaced by its digest.
-        "argv": [f"<redacted sha256={hashlib.sha256(a.encode('utf-8')).hexdigest()[:16]} chars={len(a)}>"
-                 if a in set(redact) else a for a in hardened],
+        "argv": portable_argv([f"<redacted sha256={hashlib.sha256(a.encode('utf-8')).hexdigest()[:16]} chars={len(a)}>"
+                               if a in set(redact) else a for a in hardened]),
         "cwd_purpose": purpose,
         "env_var_names": sorted(env),
         "env_pinned": {k: env[k] for k in sorted({*hermetic.PINNED_ENV, *(extra_env or {})}) if k in env},

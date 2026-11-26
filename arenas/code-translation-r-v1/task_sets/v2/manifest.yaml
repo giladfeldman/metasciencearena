@@ -1,0 +1,27 @@
+version: v2
+seed: 0
+released_on: "2026-11-12"
+# staged: arena.yaml marks v2 frozen, so no records until the owner approves the pass bars
+n_tasks: 18             # revealed: 9 analyses x SPSS, Stata (the private split, the real held-out cases, is not counted here, as in v1)
+generator_signature: |
+  task_set_version=v2, revealed_seed=0, analyses=9, languages=2, tiers=[1..9],
+  task ids xlat-v2-<analysis>-<lang>-s<seed>; held-out ids carry an opaque hash, never the case name
+notes: |
+  Fixes d-a94716. Three changes, each gated on the task set version (v1 regenerates
+  byte-identically and keeps its fingerprint):
+
+  1. Gold follows the source language. Stata gold is EXECUTED in Stata 19 from the
+     verbatim do-file (tools/build_gold_stata.py -> source_scripts/gold_v2/). SPSS gold
+     is the reference R written to SPSS semantics (source_scripts/gold/, as in v1); SPSS
+     is not installed, so it is derived, and was cross-checked by running the SPSS
+     scripts in PSPP (agreement at PSPP's printed precision; PSPP needed two syntax
+     edits: no REGRESSION /MISSING subcommand, GLM for UNIANOVA). The two languages'
+     gold differ on one task: pipeline_select_model, where Stata keeps the rows whose
+     hours is missing.
+  2. Every required statistic is defined in input.statistic_definitions
+     (source_scripts/statistic_definitions_v2.yaml).
+  3. The harness enforces the package list the v2 prompt states
+     (r_runner.ALLOWED_PACKAGES_V2; prompt players/prompts/code_translation_r_v2.txt).
+
+  The private split reuses the real held-out corpus under task_sets/v1/_held_out
+  (gitignored); _ground_truth.json for v2 holds the revealed split only.

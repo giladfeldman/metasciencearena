@@ -23,9 +23,11 @@ ALLOWED_CONFIDENCE = {"native", "implicit-1.0", "derived"}
 # torturedcheck, repliscan, articlefinder) are listed on purpose: they are the
 # maintainer's tools most likely to be entered next (see
 # docs/design/2026-09-arena-expansion/), and must arrive flagged.
+# `core-i4r-variant` (2026-11-07) is CORE's modified fork of the I4R audit skill
+# (pilots/i4r/variant/fork.diff), a pipeline player of i4r-repro-audit-synthetic-v1.
 MAINTAINER_TOOL_FAMILIES = ("docpluck", "escimate", "effectcheck", "scimeto", "spss2rmarkdown",
                             "citelink", "referencecheck",
-                            "torturedcheck", "repliscan", "articlefinder")
+                            "torturedcheck", "repliscan", "articlefinder", "core-i4r-variant")
 
 
 class RegistryError(Exception):
@@ -57,9 +59,38 @@ def quarantine_problem(entry: dict) -> str | None:
     if rel is not None:
         if not isinstance(rel, dict) or not isinstance(rel.get("by"), str) or not rel["by"].strip():
             return "quarantine_released must be a mapping with a non-empty `by`"
-        if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", str(rel.get("on", ""))):
+        # PyYAML (YAML 1.1) reads the documented bare `on:` key as boolean True.
+        if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", str(rel.get("on", rel.get(True, "")))):
             return "quarantine_released.on must be a YYYY-MM-DD date"
     return None
+
+
+#: Retirement (d-0ceabc, d-b07546, 2026-11-16). A retired player stays in the registry so
+#: its published records keep their entry, but `framework run` refuses to select it: a
+#: quarantine says "not yet audited", it does not stop a run from billing an excluded
+#: route. `retired:` is a mapping {since: "YYYY-MM-DD", reason: str} -- `since`, not `on`:
+#: PyYAML (YAML 1.1) reads a bare `on:` key as the boolean True.
+def retired_problem(entry: dict) -> str | None:
+    import re
+
+    r = entry.get("retired")
+    if r is None:
+        return None
+    if not isinstance(r, dict) or not isinstance(r.get("reason"), str) or not r["reason"].strip():
+        return "retired must be a mapping with a non-empty `reason`"
+    if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", str(r.get("since", ""))):
+        return "retired.since must be a YYYY-MM-DD date"
+    return None
+
+
+def refuse_retired(entries: list[dict]) -> None:
+    """Raise if any selected entry is retired; names every one, with its reason."""
+    gone = [f"{e['player_id']} (retired {e['retired']['since']}: {e['retired']['reason']})"
+            for e in entries if e.get("retired")]
+    if gone:
+        raise RegistryError("refusing retired player(s): " + "; ".join(gone)
+                            + ". A retired player is not selectable for a run; lifting it is "
+                              "a deliberate registry edit.")
 
 
 def load_registry(path: Path) -> list[dict]:
@@ -86,7 +117,7 @@ def load_registry(path: Path) -> list[dict]:
             raise RegistryError(f"{path}: {entry['player_id']}: maintainer_coi must be true/false, got {entry['maintainer_coi']!r}")
         if "coi_note" in entry and not isinstance(entry["coi_note"], str):
             raise RegistryError(f"{path}: {entry['player_id']}: coi_note must be a string")
-        problem = quarantine_problem(entry)
+        problem = quarantine_problem(entry) or retired_problem(entry)
         if problem:
             raise RegistryError(f"{path}: {entry['player_id']}: {problem}")
 

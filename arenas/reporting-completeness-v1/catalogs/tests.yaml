@@ -42,6 +42,15 @@
 #                       reuses the existing pieces but OMITS `stat` entirely (a
 #                       significance claim with a p-value but no test statistic); its
 #                       clean look-alike is the ordinary complete sentence WITH stat.
+#
+# Template-level flag (task set v2+, d-a6994c):
+#   stat_is_effect_size : true when the `stat` piece ITSELF reports an effect size (an
+#                         unstandardised regression coefficient b; a correlation r), so
+#                         knocking out `es` leaves an effect size in the sentence. v2 never
+#                         places missing_effect_size on such a template, and anchors its
+#                         missing_ci on the whole estimate run (stat, p, es), because the CI
+#                         belongs to the effect size in `stat`. v1 ignores the flag (its tasks
+#                         are frozen as published; rc-t4-0-s0 is recorded miskeyed).
 
 - id: ttest_memory
   test_label: independent-samples t-test
@@ -81,6 +90,7 @@
 
 - id: corr_wellbeing
   test_label: Pearson correlation
+  stat_is_effect_size: true
   value_options:
     - stat: "r(98) = .27"
       stat_nodf: "r = .27"
@@ -153,6 +163,7 @@
 
 - id: regression_beta
   test_label: regression coefficient
+  stat_is_effect_size: true
   value_options:
     - stat: "b = 0.34, t(196) = 2.71"
       stat_nodf: "b = 0.34, t = 2.71"

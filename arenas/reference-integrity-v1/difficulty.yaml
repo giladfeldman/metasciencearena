@@ -9,10 +9,10 @@ tier:
   2:
     label: controls-only
     description: >-
-      references that LOOK suspicious (reordered author initials, DOI
-      suffixes, a cited reference that resembles an uncited one, AND the
-      confusable honest twins of the new kinds: an unusual-but-valid DOI, an
-      obscure-but-reputable venue, legitimate domain jargon) but are CLEAN.
+      references that LOOK suspicious but are CLEAN: the confusable honest
+      twins of the injected kinds (an unusual-but-valid DOI, an
+      obscure-but-reputable venue, legitimate domain jargon). From task set v2
+      every listed original also sits beside its published replication.
       The false-alarm trap: a good player must NOT flag any of them.
   3:
     label: single-injected-issue

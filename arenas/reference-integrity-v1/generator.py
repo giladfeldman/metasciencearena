@@ -25,6 +25,23 @@ must flag the defect WITHOUT false-alarming the honest look-alike.
 Gold is regenerated from the seed and served from the in-process cache (no
 external registry): the secret is the private seed, not a stored answer key. The
 revealed seed is committed in arena.yaml#benchmark_splits.
+
+Task set v2 (2026-11-12; d-e05f73, d-4010ed). v1 is frozen history: every v2 change
+below is gated on the version, and v1 still reads catalogs/references.yaml and
+catalogs/clean_controls.yaml, so its tasks regenerate byte for byte.
+  * Catalogs: catalogs/references_v2.yaml + catalogs/clean_controls_v2.yaml, every
+    record Crossref-verified (catalogs/crossref_v2.json). v1's "clean" Heliyon and
+    PLOS ONE controls carried other papers' DOIs and its SICI control did not resolve.
+  * Replications: an original whose known replication the catalog records is ALWAYS
+    listed with that replication, except when the generator injects
+    replication_uncited. v1 drew such originals as clean filler without their
+    replication and keyed them clean (the clean branch of _render_reference vs its
+    replication_uncited branch).
+  * No answer in the surface: reference ids are opaque (`R<nn>`, drawn per task) instead
+    of `<catalog id>__r<slot>` (the catalog id, the `cc_` prefix of every clean control,
+    and the slot, which with the tier fixes the injected kind); metadata_mismatch
+    swaps in another real first author or shifts the year, instead of writing
+    "Mismatch, X." or appending " (revised)".
 """
 from __future__ import annotations
 
@@ -74,14 +91,24 @@ _CONTROL_POOLS = {
 }
 
 
-def _load_catalog() -> list[dict]:
-    with (CATALOGS_DIR / "references.yaml").open("r", encoding="utf-8") as f:
+#: Task-set versions that keep the original (v1) behaviour, byte for byte.
+_LEGACY_VERSIONS = frozenset({"v1"})
+
+
+def _is_legacy(task_set_version: str) -> bool:
+    return task_set_version in _LEGACY_VERSIONS
+
+
+def _load_catalog(task_set_version: str = "v1") -> list[dict]:
+    name = "references.yaml" if _is_legacy(task_set_version) else "references_v2.yaml"
+    with (CATALOGS_DIR / name).open("r", encoding="utf-8") as f:
         return yaml.safe_load(f)
 
 
-def _load_clean_controls() -> dict[str, list[dict]]:
+def _load_clean_controls(task_set_version: str = "v1") -> dict[str, list[dict]]:
     """Load the clean-control look-alike pools (the honest twins of new kinds)."""
-    with (CATALOGS_DIR / "clean_controls.yaml").open("r", encoding="utf-8") as f:
+    name = "clean_controls.yaml" if _is_legacy(task_set_version) else "clean_controls_v2.yaml"
+    with (CATALOGS_DIR / name).open("r", encoding="utf-8") as f:
         return yaml.safe_load(f) or {}
 
 
@@ -136,7 +163,8 @@ def _corrupt_doi(doi: str, rng: random.Random) -> str:
     return doi[:cut]
 
 
-def _render_reference(entry: dict, ref_id: str, kind: str | None, rng: random.Random):
+def _render_reference(entry: dict, ref_id: str, kind: str | None, rng: random.Random,
+                      mismatch_authors: list[str] | None = None):
     """Render one reference dict + its gold record + any extra in_text markers.
 
     Returns (reference_dict_or_None, extra_marker_ids, gold_record).
@@ -158,6 +186,25 @@ def _render_reference(entry: dict, ref_id: str, kind: str | None, rng: random.Ra
         # The arena marks the DOI retracted (it knows; it injected the flag).
         ref["doi"] = ref["doi"] + "  [RETRACTED]"
         gold = {"reference_id": ref_id, "issue_kind": "retracted", "flagged": True}
+        return ref, [], gold
+
+    if kind == "metadata_mismatch" and mismatch_authors is not None:
+        # v2+: alter ONE field the way a miscopied reference really is wrong, with no
+        # marker in the text. v1's "Mismatch, X." author and " (revised)" title named
+        # the answer in the input (d-e05f73). `mismatch_authors` is the first authors
+        # of the OTHER catalog entries: a real name, just not this paper's.
+        field = rng.choice(["authors", "year"])
+        if field == "authors":
+            ref["authors"][0] = rng.choice(mismatch_authors)
+        else:
+            ref["year"] = entry["year"] + rng.choice([-2, -1, 1, 2, 3])
+        gold = {
+            "reference_id": ref_id,
+            "issue_kind": "metadata_mismatch",
+            "flagged": True,
+            "mismatch_field": field,
+            "canonical": {k: entry[k] for k in ("authors", "year", "title", "doi")},
+        }
         return ref, [], gold
 
     if kind == "metadata_mismatch":
@@ -268,7 +315,27 @@ def _render_clean_control(pool_entry: dict, ref_id: str):
     return ref, [], gold
 
 
-def _assemble(task_id, tier, plan, rng, split, visibility, catalog, controls) -> tuple[dict, dict]:
+def _replication_record(entry: dict, ref_id: str) -> dict:
+    """The original's known replication, rendered as a clean, cited reference (v2+)."""
+    ref = _canonical_record(entry["known_replication"], ref_id)
+    ref["cited_in_text"] = True
+    return ref
+
+
+def _opaque_ids(gold_records: list[dict], rng: random.Random) -> dict[str, str]:
+    """Map every internal id to `R<nn>`, nn drawn without replacement from 10..99 (v2+).
+
+    The internal ids (`<catalog id>__r<slot>`) name the catalog entry, mark every clean
+    control with `cc_`, and give the slot, which together with the tier fixes the
+    injected kind. A player sees only the opaque id.
+    """
+    internal = [g["reference_id"] for g in gold_records]
+    numbers = rng.sample(range(10, 100), len(internal))
+    return {old: f"R{n}" for old, n in zip(internal, numbers)}
+
+
+def _assemble(task_id, tier, plan, rng, split, visibility, catalog, controls,
+              task_set_version: str = "v1") -> tuple[dict, dict]:
     """`plan` is a list of slot specs. Each slot is one of:
       - None / "clean"        : a clean reference picked from the main catalog.
       - "<issue_kind>"        : inject that issue (from ISSUE_KINDS).
@@ -280,6 +347,9 @@ def _assemble(task_id, tier, plan, rng, split, visibility, catalog, controls) ->
     gold_records: list[dict] = []
     used_ids: set = set()
     used_control_ids: set = set()
+    legacy = _is_legacy(task_set_version)
+    #: (listed original's internal id, its replication's internal id or None, gold kind) - v2+.
+    originals: list[tuple[str, str | None, str | None]] = []
 
     for slot, spec in enumerate(plan):
         if isinstance(spec, str) and spec.startswith("control:"):
@@ -295,7 +365,23 @@ def _assemble(task_id, tier, plan, rng, split, visibility, catalog, controls) ->
             entry = _pick_entry(catalog, rng, norm_kind or "clean", used_ids)
             used_ids.add(entry["id"])
             ref_id = f"{entry['id']}__r{slot}"
-            ref, extra_markers, gold = _render_reference(entry, ref_id, norm_kind, rng)
+            if legacy:
+                ref, extra_markers, gold = _render_reference(entry, ref_id, norm_kind, rng)
+            else:
+                own = entry["authors"][0].split(",")[0]
+                others = [c["authors"][0] for c in catalog if c["authors"][0].split(",")[0] != own]
+                ref, extra_markers, gold = _render_reference(entry, ref_id, norm_kind, rng,
+                                                             mismatch_authors=others)
+                if ref is not None and entry.get("known_replication"):
+                    # d-4010ed: an original is never listed without its known
+                    # replication unless the missing replication IS the injected defect.
+                    rep_id = None
+                    if norm_kind != "replication_uncited":
+                        rep_id = f"{entry['id']}__rep{slot}"
+                        references.append(_replication_record(entry, rep_id))
+                        in_text_marker_ids.append(rep_id)
+                        gold_records.append({"reference_id": rep_id, "issue_kind": None, "flagged": False})
+                    originals.append((ref_id, rep_id, gold["issue_kind"]))
         if ref is not None:
             references.append(ref)
             if ref.get("cited_in_text", True):
@@ -303,6 +389,19 @@ def _assemble(task_id, tier, plan, rng, split, visibility, catalog, controls) ->
         for m in extra_markers:
             in_text_marker_ids.append(m)
         gold_records.append(gold)
+
+    if not legacy:
+        # The replication invariant, checked where it is made rather than trusted.
+        for orig_id, rep_id, kind in originals:
+            if (rep_id is None) != (kind == "replication_uncited"):
+                raise AssertionError(f"{task_id}: {orig_id} listed with replication={rep_id!r} "
+                                     f"but keyed {kind!r}")
+        mapping = _opaque_ids(gold_records, rng)
+        for r in references:
+            r["reference_id"] = mapping[r["reference_id"]]
+        in_text_marker_ids = [mapping[m] for m in in_text_marker_ids]
+        for g in gold_records:
+            g["reference_id"] = mapping[g["reference_id"]]
 
     # Shuffle the visible orderings so position carries no signal.
     rng.shuffle(references)
@@ -312,7 +411,7 @@ def _assemble(task_id, tier, plan, rng, split, visibility, catalog, controls) ->
     envelope = {
         "task_id": task_id,
         "arena_id": "reference-integrity-v1",
-        "task_set_version": "v1",
+        "task_set_version": "v1" if legacy else task_set_version,
         "split": split,
         "visibility": visibility,
         "difficulty": {"tier": tier, "n_issues": sum(1 for g in gold_records if g["flagged"])},
@@ -327,16 +426,24 @@ def _assemble(task_id, tier, plan, rng, split, visibility, catalog, controls) ->
 
 def generate(task_set_version: str, seed: int, split: str = "revealed"):
     visibility = "public" if split == "revealed" else "held_out"
-    catalog = _load_catalog()
-    controls = _load_clean_controls()
+    catalog = _load_catalog(task_set_version)
+    controls = _load_clean_controls(task_set_version)
     control_specs = [f"control:{p}" for p in _CONTROL_POOLS]
     n_kinds = len(ISSUE_KINDS)
     base = 6  # references per task (clean tasks too)
 
     def emit(tier, idx, plan):
-        tid = f"ri-t{tier}-{idx}-s{seed}"
+        if _is_legacy(task_set_version):
+            tid = f"ri-t{tier}-{idx}-s{seed}"
+        else:
+            # v2+: the version is in the id, so v1 and v2 never share a task_id (the
+            # gold cache is keyed on it), and a private id carries nothing derived
+            # from the private seed (v1 private ids embed the seed itself).
+            tag = f"s{seed}" if split == "revealed" else "private"
+            tid = f"ri-{task_set_version}-t{tier}-{idx}-{tag}"
         rng = random.Random(_seed_int(task_set_version, seed, tier, idx))
-        env, gt = _assemble(tid, tier, plan, rng, split, visibility, catalog, controls)
+        env, gt = _assemble(tid, tier, plan, rng, split, visibility, catalog, controls,
+                            task_set_version)
         _GROUND_TRUTH_CACHE[tid] = gt
         return env
 
@@ -345,8 +452,7 @@ def generate(task_set_version: str, seed: int, split: str = "revealed"):
         yield emit(1, k, [None] * base)
 
     # T2: controls-only / false-alarm trap. References that LOOK suspicious
-    # (reordered author initials, DOI suffixes, an uncited-looking-but-cited ref,
-    # AND the confusable honest twins of the new kinds — a valid-but-unusual DOI,
+    # (the confusable honest twins of the injected kinds: a valid-but-unusual DOI,
     # a legitimate-but-obscure venue, real domain jargon) but are ALL CLEAN. A
     # good player must NOT flag any of them. n_issues == 0.
     for k in range(3):

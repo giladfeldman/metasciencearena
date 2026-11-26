@@ -46,9 +46,12 @@ the difficulty, and both regimes appear across the tiers.
 
 ## Scoring
 
-`primary = 1.0` if `has_evidential_value` matches the generating regime, else
-`0.0`. `calibration = 1 - |confidence - correctness|` (a confident-correct or
-unconfident-wrong call scores well; a confidently-wrong call is punished).
+`primary = 1.0` if `has_evidential_value` is a boolean matching the generating
+regime, else `0.0` (formula `zcurve-evidential-ACC-v2`; a missing verdict scores 0).
+Stated confidence is reported apart as a Brier score (lower is better). Every set is
+redrawn until p-curve's right-skew test agrees with its label (0/7,200 disagreements
+over 400 public seeds, was 27% on tier 4). `expected_discovery_rate` is collected but
+not scored.
 Findings: `misclassified_evidential` (said non-evidential but the set was
 evidential), `misclassified_non_evidential` (said evidential but the set was
 p-hacked/null).

@@ -4,8 +4,16 @@ Matches the player's per-reference integrity judgements to gold by reference_id
 and computes:
   - detection precision/recall/F1 on flagged vs not-flagged
   - kind_accuracy = of correctly-flagged references, fraction with the right issue_kind
-  - calibration   = 1 - ECE over the player's confidence
-  - composite     = detection_f1 * kind_accuracy * calibration
+  - composite     = detection_f1 * kind_accuracy
+  - brier         = mean (confidence - correct)^2 over the answered references,
+                    reported apart (lower is better), reading `confidence` as the
+                    probability that the record's own verdict is correct
+
+v2 (2026-11-11, d-76d165 / d-1d0a31): calibration (1 - ECE over ~5 records, not a
+proper scoring rule) left `primary`, because among players who were all right it let
+stated confidence set the order, and a perfect answer whose confidence was read as
+P(flagged) scored 0.27. A FLAGGED record for a reference_id the input does not contain
+now counts as a false positive (v1 noted it as a finding but scored it 1.0).
 
 The T2 controls tier is the key trap: references that look suspicious (reordered
 initials, DOI suffixes, a cited reference that resembles an uncited one) are CLEAN.
@@ -25,29 +33,22 @@ from __future__ import annotations
 #: leaderboard row. Bump the suffix when the FORMULA changes; never when the code
 #: merely moves.
 #:
-#: primary = detection_f1 * kind_accuracy * (1 - ECE_5). A PRODUCT, not a weighted
-#: sum: any one term at zero zeroes the score.
-FORMULA_ID = "reference-integrity-F1xKINDxCAL-v1"
+#: v1 "reference-integrity-F1xKINDxCAL-v1": detection_f1 * kind_accuracy * (1 - ECE_5).
+#: v2: primary = detection_f1 * kind_accuracy. A PRODUCT, not a weighted sum: either
+#: term at zero zeroes the score. Phantom flagged records are false positives.
+#: v3 (2026-11-16, d-c011d5): primary unchanged; a component whose denominator is empty is
+#: reported as None (not evaluated), never 1.0. precision is None with no flags, recall None
+#: with no gold positives, kind_accuracy None with no true positive. The 1.0 primary for a
+#: clean task left unflagged is KEPT: it is a correct true negative (adjudicated d-e13da3).
+FORMULA_ID = "reference-integrity-F1xKIND-v3"
 
 
-def _ece(predictions: list[tuple[float, bool]], n_bins: int = 5) -> float:
-    """Expected Calibration Error. predictions = [(confidence, is_correct), ...]."""
-    if not predictions:
-        return 0.0
-    bins: list[list[tuple[float, bool]]] = [[] for _ in range(n_bins)]
-    for conf, correct in predictions:
-        conf = min(max(conf, 0.0), 1.0)
-        idx = min(n_bins - 1, int(conf * n_bins))
-        bins[idx].append((conf, correct))
-    total = len(predictions)
-    ece = 0.0
-    for b in bins:
-        if not b:
-            continue
-        avg_conf = sum(c for c, _ in b) / len(b)
-        avg_acc = sum(1 for _, ok in b if ok) / len(b)
-        ece += (len(b) / total) * abs(avg_conf - avg_acc)
-    return ece
+def _confidence(v):
+    """A stated probability in [0, 1], or None when absent or not a number."""
+    if isinstance(v, bool) or not isinstance(v, (int, float)):
+        return None
+    v = float(v)
+    return v if 0.0 <= v <= 1.0 else None
 
 
 def score(player_output: dict, ground_truth: dict) -> dict:
@@ -57,6 +58,7 @@ def score(player_output: dict, ground_truth: dict) -> dict:
 
     findings: list[dict] = []
     pred_by_ref: dict[str, dict] = {}
+    phantom_flags = 0
     for p in preds:
         ref = p.get("reference_id")
         if ref in gold_by_ref:
@@ -65,6 +67,7 @@ def score(player_output: dict, ground_truth: dict) -> dict:
             # A record for a reference id the gold doesn't know. If the player
             # flagged it, that's an integrity_false_alarm on a phantom reference.
             if bool(p.get("flagged")):
+                phantom_flags += 1
                 findings.append({
                     "category": "integrity_false_alarm",
                     "anchor": {"reference_id": ref},
@@ -72,9 +75,10 @@ def score(player_output: dict, ground_truth: dict) -> dict:
                 })
 
     tp = fp = fn = 0
+    fp += phantom_flags
     kind_correct = 0
     kind_total = 0
-    calib: list[tuple[float, bool]] = []
+    brier_terms: list[float] = []
 
     for ref, g in gold_by_ref.items():
         truth = bool(g["flagged"])
@@ -92,12 +96,9 @@ def score(player_output: dict, ground_truth: dict) -> dict:
             continue
 
         pred_flag = bool(p.get("flagged"))
-        conf = p.get("confidence", 0.0)
-        try:
-            conf = float(conf)
-        except (TypeError, ValueError):
-            conf = 0.0
-        calib.append((conf, pred_flag == truth))
+        conf = _confidence(p.get("confidence"))
+        if conf is not None:
+            brier_terms.append((conf - (1.0 if pred_flag == truth else 0.0)) ** 2)
 
         if truth and pred_flag:
             tp += 1
@@ -131,20 +132,22 @@ def score(player_output: dict, ground_truth: dict) -> dict:
     recall = tp / (tp + fn) if (tp + fn) > 0 else 1.0
     detection_f1 = (2 * precision * recall / (precision + recall)) if (precision + recall) > 0 else 0.0
     kind_accuracy = kind_correct / kind_total if kind_total > 0 else 1.0
-    calibration = 1.0 - _ece(calib) if calib else 1.0
-    composite = detection_f1 * kind_accuracy * calibration
+    composite = detection_f1 * kind_accuracy
+    brier = sum(brier_terms) / len(brier_terms) if brier_terms else None
 
     return {
         "primary": composite,
         "breakdown": {
             "detection_f1": detection_f1,
-            "precision": precision,
-            "recall": recall,
-            "kind_accuracy": kind_accuracy,
-            "calibration": calibration,
+            "precision": precision if (tp + fp) > 0 else None,
+            "recall": recall if (tp + fn) > 0 else None,
+            "kind_accuracy": kind_accuracy if kind_total > 0 else None,
+            "brier": brier,
+            "n_confidence": len(brier_terms),
             "composite": composite,
             "n_gold_references": len(gold_by_ref),
             "n_flawed": sum(1 for g in gold_by_ref.values() if g["flagged"]),
+            "phantom_flags": phantom_flags,
             "tp": tp, "fp": fp, "fn": fn,
         },
         "findings": findings,

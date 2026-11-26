@@ -11,6 +11,10 @@ from framework.holdout import (
     redact_held_out_record,
     strip_gold,
 )
+import pytest
+
+from framework.publish import IN_PUBLIC_MIRROR
+from pathlib import Path
 
 
 def test_is_held_out_defaults_to_true_when_unlabeled() -> None:
@@ -319,3 +323,65 @@ def test_leak_reasons_flag_an_unreduced_model_call_block_and_pass_a_reduced_one(
     assert held_out_leak_reasons(redact_held_out_record(rec), kind="record") == []
     # A public record is not checked.
     assert held_out_leak_reasons({**rec, "task_visibility": "public"}, kind="record") == []
+
+
+def test_a_held_out_task_id_that_carries_the_seed_is_refused_not_published() -> None:
+    """Sol 6.1 (tier-3 consult 2026-11-08): `grim-t1-0-s123456789` kept its seed through
+    redaction (only provenance.seed was replaced) and the leak check returned []. With
+    our open generators that id regenerates the whole private split."""
+    import pytest
+
+    rec = {"task_visibility": "held_out", "task_id": "grim-t1-0-s123456789", "output": {"x": 1},
+           "input_hash": "d" * 64, "provenance": {"seed": 123456789},
+           "score": {"primary": 1.0, "breakdown": {}}}
+    with pytest.raises(ValueError, match="seed"):
+        redact_held_out_record(rec)
+    redacted_elsewhere = dict(rec, output={}, input_hash="<redacted>", provenance={"seed": "<redacted>"})
+    assert any("seed" in r for r in held_out_leak_reasons(redacted_elsewhere, kind="record"))
+    # two-sided: a seed-free private id (stats-extraction v2+ style) passes
+    clean = dict(redacted_elsewhere, task_id="se-t1-0-private-3f2a9c")
+    assert held_out_leak_reasons(clean, kind="record") == []
+    assert redact_held_out_record(dict(rec, task_id="se-t1-0-private-3f2a9c"))["provenance"]["seed"] == "<redacted>"
+
+
+def test_only_a_named_retired_task_set_may_keep_seed_shaped_ids() -> None:
+    rec = {"task_visibility": "held_out", "task_id": "se-t1-0-s1234567", "output": {},
+           "input_hash": "<redacted>", "score": {"primary": 1.0, "breakdown": {}}}
+    assert held_out_leak_reasons(dict(rec, arena_id="stats-extraction-v1", task_set_version="v1"), kind="record") == []
+    assert held_out_leak_reasons(dict(rec, arena_id="stats-extraction-v1", task_set_version="v2"), kind="record")
+
+
+def test_strip_gold_keeps_only_named_safe_metadata() -> None:
+    """d-8892dd: strip_gold removed only `gold*` keys, so `mistake_kinds` (the injected trap's
+    type), `scheme` and any answer stored under another name survived into held-out dumps
+    (reproduced on review-flaw-detection-v1 and in the tracked code-translation-r v1 dump).
+    It is an allowlist now: an unknown key is dropped, the fail-safe direction."""
+    gt = {"doc_id": "x", "section_count": 3, "source_kind": "real", "tier": 2,
+          "gold_sections": [1], "mistake_kinds": ["paired_vs_independent"], "scheme": "s",
+          "records": [{"label": "flag"}], "some_new_answer": 1}
+    assert strip_gold(gt) == {"doc_id": "x", "section_count": 3, "source_kind": "real", "tier": 2}
+
+
+@pytest.mark.skipif(IN_PUBLIC_MIRROR and not any(Path(__file__).resolve().parents[2].glob("arenas/*/task_sets/*/_ground_truth.json")),
+                    reason="the tracked _ground_truth.json dumps is not in the public mirror -- NOT verified here")
+def test_every_tracked_held_out_dump_carries_only_safe_metadata() -> None:
+    import json
+    import subprocess
+    from pathlib import Path
+    from framework.holdout import HELD_OUT_SAFE_GT_KEYS
+    root = Path(__file__).resolve().parents[2]
+    files = subprocess.run(["git", "ls-files", "arenas/*/task_sets/*/_ground_truth.json"], cwd=root,
+                           capture_output=True, text=True, check=True).stdout.split()
+    assert len(files) >= 20, "control: the tracked dumps must be found"
+    bad, seen = [], 0
+    for f in files:
+        d = json.loads((root / f).read_text(encoding="utf-8"))
+        ents = d.get("tasks") if isinstance(d, dict) and "tasks" in d else (list(d.values()) if isinstance(d, dict) else d)
+        for e in ents or []:
+            if isinstance(e, dict) and is_held_out(e.get("envelope")) and "envelope" in e:
+                seen += 1
+                extra = set(e.get("ground_truth") or {}) - HELD_OUT_SAFE_GT_KEYS
+                if extra:
+                    bad.append((f, (e["envelope"] or {}).get("task_id"), sorted(extra)))
+    assert seen >= 100, f"control: expected the held-out dump entries, saw {seen}"
+    assert not bad, bad

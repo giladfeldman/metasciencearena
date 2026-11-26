@@ -53,3 +53,7 @@
   description: "A meta-analysis article and one of its primary studies (as text and as PDFs), plus the meta-analysis's row for that study: {text, row, documents}."
 - id: meta_analysis_article
   description: "A meta-analysis article (as text and as a PDF) plus what to extract or answer about it: {text, target | items, documents}."
+- id: plain_text_manuscript
+  description: "A whole manuscript as plain text, as a PDF/DOCX extractor returns it (title, abstract, method, results, discussion, declarations, references), given to the player as one string."
+- id: replication_package
+  description: "A replication package as files: the paper's text, its README, the analysis script and the complete data file ({files: {path: text}, prompt_fields: {...}})."

@@ -91,7 +91,9 @@ class _MineruBase(PlayerAdapter):
         home = Path(mineru_env()["MINERU_HOME"])
         try:
             pid = json.loads((home / "doclib.endpoint.json").read_text(encoding="utf-8")).get("pid")
-            if pid:
+            # The endpoint file can outlive its server and Windows reuses PIDs: kill only a
+            # process whose command line is MinerU's (d-ce8f5b), never whatever holds the PID now.
+            if pid and _is_mineru_process(int(pid)):
                 if os.name == "nt":
                     subprocess.run(["taskkill", "/PID", str(pid), "/T", "/F"], capture_output=True)
                 else:
@@ -104,6 +106,38 @@ class _MineruBase(PlayerAdapter):
     def _notes(self) -> str:
         return (f"{self.resolved_tool_version()}; mineru parse --tier flash --pages all --force "
                 f"--no-marker; local server, telemetry disabled; no VLM")
+
+
+def _process_command_line(pid: int) -> str | None:
+    """The command line of process ``pid``, or None if it is gone or cannot be read."""
+    import os
+    import subprocess
+    from pathlib import Path
+
+    if os.name != "nt":
+        try:
+            return Path(f"/proc/{pid}/cmdline").read_bytes().replace(b"\0", b" ").decode("utf-8", "replace")
+        except OSError:
+            return None
+    try:
+        r = subprocess.run(
+            ["powershell", "-NoProfile", "-NonInteractive", "-Command",
+             f"(Get-CimInstance Win32_Process -Filter 'ProcessId={int(pid)}').CommandLine"],
+            capture_output=True, text=True, timeout=30, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+    except (OSError, subprocess.TimeoutExpired):
+        return None  # unreadable counts as "not MinerU": nothing is killed
+    out = (r.stdout or "").strip()
+    return out or None
+
+
+def _is_mineru_process(pid: int) -> bool:
+    """True only when ``pid`` is alive and runs MinerU's server module.
+
+    The server is started as ``python -m mineru.doclib.app`` (mineru/cli/commands/server.py);
+    matching that module, not the bare word, spares a runner or venv path that mentions mineru.
+    """
+    cmd = _process_command_line(pid)
+    return bool(cmd) and "mineru.doclib.app" in cmd.lower()
 
 
 class MineruTextAdapter(_MineruBase):

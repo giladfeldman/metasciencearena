@@ -36,7 +36,9 @@ revealed seed is committed in arena.yaml#benchmark_splits.
 from __future__ import annotations
 
 import hashlib
+import math
 import random
+from statistics import NormalDist
 
 ARENA_ID = "zcurve-evidential-v1"
 TASK_SET_VERSION = "v1"
@@ -139,6 +141,19 @@ _TIERS = {
 _PER_TIER = 3
 
 
+def _right_skewed(z_scores: list[float]) -> bool:
+    """p-curve's full right-skew test (Simonsohn, Nelson & Simmons, 2014) on z-scores."""
+    zs = []
+    for z in z_scores:
+        p = math.erfc(abs(z) / math.sqrt(2.0))  # two-sided p of a z
+        if p < 0.05:
+            zs.append(NormalDist().inv_cdf(p / 0.05))
+    if not zs:
+        return False
+    stouffer = sum(zs) / math.sqrt(len(zs))
+    return NormalDist().cdf(stouffer) < 0.05
+
+
 def _make_task(task_set_version: str, seed: int, tier: int, idx: int,
                split: str, visibility: str) -> dict:
     cfg = _TIERS[tier]
@@ -148,7 +163,18 @@ def _make_task(task_set_version: str, seed: int, tier: int, idx: int,
     rng = random.Random(_seed_int(task_set_version, seed, tier, idx, regime))
 
     n_studies = cfg["n_studies"]
-    z_scores = _build_set(rng, regime, n_studies, cfg["ncp"], cfg["contamination"])
+    # Redraw a set whose data contradict its label under the standard right-skew test
+    # (Stouffer combination of pp = p/.05 over the two-sided p of each z; right skew
+    # when its p < .05). Before 2026-11-08 a tier-4 set (nulls plus 20% weak real
+    # effects) showed right skew in 27% of public draws while keyed "no evidential
+    # value" (tiers 2/5/6: 3-5%). The first draw consumes the RNG as before, so a set
+    # that already agreed is unchanged; all 18 revealed seed-0 sets already agree.
+    for _attempt in range(4000):
+        z_scores = _build_set(rng, regime, n_studies, cfg["ncp"], cfg["contamination"])
+        if _right_skewed(z_scores) == (regime == "evidential"):
+            break
+    else:  # pragma: no cover
+        raise RuntimeError(f"tier {tier}: no draw the right-skew test agrees with")
 
     tid = f"zc-t{tier}-{idx}-s{seed}"
     study_set_id = f"{tid}__set"

@@ -107,6 +107,18 @@ def test_phantom_reference_flag_is_false_alarm():
     assert any(f["category"] == "integrity_false_alarm" for f in s["findings"])
 
 
+def test_phantom_flag_lowers_a_perfect_answer():
+    """v2 (d-1d0a31): a flagged reference the list does not contain is a false positive."""
+    t1 = _first_tier(1)
+    gt = generator.ground_truth(t1["task_id"])
+    out = _oracle_output(gt)
+    out["records"].append({"reference_id": "not_a_real_reference", "flagged": True,
+                           "issue_kind": "retracted", "confidence": 1.0})
+    s = scorer.score(out, gt)
+    assert s["breakdown"]["fp"] == 1 and s["breakdown"]["phantom_flags"] == 1
+    assert s["primary"] < 1.0
+
+
 def test_each_error_category_emitted_by_a_wrong_player():
     """integrity_missed, integrity_false_alarm, kind_mislabel are all reachable."""
     # T5 has multiple flagged references; build a player that misses one, mislabels
@@ -151,11 +163,21 @@ def test_findings_use_object_anchors():
             assert isinstance(f["anchor"], dict)
 
 
-def test_calibration_rewards_confident_correct_player():
+def test_confidence_is_reported_apart_and_never_changes_primary():
+    """v2 (d-76d165): Brier is 0 for a confident correct player, and any stated
+    confidence leaves primary at 1.0 for a correct answer (v1: P(flagged) read 0.27)."""
     t3 = _first_tier(3)
     gt = generator.ground_truth(t3["task_id"])
     s = scorer.score(_oracle_output(gt, confidence=1.0), gt)
-    assert s["breakdown"]["calibration"] == 1.0
+    assert s["breakdown"]["brier"] == 0.0
+    assert s["primary"] == 1.0
+    for conf in (0.0, 0.05, 0.5):
+        assert scorer.score(_oracle_output(gt, confidence=conf), gt)["primary"] == 1.0
+    out = _oracle_output(gt)
+    for r in out["records"]:
+        r.pop("confidence", None)
+    s = scorer.score(out, gt)
+    assert s["primary"] == 1.0 and s["breakdown"]["brier"] is None
 
 
 def _task_with_kind(kind):

@@ -1,0 +1,19 @@
+version: v2
+seed: 0
+released_on: "2026-11-12"   # minted; not run, not published (arena.yaml status: frozen until the owner's yes)
+n_tasks: 30       # T1:3 + T2:3 + T3:9 + T4:9 + T5:3 + T6:3 (9 defect categories), per split
+generator_signature: |
+  task_set_version=v2, revealed_seed=0, tests=6, defect_categories=9, tiers=[1..6]
+notes: |
+  Same design as v1 (see task_sets/v1/manifest.yaml) with three changes, all gated on
+  task_set_version >= v2 in generator.py so v1 regenerates as published (d-a6994c):
+  1. missing_effect_size is never placed on a template whose statistic is itself an
+     effect size (catalogs/tests.yaml `stat_is_effect_size`: regression_beta's b,
+     corr_wellbeing's r); the defect moves to the next eligible clean slot of the same
+     paragraph (index-driven, so revealed/private parity holds).
+  2. missing_ci on those templates is anchored on the whole estimate run
+     (stat, p, es), because the missing CI belonged to the effect size in the statistic.
+  3. Envelopes carry task_set_version "v2"; private task ids carry a one-way digest
+     instead of the seed. The private seed is 128-bit (framework/private_seed.py),
+     gitignored in task_sets/v2/.private_seed.
+  _ground_truth.json holds the REVEALED split only (tools/dump_revealed_gold.py).

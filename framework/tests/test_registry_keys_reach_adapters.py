@@ -85,6 +85,9 @@ CONSUMED_OUTSIDE_THE_ADAPTER = {
     # to run it. `quarantine_released` is the audit record that replaces it.
     "quarantine",
     "quarantine_released",
+    # `retired: {since, reason}` (d-0ceabc, d-b07546): read by registry.refuse_retired,
+    # which runner.run_tournament calls on the selected entries before any adapter is built.
+    "retired",
     # WALL CLOCK PER TASK (2026-10-17). Read by framework/timeouts.py
     # (`timeout_for_entry`, which the runner calls for every player), not by an adapter:
     # an agentic container player runs many tool turns, so no output ceiling expresses

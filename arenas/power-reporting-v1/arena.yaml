@@ -15,7 +15,7 @@ task_set_versions:
   # different, revealed-only hash and will report DRIFT THAT IS NOT DRIFT.
   # `framework audit` says so in the DRIFT output too. Do not "fix" a mismatch
   # by rewriting this value until you have confirmed the seed is present.
-  - {version: v1, generator_fingerprint: "sha256:e329d2a28e02a522546039bb09a7831690b0224ea472600df4c1d3f3948c0b43", n_tasks: 21, released_on: "2026-06-06"}
+  - {version: v1, prompt: players/prompts/power_reporting.txt, generator_fingerprint: "sha256:e329d2a28e02a522546039bb09a7831690b0224ea472600df4c1d3f3948c0b43", n_tasks: 21, released_on: "2026-06-06"}
 benchmark_splits:
   revealed: {seed: 0, published: true}
   private:
@@ -39,14 +39,14 @@ error_categories:
     description: An extracted structured field was wrong, missing, or hallucinated relative to gold.
     severity: minor
 display_columns:
-  - {id: composite,   source: score.primary,             label: Composite,    description: "The headline score (higher is better) for reading a power analysis out of a methods section. It averages three skills — noticing a power analysis is present, classifying it correctly, and pulling out its details — then multiplies by calibration so confidently-wrong calls are penalised (formula: mean(detection, kind, field_f1) × calibration).", direction: higher, format: f3, primary: true}
+  - {id: composite,   source: score.primary,             label: Composite,    description: "The headline score (higher is better) for reading a power analysis out of a methods section. It averages three skills — noticing a power analysis is present, classifying it correctly, and pulling out its details (formula: mean(detection, kind, field_f1)). On an excerpt with no power analysis only the detection call counts, so wrongly claiming one scores 0, as missing a real one does. Stated confidence is reported apart, in the Brier column.", direction: higher, format: f3, primary: true}
   - {id: detection,   source: score.breakdown.detection, label: Detection,    description: "Whether the player correctly judged if the excerpt contains a power analysis at all (1.0 = right). Some excerpts mention power without doing one, which trips up trigger-happy players.", direction: higher, format: f2, primary: false}
   - {id: kind,        source: score.breakdown.kind,      label: Kind acc.,    description: "When a power analysis is present, whether the player named the right kind — a-priori (planned before the study), post-hoc (computed after), or sensitivity.", direction: higher, format: f2, primary: false}
-  - {id: field_f1,    source: score.breakdown.field_f1,  label: Field F1,     description: "How accurately the player extracted the analysis details — the statistical test, sample size, alpha, target power, effect size, and software — balancing right values against wrong or missing ones.", direction: higher, format: f2, primary: false}
-  - {id: calibration, source: score.breakdown.calibration, label: Calibration, description: "How honest the player's confidence is — a well-calibrated player that says it is 90% sure is right about 90% of the time. It punishes confidently-wrong calls.", direction: higher, format: f2, primary: false}
+  - {id: field_f1,    source: score.breakdown.field_f1,  label: Field F1,     description: "How accurately the player extracted the analysis details — the statistical test, sample size, alpha, target power, effect size, and software — balancing right values against wrong or missing ones. A value counts when it means the same as the paper's wording (64 for 'a total of 64 participants', 0.80 for .80); an excerpt with no power analysis has no fields to grade (this column then shows the detection call).", direction: higher, format: f2, primary: false}
+  - {id: brier,       source: score.breakdown.brier,       label: Brier,        description: "How honest the player's confidence is, as a Brier score: the squared gap between its stated confidence (read as the probability that its has-a-power-analysis call is right) and whether it was right. Lower is better: 0 is confident and always right, 0.25 is always saying 50%. Reported apart since 2026-11-08; it never changes the headline score.", direction: lower, format: f3, primary: false}
 tier_pivot:
   axis: tier
-  composite_formula: "mean(detection, kind, field_f1) × calibration"
+  composite_formula: "mean(detection, kind, field_f1)"
   values:
     - {value: 1, label: T1, sub: clean-labelled}
     - {value: 2, label: T2, sub: false-alarm-trap}
@@ -54,3 +54,32 @@ tier_pivot:
     - {value: 4, label: T4, sub: posthoc-as-apriori}
     - {value: 5, label: T5, sub: multiple-mistakes}
     - {value: 6, label: T6, sub: full-composition}
+
+# Pass bars: this arena was scored before the pass-bar rule (2026-10-14). Owner decision 2026-11-12 (d-a09e3f): a named exemption
+# (framework/pass_bars.py EXEMPT) plus the post-hoc bars below. They were written AFTER scores
+# existed, so they are exploratory: never reported as a pre-declared or confirmatory pass.
+pass_bars_exploratory:
+  status: "post-hoc exploratory - written 2026-11-12 after scores existed; not a pre-declaration"
+  population: "revealed split; every scored player of the current task set"
+  beats_no_effort:
+    definition: "the player's mean primary score exceeds the highest no-effort strategy's mean (the validity probe's TRIVIAL strategies, framework/validity.py) by at least min_margin"
+    min_margin: 0.10
+    if_no_probe: "not evaluable while the arena is in PROBE_PENDING (framework/tests/test_scoring_validity.py); reported as not evaluated, never as a pass"
+  answer_rate:
+    definition: "share of tasks with a scoreable answer (schema-valid, not an error)"
+    min: 0.90
+
+# Dated known-defect notes, published beside the board (d-614c94 stream, plan section 9:
+# boards keep their scores with a dated note). Sizes re-measured 2026-11-16 from runs/v1
+# (players scoring 1.000 on every task) unless stated.
+known_defects:
+- id: d-183a87
+  summary: Frontier models tie at a perfect score, so this task set cannot separate them; harder tiers
+    are planned.
+  size: 13 of 29 players score 1.000 on every task
+  since: '2026-11-08'
+- id: d-38423f
+  summary: The excerpt catalogue is small enough that a lookup over its templates scores perfectly without
+    computing power.
+  size: a 35-template lookup scores 1.0 on new draws
+  since: '2026-11-09'

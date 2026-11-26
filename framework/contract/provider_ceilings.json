@@ -54,6 +54,33 @@
       "smallest_refused": 8000,
       "refusal_text": "too many tokens: max tokens must be less than or equal to 4096, the maximum output length for this model",
       "measured_on": "2026-09-09"
+    },
+    "anthropic-api/claude-haiku-5-5": {
+      "provider": "anthropic",
+      "endpoint": "https://api.anthropic.com/v1/messages",
+      "max_output_tokens": 128000,
+      "largest_accepted": 128000,
+      "smallest_refused": 128001,
+      "refusal_text": "max_tokens: 128001 > 128000, which is the maximum allowed number of output tokens for claude-haiku-5-5",
+      "measured_on": "2026-11-07"
+    },
+    "nvidia/nemotron-3.5-super-vl-120b-a12b": {
+      "provider": "nvidia-nim",
+      "endpoint": "https://integrate.api.nvidia.com/v1",
+      "max_output_tokens": 1048576,
+      "largest_accepted": 1048576,
+      "smallest_refused": 1048577,
+      "refusal_text": "Validation: Max tokens must not exceed 1048576, got 1048577",
+      "measured_on": "2026-11-17"
+    },
+    "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning": {
+      "provider": "nvidia-nim",
+      "endpoint": "https://integrate.api.nvidia.com/v1",
+      "max_output_tokens": 1048576,
+      "largest_accepted": 1048576,
+      "smallest_refused": 1048577,
+      "refusal_text": "Validation: Max tokens must not exceed 1048576, got 1048577",
+      "measured_on": "2026-11-17"
     }
   }
 }

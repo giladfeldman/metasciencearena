@@ -83,7 +83,7 @@ def test_a_perfect_regcheck_run_scores_one_and_validates():
         gold = rec["ground_truth"]
         out = regcheck_items_to_threeway_output(_regcheck_items(gold))
         Draft202012Validator(schema).validate(out)
-        s = scorer.score(out, gold)
+        s = scorer.score(out, gold, envelope=rec["envelope"])  # v3 locates quotes in the paper (d-3fd6b9)
         assert s["breakdown"]["judgement_macro_f1"] == pytest.approx(1.0), tid
         assert s["breakdown"]["evidence_grounding"] == pytest.approx(1.0), tid
         assert s["breakdown"]["disclosure_accuracy"] in (None, 0.0), tid  # never claimed
@@ -93,13 +93,15 @@ def test_a_perfect_regcheck_run_scores_one_and_validates():
 def test_a_two_way_collapse_would_lose_the_insufficient_evidence_class():
     """Control: the old v1 mapping (missing -> no deviation) must score worse here."""
     scorer = _scorer()
-    gold = next(r["ground_truth"] for r in json.loads(GOLD.read_text(encoding="utf-8")).values()
-                if any(g["judgement"] == "insufficient_evidence" for g in r["ground_truth"]["dimensions"]))
+    rec = next(r for r in json.loads(GOLD.read_text(encoding="utf-8")).values()
+               if any(g["judgement"] == "insufficient_evidence" for g in r["ground_truth"]["dimensions"]))
+    gold = rec["ground_truth"]
     items = _regcheck_items(gold)
     for it in items:
         if it["deviation_judgement"] == "missing":
             it["deviation_judgement"] = "no"
-    assert scorer.score(regcheck_items_to_threeway_output(items), gold)["breakdown"]["judgement_macro_f1"] < 1.0
+    assert scorer.score(regcheck_items_to_threeway_output(items), gold,
+                        envelope=rec["envelope"])["breakdown"]["judgement_macro_f1"] < 1.0
 
 
 def test_regcheck_chunk_tags_are_not_part_of_the_quote():

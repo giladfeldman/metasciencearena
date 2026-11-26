@@ -41,6 +41,7 @@ import importlib.metadata
 import importlib.util
 import inspect
 import json
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -110,6 +111,22 @@ def dirty_run_files(arena_dir: Path, repo_root: Path = REPO_ROOT) -> list[str]:
     for line in proc.stdout.splitlines():
         path = line[3:].strip().strip('"')
         if path.startswith(f"{arena_rel}/runs/") or "/__pycache__/" in f"/{path}" or path.endswith(".pyc"):
+            continue
+        out.append(line.strip())
+    # The record's `-dirty` stamp (runner._code_version_for) reads EVERY tracked file, so the gate
+    # must too, or a modified docs/ file stamps the run dirty behind a green gate (d-96b90e).
+    # Tracked files only here: an untracked file outside the run dirs does not shape a run.
+    # Same scope as the stamp, including its exclusion of run outputs (runner._code_version_for).
+    whole = subprocess.run(["git", "status", "--porcelain", "--untracked-files=no", "--", ".",
+                            ":(exclude,glob)arenas/*/runs/**", ":(exclude,glob)run_env/**"],
+                           capture_output=True, text=True, cwd=repo_root, encoding="utf-8",
+                           errors="replace", timeout=60)
+    if whole.returncode != 0:
+        return out + [f"<git status failed: {whole.stderr.strip()[:200]}>"]
+    seen = {o[2:].strip() if len(o) > 2 else o for o in out}
+    for line in whole.stdout.splitlines():
+        path = line[3:].strip().strip('"')
+        if path in seen or path.startswith(f"{arena_rel}/runs/"):
             continue
         out.append(line.strip())
     return out
@@ -320,6 +337,11 @@ def write_review(*, digests: dict[str, dict], verdict: str, seats: list[str], co
     """Store one review covering one or more configuration digests (``{digest: label}``)."""
     if verdict not in ("go", "no-go"):
         raise ValueError("verdict must be go or no-go")
+    # A digest is 64 lowercase hex characters; anything else can match no configuration, so a go
+    # review keyed on it would silently unlock nothing (2026-11-16: keys read from a CRLF file kept a trailing carriage return).
+    bad = [k for k in digests if not re.fullmatch(r"[0-9a-f]{64}", k)]
+    if bad:
+        raise ValueError(f"malformed configuration digest(s), expected 64 lowercase hex characters: {bad!r}")
     if verdict == "go" and len(seats) < 2:
         raise ValueError("a go verdict needs the running session plus at least one other model's seat")
     if verdict == "go":
@@ -382,6 +404,18 @@ def check(*, arena: dict, arena_dir: Path, task_set_version: str, adapters: list
     return report
 
 
+def failed_before_any_call(record: dict) -> bool:
+    """An errored record that carries no trace of a model request: no call settings, no CLI
+    call block, no token usage, no provider metadata. Nothing was paid for, so nothing paid
+    can be lost; the call-evidence checks do not apply to it."""
+    breakdown = (record.get("score") or {}).get("breakdown")
+    if not (isinstance(breakdown, dict) and "error" in breakdown):
+        return False
+    return (record.get("call_config_sha256") is None
+            and not publication_contract.has_call_block(record.get("model_call"))
+            and not record.get("usage") and not record.get("response_meta"))
+
+
 def record_problems(record: dict, entry: dict) -> list[str]:
     """What this model-calling player's record lacks. Empty: the record carries its evidence."""
     if not spends(entry):
@@ -389,6 +423,11 @@ def record_problems(record: dict, entry: dict) -> list[str]:
     out = []
     if not record.get("env_sha"):
         out.append("no env_sha")
+    if failed_before_any_call(record):
+        # A container or adapter failure before any request (2026-11-08: the OVH r2 run stopped
+        # after 1 task on a container failure whose record had no call_config_sha256): there is
+        # no call whose evidence could be missing. The record stays errored (d-a602bc).
+        return out
     cls = _cls(entry)
     observable = cls in API_ADAPTER_CLASSES or cls in hermetic.CLI_ADAPTER_CLASSES or (
         cls == "RegcheckShimAdapter" and entry.get("regcheck_client") == "openai")
@@ -437,7 +476,7 @@ def _main(argv: list[str]) -> int:
     rv.add_argument("--digest", action="append", required=True, help="player_id=digest")
     rv.add_argument("--notes", default="")
     a = ap.parse_args(argv)
-    digests = dict(d.split("=", 1)[::-1] for d in a.digest)
+    digests = {dg.strip(): pid.strip() for pid, dg in (d.split("=", 1) for d in a.digest)}
     path = write_review(digests=digests, verdict=a.verdict, seats=[s for s in a.seats.split(",") if s],
                         consult_dir=a.consult_dir, pretest_run_files=a.pretest, notes=a.notes)
     print(path)

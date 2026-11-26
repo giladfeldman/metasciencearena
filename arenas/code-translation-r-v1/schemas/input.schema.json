@@ -41,6 +41,11 @@
     "analysis_description": {
       "type": "string",
       "description": "What the analysis does, including any convention the statistic names leave ambiguous (e.g. that mean_diff is group 1 minus group 2). The arena tests cross-language defaults, not the player's ability to guess sign conventions."
+    },
+    "statistic_definitions": {
+      "type": "object",
+      "description": "Task set v2 and later: one plain-language definition per name in required_statistics.",
+      "additionalProperties": {"type": "string", "minLength": 1}
     }
   }
 }

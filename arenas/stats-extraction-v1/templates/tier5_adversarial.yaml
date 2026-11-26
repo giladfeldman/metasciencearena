@@ -31,3 +31,20 @@ wrong_df:
 effect_size_rounding:
   - "The effect was moderate, {es_label} = {es_reported}, 95% CI [{ci_lo}, {ci_hi}]."
   - "We observed {es_label} = {es_reported} (95% CI [{ci_lo}, {ci_hi}]), a robust effect."
+
+# --- v7+ only (task set v7, 2026-11-12) --------------------------------------
+# statistic_impostor: statistical NOTATION that is not a statistic (a duration, a
+# radius, with a unit). v6's "Section 14.3 discusses Cohen's d = 0.85" is a
+# reported effect size, keyed not_a_stat (d-ba0c8f).
+statistic_impostor_v7:
+  - "Each stimulus was displayed for t = {imp_t} s before the mask appeared."
+  - "Targets were discs with radius r = {imp_r} cm, shown at fixation."
+# missing_info_impostor: a t with no df; the prose asserts nothing the p could
+# contradict. Keyed "unverifiable", as the v7 prompt says.
+missing_info_impostor_v7:
+  - "We tested the effect, t = {value}, p {p_rel} {p}."
+  - "The comparison gave t = {value}, p {p_rel} {p}."
+# effect_size_rounding (v7): the printed estimate lies OUTSIDE its own interval.
+effect_size_rounding_v7:
+  - "The effect was {es_label} = {es_reported}, 95% CI [{ci_lo}, {ci_hi}]."
+  - "We observed {es_label} = {es_reported} (95% CI [{ci_lo}, {ci_hi}])."

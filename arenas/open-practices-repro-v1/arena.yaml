@@ -81,13 +81,13 @@ error_categories:
     description: A correctly-flagged defect was given the wrong issue_kind.
     severity: minor
 display_columns:
-  - {id: composite,     source: score.primary,                 label: Composite,     description: "The headline score (higher is better) for spotting reproducibility defects in a code/data repository. It multiplies three things — how well it finds the defects, whether it labels them correctly, and whether its confidence is honest — so being weak at any one drags the whole score down (formula: detection_f1 × kind_accuracy × calibration).", direction: higher, format: f3, primary: true}
+  - {id: composite,     source: score.primary,                 label: Composite,     description: "The headline score (higher is better) for spotting reproducibility defects in a code/data repository. It multiplies how well it finds the defects by whether it labels them correctly, so being weak at either drags the whole score down; a flagged file that is not a candidate is a false alarm (formula: detection_f1 × kind_accuracy). Stated confidence is reported apart, in the Brier column.", direction: higher, format: f3, primary: true}
   - {id: detection_f1,  source: score.breakdown.detection_f1,  label: Detection F1,  description: "How well the player separated the truly-broken files from the clean ones — balancing catching real defects against raising false alarms. Some files are designed to look suspicious but be fine, which punishes trigger-happy players here.", direction: higher, format: f2, primary: false}
   - {id: kind_accuracy, source: score.breakdown.kind_accuracy, label: Kind acc.,     description: "Of the defects it correctly flagged, the fraction it labelled with the right type of problem.", direction: higher, format: f2, primary: false}
-  - {id: calibration,   source: score.breakdown.calibration,   label: Calibration,   description: "How honest the player's confidence is — a well-calibrated player that says it is 90% sure is right about 90% of the time. It punishes confidently-wrong calls.", direction: higher, format: f2, primary: false}
+  - {id: brier,         source: score.breakdown.brier,         label: Brier,         description: "How honest the player's confidence is, as a Brier score: the squared gap between its stated confidence (read as the probability that each verdict is right) and whether it was right. Lower is better: 0 is confident and always right, 0.25 is always saying 50%. Reported apart since 2026-11-11; it never changes the headline score.", direction: lower, format: f3, primary: false}
 tier_pivot:
   axis: tier
-  composite_formula: "detection_f1 × kind_accuracy × calibration"
+  composite_formula: "detection_f1 × kind_accuracy"
   values:
     - {value: 1, label: T1, sub: clean-simple}
     - {value: 2, label: T2, sub: false-alarm-trap}
@@ -95,3 +95,17 @@ tier_pivot:
     - {value: 4, label: T4, sub: subtle-defect-and-open-practices}
     - {value: 5, label: T5, sub: multi-defect}
     - {value: 6, label: T6, sub: full-composition}
+
+# Pass bars: this arena was scored before the pass-bar rule (2026-10-14). Owner decision 2026-11-12 (d-a09e3f): a named exemption
+# (framework/pass_bars.py EXEMPT) plus the post-hoc bars below. They were written AFTER scores
+# existed, so they are exploratory: never reported as a pre-declared or confirmatory pass.
+pass_bars_exploratory:
+  status: "post-hoc exploratory - written 2026-11-12 after scores existed; not a pre-declaration"
+  population: "revealed split; every scored player of the current task set"
+  beats_no_effort:
+    definition: "the player's mean primary score exceeds the highest no-effort strategy's mean (the validity probe's TRIVIAL strategies, framework/validity.py) by at least min_margin"
+    min_margin: 0.10
+    if_no_probe: "not evaluable while the arena is in PROBE_PENDING (framework/tests/test_scoring_validity.py); reported as not evaluated, never as a pass"
+  answer_rate:
+    definition: "share of tasks with a scoreable answer (schema-valid, not an error)"
+    min: 0.90

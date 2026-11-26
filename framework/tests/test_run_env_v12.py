@@ -395,7 +395,7 @@ def test_a_cli_player_record_carries_model_call_and_a_cli_call_config(tmp_path, 
     assert len(recs) == 2 and all("--effort" in a and a[a.index("--effort") + 1] == "high" for a in seen), seen
     shas = set()
     for r in recs:
-        assert r["schema_version"] == 13
+        assert r["schema_version"] >= 13   # v14 (2026-11-08) only added instrument.rescore
         mc = r["model_call"]
         assert mc["launch"]["effort_requested"] == "high" and mc["launch"]["binary"] == "claude"
         assert mc["checks"]["session_log"] == "found" and mc["checks"]["effort_applied"] is True
@@ -412,3 +412,49 @@ def test_a_cli_player_record_carries_model_call_and_a_cli_call_config(tmp_path, 
     assert len(shas) == 1          # two calls, same settings, same hash: the per-call values are masked
     raw = run_env.read_raw(tmp_path / "run.raw.jsonl.gz")       # the CLI's raw output is kept
     assert len(raw) == 2 and json.loads(raw[0]["raw_response"]["cli"]["stdout"])["type"] == "result"
+
+
+def test_a_cli_answer_with_no_parseable_json_keeps_its_whole_raw_text(tmp_path, monkeypatch, in_process_runner):
+    """d-2eb388: a CLI reply with no parseable JSON kept only a 200-char preview in the record's
+    error, so 9 of 16 Sonnet prereg v2 rejections could not be diagnosed. The raw sidecar must hold
+    the WHOLE reply for a public task (two-sided: the record's own error stays a short preview)."""
+    import subprocess
+    from framework import cli_session_log, hermetic
+    from framework.runner import run_tournament
+
+    monkeypatch.setattr(hermetic, "cli_version", lambda b: "9.9.9-test")
+    log = tmp_path / "session.jsonl"
+    log.write_text("{}", encoding="utf-8")
+    monkeypatch.setattr(cli_session_log, "find_claude_transcript", lambda sid: log)
+    monkeypatch.setattr(cli_session_log, "extract_claude", lambda p: {
+        "effort_sent": "high", "harness_version": "9.9.9-test", "models_billed": ["claude-sonnet-x"],
+        "model_requested": "claude-sonnet-x", "models_served": ["claude-sonnet-x"], "tools_called": [],
+        "usage": {"output_tokens": 3}})
+    import shutil
+    real = shutil.which
+    monkeypatch.setattr(shutil, "which", lambda c, *a, **k: real(c, *a, **k) or (f"/usr/bin/{c}" if c == "claude" else None))
+    prose = "I think the answer is " + "very long reasoning " * 300 + "TAIL-MARKER-7f3a"
+
+    def fake_run(argv, **kw):
+        if list(argv)[1:] == ["--version"]:
+            return subprocess.CompletedProcess(argv, 0, stdout="9.9.9-test", stderr="")
+        return subprocess.CompletedProcess(argv, 0, stderr="", stdout=json.dumps(
+            {"type": "result", "result": prose, "session_id": "x", "usage": {}, "stop_reason": "end_turn"}))
+    monkeypatch.setattr(subprocess, "run", fake_run)
+    entry = {"player_id": "nojson-cli-probe", "player_type": "ai-model", "player_version": "claude-sonnet-x",
+             "adapter_class": "SubprocessCliAdapter", "cli_command": ["claude", "--print", "--model", "claude-sonnet-x"],
+             "cli_json_envelope": "claude", "cli_effort": "high",
+             "prompt_template_path": "players/prompts/grim_consistency.txt",
+             "confidence_strategy": "native", "deterministic": False}
+    reg = tmp_path / "registry.yaml"
+    reg.write_text(yaml.safe_dump([entry]), encoding="utf-8")
+    out = tmp_path / "run.jsonl"
+    run_tournament(arena_dir=GRIM, task_set_version="v1", registry_path=reg, player_ids=["nojson-cli-probe"],
+                   output_path=out, trials=1, timeout_s=60, seed=0, split="revealed", max_tasks=1,
+                   public_only=True)
+    rec = read_records(out)[0]
+    err = rec["score"]["breakdown"]["error"]
+    assert "no parseable JSON" in err and "TAIL-MARKER-7f3a" not in err
+    raw = run_env.read_raw(tmp_path / "run.raw.jsonl.gz")
+    assert [x["run_id"] for x in raw] == [rec["run_id"]]
+    assert "TAIL-MARKER-7f3a" in json.dumps(raw[0]["raw_response"])

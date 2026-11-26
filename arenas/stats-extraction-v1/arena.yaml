@@ -29,6 +29,11 @@ task_set_versions:
   # the current board: 60). From v6 the version goes into the hash (8d3db0a), so
   # no new task set can reuse an old id.
   - version: v1
+    known_defects:
+      - id: d-08021c
+        summary: "A value's location counts as correct when the extracted span contains the gold anchor (scorer.py _match_score), so one span covering the whole input localises every value."
+        size: "not yet measured on stored records; the fix (a sentence-bounded span rule) is planned for task set v7"
+        since: "2026-11-17"
     n_tasks: 36
     released_on: "2026-04-29"
     status: superseded
@@ -44,6 +49,11 @@ task_set_versions:
       computed on these exact tasks, and the audit gate checks the generator
       still reproduces them.
   - version: v2
+    known_defects:
+      - id: d-08021c
+        summary: "A value's location counts as correct when the extracted span contains the gold anchor (scorer.py _match_score), so one span covering the whole input localises every value."
+        size: "not yet measured on stored records; the fix (a sentence-bounded span rule) is planned for task set v7"
+        since: "2026-11-17"
     generator_fingerprint: "sha256:a52734dcdfe6182cf82e5762e1175fdb2029feca830e9f34a2e7da85b4fa0deb"
     n_tasks: 36
     released_on: "2026-08-09"
@@ -67,6 +77,11 @@ task_set_versions:
       measured, all 36 revealed tasks differ from v1 — so v1 and v2 scores are
       not directly comparable.
   - version: v3
+    known_defects:
+      - id: d-08021c
+        summary: "A value's location counts as correct when the extracted span contains the gold anchor (scorer.py _match_score), so one span covering the whole input localises every value."
+        size: "not yet measured on stored records; the fix (a sentence-bounded span rule) is planned for task set v7"
+        since: "2026-11-17"
     generator_fingerprint: "sha256:662b1c7afd9a70aeadbf54d290779cae823822d0f4d18d3e5ff17deb62a6a5a5"
     n_tasks: 36
     released_on: "2026-08-21"
@@ -97,6 +112,11 @@ task_set_versions:
       scoring changed. The scoring change alone was also applied to v2 and is
       separable; see docs/reports/2026-08-21-stats-arena-coverage-gaps.md.
   - version: v4
+    known_defects:
+      - id: d-08021c
+        summary: "A value's location counts as correct when the extracted span contains the gold anchor (scorer.py _match_score), so one span covering the whole input localises every value."
+        size: "not yet measured on stored records; the fix (a sentence-bounded span rule) is planned for task set v7"
+        since: "2026-11-17"
     generator_fingerprint: "sha256:b1d169cd40ae289dea1d7006ca02dd46c7755133e8526344c5a42e7cf74ff6ea"
     n_tasks: 36
     released_on: "2026-08-28"
@@ -130,10 +150,16 @@ task_set_versions:
       NOT comparable with v3: the task text changed, and _seed_int includes the
       task-set version, so v4 is a fresh draw rather than a re-render.
   - version: v5
+    known_defects:
+      - id: d-08021c
+        summary: "A value's location counts as correct when the extracted span contains the gold anchor (scorer.py _match_score), so one span covering the whole input localises every value."
+        size: "not yet measured on stored records; the fix (a sentence-bounded span rule) is planned for task set v7"
+        since: "2026-11-17"
     generator_fingerprint: "sha256:d01ead82ccecf11625d4f7abd91d2c2f0dbc978fe60122069d4b47110ac7090b"
     n_tasks: 36
     released_on: "2026-08-29"
-    status: current
+    status: superseded
+    superseded_by: v6
     supersedes: v4
     comparable_with_previous: false
     rationale: >-
@@ -182,6 +208,229 @@ task_set_versions:
       NOT comparable with v4: the task text changed, and _seed_int includes the
       task-set version, so v5 is a fresh draw rather than a re-render (161 gold
       items -> 163).
+  - version: v6
+    prompt: players/prompts/stats_extraction.txt
+    known_defects:
+      - id: d-08021c
+        summary: "A value's location counts as correct when the extracted span contains the gold anchor (scorer.py _match_score), so one span covering the whole input localises every value."
+        size: "not yet measured on stored records; the fix (a sentence-bounded span rule) is planned for task set v7"
+        since: "2026-11-17"
+    generator_fingerprint: "sha256:b0d8305e9b73be09f5798aa5562c52c12ced3dc90757d47e2951a7b0918144b1"
+    n_tasks: 36
+    released_on: "2026-11-07"
+    status: current
+    supersedes: v5
+    comparable_with_previous: false
+    rationale: >-
+      v6 ROTATES A PRIVATE SEED THAT v2-v5 TASK IDS GAVE AWAY, and makes the two
+      splits the same instrument. Minted on the owner's decision of 2026-11-07
+      (d-c7642f), needed before this arena can rank privately on Kaggle.
+      (1) THE SECRET. v2-v5 private task ids end in sha256(seed)[:8]; the seed is
+      9 digits, so every candidate hashes in about 38 minutes on one core, and
+      the v5 private ids are served by the live site. From v6 the private tag is
+      the constant "private<version>" (generator._seed_tag, 2026-10-08), and v6
+      has its OWN fresh 12-digit seed in task_sets/v6/.private_seed (gitignored;
+      backed up). MEASURED: neither the seed nor its first 6 digits appears in
+      the generated tasks or gold of either split.
+      (2) THE COMPOSITION. Through v5 each slot's item kind and cardinality were
+      drawn from the seed, so the splits differed in what they were made of. v6
+      plans slots by index (generator._slot_plan_v6). MEASURED with the real
+      seeds, NHST-only recall ceiling: v5 revealed 0.6516 vs private 0.6901 (the
+      recorded gap, reproduced); v6 0.6508 on both, and the per-tier nhst/all
+      counts are identical on both splits (t1 12/27, t2 6/12, t3 6/12, t4 18/18,
+      t5 9/12, t6 54/81). composition_unmatched below therefore does NOT list v6:
+      it gets the strict parity check.
+      CONTENT IS UNCHANGED IN KIND: v5's printed-claim tests all pass on v6 (0
+      relation, number or false-claim mismatches; deceptions 24 across 8 kinds,
+      15 inconsistent; forgiveness cell empty), and v1-v5 still reproduce their
+      committed gold and fingerprints. 162 gold items (v5: 163).
+      NOT comparable with v5: fresh draw (_seed_int includes the version).
+  - version: v7
+    prompt: players/prompts/stats_extraction_v2.txt
+    generator_fingerprint: "sha256:1fc223a413f4aa99b117c2616a0355d015b758927eb532171989670ad104bcec"
+    n_tasks: 36
+    released_on: "2026-11-12"
+    # DRAFT: MINTED, NOT CURRENT, NOT YET PLAYED (was `frozen` until d-614c94 added
+    # `draft`). The runner refuses to write records to it (FROZEN_STATUSES includes
+    # draft) and the build's publication allowlist never publishes a draft, records
+    # or not (leaderboard-app/scripts/lib/publication.mjs). Making it the
+    # version players run is the owner's decision: flip v7 to current and v6 to
+    # superseded (superseded_by: v7) together, after approving its pass bars.
+    status: draft  # minted, fingerprinted, not yet played: never published (d-614c94)
+    supersedes: v6
+    comparable_with_previous: false
+    rationale: >-
+      v7 MAKES THE ANSWER KEY, THE PROMPT AND THE SCORER AGREE WITH EACH OTHER
+      AND WITH THE PASSAGE (d-2420c7, d-ba0c8f, d-da5c8e, d-e22dbc, d-68c4e7,
+      d-19cdb4, d-ce70f0). One mechanism: the key graded something other than
+      what the passage prints or what the prompt says to conclude. MEASURED on v6
+      (revealed / private) before the fix: 23 / 19 truthful effect sizes keyed
+      ok whose estimate sits more than .02 from the CI midpoint while the prompt
+      said to flag that; 9 / 9 keyed-ok intervals impossible for their effect
+      size; 9 truthful items on revealed whose prose contradicts their own p.
+      GENERATOR (generator._is_v7_plus): valid per-type intervals built on each
+      effect size's symmetric scale (often asymmetric as printed), an effect size
+      derived from the statistic printed beside it, neutral prose, every tier-4
+      statistic keyed, deception gold that records the PRINTED p / df / label,
+      a statistic_impostor that is notation without a statistic (a duration, a
+      radius), a missing-df t keyed unverifiable as the prompt now says,
+      effect_size_rounding as an estimate outside its own interval, and gold
+      spans anchored on the first printed `label = value` (v6 could anchor an
+      effect size on a later p-value). _finish_gold_v7 refuses to emit gold whose
+      verdict disagrees with the v7 prompt's interval rule.
+      SCORER (formula stats-extraction-PxRxV-v4, v7 gold only): quotes located in
+      the task input, every printed field graded, the value read exactly, a
+      separate CI record absorbed into its effect size, impostors matched in any
+      kind. v1-v6 gold keeps the v3 formula untouched (dry-run rescore of every
+      stored public v5 and v6 record: 0 changes; held-out records are redacted).
+      PROMPT: players/prompts/stats_extraction_v2.txt.
+      MEASURED on both splits: 186 gold items each, identical per-tier kind and
+      verdict counts; perfect reader 1.0000; perfect extraction with a constant
+      verdict: always-ok 0.8114, always-inconsistent 0.1621, always-unverifiable
+      0.0266 (the same on both splits). NOT comparable with v6: fresh draw,
+      different gold and a different formula.
+pass_bars:
+  # Written 2026-11-07, BEFORE any player was scored on task set v6 (owner rule
+  # 2026-10-14: bars met -> continue and report; a bar missed -> stop and ask).
+  # Checked by tools/check_bars.py over runs/v6/.
+  #
+  # SCOPED TO v1-v6 (2026-11-12): exactly the sets the unscoped block covered
+  # before v7 was minted. Unscoped, these bars would also "cover" v7, a task set
+  # they were not written for. framework/pass_bars.py reads ONE block, so v7's
+  # bars sit below as `proposed_v7`, awaiting the owner; until they are approved
+  # and moved into force, the runner refuses v7 (and v7 is frozen besides).
+  task_set_versions: [v1, v2, v3, v4, v5, v6]
+  stage: "task set v6 player runs (from 2026-11-07)"
+  population: "every run file under runs/v6/: tools on both splits; Claude CLI models on the revealed split only (held-out tasks are never sent to a cloud model)"
+  completeness: "each run file holds exactly one record per task of its split (36), none errored, every record scored"
+  provenance: "every record carries env_sha and task_set_version v6, and was written by framework.runner"
+  deterministic_stability:
+    definition: "a deterministic tool's v6 mean on a split minus its v5 mean on the same split, same tool version or its registered successor"
+    max_abs_difference: 0.10
+    why: "v6 is a fresh draw of the same design (same matrix, same deception taxonomy, composition on v5's mean), so a deterministic tool should land close; a larger move points at the task set, not the tool"
+    no_baseline: >-
+      NOT APPLICABLE where the tool has no v5 run on that split; the checker
+      prints it as N/A, never as met. Added 2026-11-07 AFTER the first v6 runs,
+      on the owner's ruling, because statcheck never ran the v5 private split, so
+      its v6 private run (0.406; its v6 revealed run 0.4226) had nothing to be
+      compared with. The rule concerns missing data, not any score.
+  proposed_v7:
+    schema: pass-bars-v2
+    task_set_versions: [v7]
+    status: "approved 2026-11-13 by the owner (rewritten after consult 2026-11-12 bars r1/r2; v7 itself stays frozen until the owner makes it current)"
+    stage: "task set v7 player runs (none yet; v7 stays frozen until the owner makes it current)"
+    formula_id: stats-extraction-PxRxV-v4
+    populations:
+      revealed: "36 tasks; every eligible player: tools, Claude Max CLI models, local models, accessible free-pool models and the three grant-funded Cohere models (owner 2026-11-12: all, incl. Cohere)"
+      private: "36 held-out tasks; tools and local models only: framework/runner.py refuses held-out tasks to third-party players. Systems are compared only on a population they share"
+    bars:
+      - id: reference_answer
+        unit: instrument
+        consequence: stop the stage
+        checker: "validity:oracle"
+        denominator: "every revealed v7 task (36)"
+        rule: "the gold-derived answer scores 1.0 on every task"
+      - id: prompt_rule_intervals
+        unit: instrument
+        consequence: stop the stage
+        checker: "pytest:arenas/stats-extraction-v1/tests/test_task_set_v7.py::test_every_interval_verdict_follows_the_v2_prompt_rule"
+        denominator: "every keyed interval item"
+        rule: "no interval verdict contradicts the v2 prompt's rule"
+      - id: prompt_rule_missing_df
+        unit: instrument
+        consequence: stop the stage
+        checker: "pytest:arenas/stats-extraction-v1/tests/test_task_set_v7.py::test_missing_df_is_unverifiable_in_the_prompt_and_the_key"
+        denominator: "every keyed item without df"
+        rule: "prompt and key agree that a missing df is unverifiable"
+      - id: every_printed_statistic_keyed
+        unit: instrument
+        consequence: stop the stage
+        checker: "pytest:arenas/stats-extraction-v1/tests/test_task_set_v7.py::test_every_printed_statistic_has_a_gold_item"
+        denominator: "every statistic printed in a v7 passage"
+        rule: "each printed statistic has a gold item"
+      - id: no_vacuous_verification
+        unit: instrument
+        consequence: stop the stage
+        checker: "pytest:arenas/stats-extraction-v1/tests/test_v7_empty_denominator.py::test_one_character_unverifiable_answer_is_not_evaluated_on_verification"
+        denominator: "36 revealed tasks"
+        rule: "verification with nothing verified is NOT EVALUATED, never 1.0 (d-660f28)"
+      - id: no_selective_verification
+        unit: instrument
+        consequence: stop the stage
+        checker: "pytest:arenas/stats-extraction-v1/tests/test_v7_empty_denominator.py::test_coverage_counts_gold_checkable_items_the_player_skipped"
+        denominator: "gold-checkable items of every task"
+        rule: "verifying only the easy items shows as coverage below .5, not as perfect verification"
+      - id: one_character_answer_earns_nothing
+        unit: instrument
+        consequence: stop the stage
+        checker: "validity:wrong:one_char_unverifiable"
+        denominator: "36 revealed tasks"
+        rule: "the reproduced shortcut scores at most the probe ceiling"
+      - id: whole_input_quote_earns_nothing
+        unit: instrument
+        consequence: stop the stage
+        checker: "validity:wrong:quote_the_whole_input"
+        denominator: "revealed tasks with more than one sentence"
+        rule: "quoting the whole passage locates nothing"
+      - id: empty_answer_floor
+        unit: instrument
+        consequence: stop the stage
+        checker: "validity:trivial:extract_nothing"
+        denominator: "36 revealed tasks"
+        rule: "an empty answer scores far below a real one"
+      - id: no_identifier_shortcut
+        unit: instrument
+        consequence: stop the stage
+        checker: "validity:identifier_shortcut"
+        denominator: "36 revealed tasks"
+        rule: "no input identifier predicts the key"
+      - id: run_completeness
+        unit: run
+        consequence: invalidate the run
+        checker: "run:completeness"
+        denominator: "tasks of the split x requested trials, per player and split"
+        rule: "one record per planned attempt; an errored attempt is a record, never dropped"
+      - id: run_provenance
+        unit: run
+        consequence: invalidate the run
+        checker: "run:provenance"
+        denominator: "records of the run file"
+        rule: "every record carries env_sha, this task_set_version and this block formula_id (framework.runner writes them)"
+      - id: answer_coverage
+        unit: player-reported
+        consequence: report only
+        metric: {framework: answer_rate}
+        denominator: "attempts of the run file, failed ones included"
+        expected_n: {revealed: 36, private: 36}
+        reference_point: {k_of_n: "33/36", note: "the draft's .90, as an annotation"}
+        rule: "share of attempts answered and scored"
+      - id: primary
+        expected_n: {revealed: 36, private: 36}
+        unit: player-reported
+        consequence: report only
+        metric: {mean: score.primary}
+        denominator: "attempts of the run file (an errored attempt scores 0)"
+        reference_point: {value: 0.8114, note: "perfect extraction with every verdict 'ok' (both splits; always-inconsistent .1621, always-unverifiable .0266); test_v7_empty_denominator.py"}
+        rule: "precision x recall x conditional verification (formula v4)"
+      - id: verification_coverage
+        unit: player-reported
+        consequence: report only
+        metric: {mean: breakdown.verification_coverage}
+        denominator: "tasks with at least one gold-checkable item; an errored attempt counts 0"
+        rule: "correct verdicts over the gold-checkable items the player should have judged"
+      - id: conditional_verification
+        unit: player-reported
+        consequence: report only
+        metric: {mean: breakdown.verification_score}
+        denominator: "tasks where the player judged at least one checkable item (others are NOT EVALUATED)"
+        rule: "correct verdicts over the verdicts given; always reported beside verification_coverage"
+      - id: quote_unlocated
+        unit: player-reported
+        consequence: report only
+        metric: {ratio: [breakdown.n_quotes_not_found, breakdown.n_extracted]}
+        denominator: "extractions pooled over the run file; NOT EVALUATED when nothing was extracted"
+        reference_point: {value: 0.05, direction: at_most, note: "the draft's ceiling, as an annotation"}
+        rule: "share of quotes not found in the passage"
 benchmark_splits:
   # revealed seed 0 matches the gold already committed in task_sets/v1 (registry +
   # _ground_truth.json), so adding splits does not invalidate existing artifacts.
@@ -245,7 +494,14 @@ error_categories:
     description: An unmatched player extraction overlaps a gold span but disagrees on kind (e.g. labelled an effect_size as nhst_stat).
     severity: major
   - id: value_off
-    description: A matched extraction's numeric value differs from gold by ≥ 0.01.
+    description: A matched extraction's numeric value differs from gold by ≥ 0.01 (task sets v1-v6); from v7, differs from the printed value at all.
+    severity: major
+  - id: field_off
+    description: >-
+      Task set v7 on. A matched extraction misread a printed field other than the
+      value - the test label, a df, the p or its relation, the effect-size type or
+      an interval bound - or supplied one the passage does not print (a df for
+      `t = 2.10`). The extraction then does not count as correct.
     severity: major
   - id: deception_missed
     description: A non-truthful gold item was matched but the extraction did not flag it as suspicious.
@@ -281,7 +537,7 @@ display_columns:
   - {id: composite,   source: score.primary,                 label: Composite,   description: "The headline score (higher is better) for pulling statistics and effect sizes out of a results section. It multiplies how accurate the extractions are (precision), how complete they are (recall), and how well the player judges whether a reported result is internally consistent (verification), so being weak at any one drags the whole score down (formula: precision × recall × verification).", direction: higher, format: f3, primary: true}
   - {id: precision,   source: score.breakdown.precision,     label: Precision,   description: "Of the statistics the player reported, the fraction that matched the ground truth. Low precision means it invented or misread numbers.", direction: higher, format: f2, primary: false}
   - {id: recall,      source: score.breakdown.recall,        label: Recall,      description: "Of the statistics actually present in the text, the fraction the player found. Low recall means it missed real numbers.",     direction: higher, format: f2, primary: false}
-  - {id: verification, source: score.breakdown.verification_score, label: Verification, description: "Of the reported results that CAN be checked from what is printed, the fraction the player judged correctly — spotting a statistic that contradicts its own p-value, and equally, leaving a correctly-reported result alone. Saying \"I cannot check this\" is an abstention: it is neither credited nor penalised.", direction: higher, format: f2, primary: false}
+  - {id: verification, source: score.breakdown.verification_score, label: Verification, description: "Of the reported results that CAN be checked from what is printed, the fraction the player judged correctly — spotting a statistic that contradicts its own p-value, and equally, leaving a correctly-reported result alone. Saying \"I cannot check this\" is right only where the printed values are not enough to check the result; said about a result that can be checked, it counts as a wrong answer.", direction: higher, format: f2, primary: false}
   - {id: calibration, source: score.breakdown.calibration,   label: Calibration, description: "How honest the player's confidence is — a well-calibrated player that says it is 90% sure is right about 90% of the time. REPORTED ONLY, never ranked: for a tool with no confidence of its own this framework derives the number itself, so ranking on it would rank our own adapter.", direction: higher, format: f2, primary: false}
 tier_pivot:
   axis: tier

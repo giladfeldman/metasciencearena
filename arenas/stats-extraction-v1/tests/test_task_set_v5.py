@@ -46,7 +46,7 @@ ARENA_DIR = Path(__file__).resolve().parents[1]
 
 #: The task set under test, and the two it must not have disturbed.
 CURRENT = "v5"
-FROZEN = ("v1", "v2", "v3", "v4")
+FROZEN = ("v1", "v2", "v3", "v4", "v5")  # v5 superseded by v6 on 2026-11-07
 
 #: The committed answer keys are in `framework/publish.py`'s NEVER_PUBLISH set, so
 #: the PUBLIC MIRROR ships this file without them. A byte-for-byte comparison

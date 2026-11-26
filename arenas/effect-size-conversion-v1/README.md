@@ -73,14 +73,12 @@ gold is regenerated from the seed.
 
 ## Scoring
 
-`primary = 0.85 · agreement + 0.15 · calibration`, where:
+`primary = 1.0` if `|converted − gold| ≤ tol`, else `0.0` (formula
+`effect-size-conversion-TOL-v2`), where `tol = max(0.005, 0.01·|gold|)`: any answer
+rounded to two decimals counts, and half or double the right answer never does. Stated
+confidence is reported apart as a Brier score (lower is better).
 
-- `agreement = 1.0` if `|converted − gold| ≤ tol`, decaying linearly to 0 across a
-  wider band, where `tol = max(0.01, 0.01·|gold|)` (an absolute floor for tiny targets
-  like eta², a relative band for large targets like OR).
-- `calibration = 1 − |confidence − within_tol|`.
-
-A correct, fully-confident player scores 1.0; a deterministic tool reproducing the
+A correct player scores 1.0; a deterministic tool reproducing the
 canonical formulas with confidence 1.0 therefore scores 1.0 (the cross-validation
 oracle). Findings: `conversion_error` (converted value out of tolerance).
 

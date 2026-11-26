@@ -57,7 +57,7 @@ def arena_root(tmp_path, fixtures_dir, monkeypatch):
 
 
 def _write_seed(arena):
-    (arena / "task_sets" / "v1" / ".private_seed").write_text("987654321", encoding="utf-8")
+    (arena / "task_sets" / "v1" / ".private_seed").write_text("170141183460469231731687303715884105727", encoding="utf-8")  # 2**127 - 1: strong (d-5092de)
 
 
 def test_private_run_refuses_the_dev_fallback_seed(arena_root):
@@ -75,8 +75,12 @@ def test_private_run_succeeds_when_the_secret_is_present(arena_root):
 
 
 def test_explicit_seed_override_is_still_allowed(arena_root):
-    """`--seed` is a deliberate, recorded choice, so it bypasses the gate."""
-    cli._cmd_run(_Args(seed=42))
+    """`--seed` is a deliberate, recorded choice, so it bypasses the missing-file gate; it must
+    still be a strong seed (consult 2026-11-12 #3, d-5092de)."""
+    cli._cmd_run(_Args(seed=2**127 - 1))
+    from framework import private_seed
+    with pytest.raises(private_seed.WeakPrivateSeed):
+        cli._cmd_run(_Args(seed=42))
 
 
 def test_revealed_run_is_unaffected_by_a_missing_private_seed(arena_root):

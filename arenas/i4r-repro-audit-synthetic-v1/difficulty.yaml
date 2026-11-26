@@ -1,0 +1,14 @@
+# Human-readable difficulty axis (mirrors arena.yaml#difficulty_axes).
+
+error_twin:
+  0:
+    label: clean-twin
+    description: >-
+      the clean twin: every printed number reproduces from the deposited data and
+      code. A player should report nothing that changes the paper's conclusion.
+  1:
+    label: error-twin
+    description: >-
+      the error twin: the clean package plus 8 planted reproducibility errors, each
+      modelled on an error type documented in Institute for Replication comments
+      (one of them changes a conclusion).

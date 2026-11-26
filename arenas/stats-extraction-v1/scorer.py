@@ -60,6 +60,29 @@ from __future__ import annotations
 #: exactly the ambiguity this field exists to remove.
 FORMULA_ID = "stats-extraction-PxRxV-v3"
 
+#: -v4 (2026-11-12, task set v7 only). Gold minted from v7 carries
+#: `scoring_rules: "v7"`, and only that gold is scored by the v7 rules below
+#: (`_score_v7`): quotes located in the task input, every printed field graded,
+#: the value read exactly, a separate CI record absorbed into its effect size, an
+#: impostor matched whatever kind it was given. Gold without the marker -- every
+#: v1-v6 record ever written -- is scored by the unchanged v3 code path and keeps
+#: FORMULA_ID; `formula_id_for` names which one produced a record.
+FORMULA_ID_V7 = "stats-extraction-PxRxV-v4"
+SCORING_RULES_V7 = "v7"
+
+
+def _is_v7_gold(ground_truth) -> bool:
+    return isinstance(ground_truth, dict) and ground_truth.get("scoring_rules") == SCORING_RULES_V7
+
+
+#: Every formula this scorer can stamp (framework/tests/test_formula_id.py).
+FORMULA_IDS = (FORMULA_ID, FORMULA_ID_V7)
+
+
+def formula_id_for(ground_truth) -> str:
+    """The formula that scores this gold: -v4 for v7 gold, FORMULA_ID otherwise."""
+    return FORMULA_ID_V7 if _is_v7_gold(ground_truth) else FORMULA_ID
+
 
 def _safe_conf(extraction: dict) -> float:
     """Read a player extraction's confidence, defaulting to 0.0.
@@ -333,7 +356,12 @@ _OVERCONFIDENT_THRESHOLD = 0.9
 
 
 def _emit_findings(gt_items: list[dict], extractions: list[dict],
-                   matches: list[tuple[int, int]]) -> list[dict]:
+                   matches: list[tuple[int, int]], *, is_correct=None, value_off=None,
+                   field_errors=None) -> list[dict]:
+    """Findings for a scored task. The keyword hooks exist for the v7 rules only;
+    left at None, every line below behaves exactly as it did for v1-v6 gold."""
+    is_correct = is_correct or _is_correct
+    value_off = value_off or (lambda gv, ev: abs(gv - ev) >= 0.01)
     findings: list[dict] = []
     matched_gt = {gi for gi, _ in matches}
     matched_ext = {ei for _, ei in matches}
@@ -344,13 +372,21 @@ def _emit_findings(gt_items: list[dict], extractions: list[dict],
         ext = extractions[ei]
         gv = _try_float(gt.get("fields", {}).get("value"))
         ev = _try_float(_ext_value(ext))
-        if gv is not None and ev is not None and abs(gv - ev) >= 0.01:
+        if gv is not None and ev is not None and value_off(gv, ev):
             findings.append({
                 "category": "value_off",
                 "anchor": _gt_anchor(gt),
                 "evidence": str(_ext_value(ext)),
                 "correct_value": gv,
             })
+        if field_errors is not None:
+            for name, want, got in field_errors(gt, ext):
+                findings.append({
+                    "category": "field_off",
+                    "anchor": _gt_anchor(gt),
+                    "evidence": f"{name}={got!r}",
+                    "correct_value": want,
+                })
 
         checkable, expected, coherent = _gold_verdict(gt)
         if not checkable:
@@ -427,7 +463,7 @@ def _emit_findings(gt_items: list[dict], extractions: list[dict],
     for gi, ei in matches:
         gt = gt_items[gi]
         ext = extractions[ei]
-        if _is_correct(gt, ext):
+        if is_correct(gt, ext):
             continue
         conf = _try_float(ext.get("confidence"))
         if conf is not None and conf >= _OVERCONFIDENT_THRESHOLD:
@@ -450,7 +486,12 @@ def _emit_findings(gt_items: list[dict], extractions: list[dict],
     return findings
 
 
-def score(player_output: dict, ground_truth: dict) -> dict:
+def score(player_output: dict, ground_truth: dict, *, envelope=None) -> dict:
+    """Score one answer. v7 gold is scored by `_score_v7`, which needs the task
+    envelope (it locates each quote in the input) and raises without it. All
+    other gold ignores `envelope` and is scored exactly as before."""
+    if _is_v7_gold(ground_truth):
+        return _score_v7(player_output, ground_truth, envelope)
     gt_items = ground_truth.get("items", [])
     extractions = player_output.get("extractions", [])
 
@@ -545,4 +586,396 @@ def score(player_output: dict, ground_truth: dict) -> dict:
             "tp": tp, "fp": fp, "fn": fn,
         },
         "findings": _emit_findings(gt_items, extractions, matches),
+    }
+
+
+# =============================================================================
+# v7 rules (task set v7, 2026-11-12). Reached ONLY for gold carrying
+# `scoring_rules: "v7"`; see FORMULA_ID_V7. One mechanism, named in d-ba0c8f /
+# d-e22dbc / d-da5c8e: the score graded something other than what the player
+# was asked to read. Members, each closed here:
+#   * matching by offsets alone -- a correct quote at a miscounted offset
+#     scored zero, and a span covering the whole input matched everything;
+#   * the value read to within .01 -- `-.641` was credited for `-.65`;
+#   * df, p, relation, test label, effect-size type and interval never graded;
+#   * a CI given as its own `confidence_interval` record (the prompt offers that
+#     kind) was charged as a false positive while the merged form was not --
+#     Haiku v6: 0.60 separate vs 1.00 merged on the same reading;
+#   * an impostor matched only under the kind the gold happened to store.
+# =============================================================================
+import math
+import re
+
+#: A quote longer than this is not a quote of one result; it cannot match.
+MAX_QUOTE_CHARS_V7 = 200
+_EXACT = 1e-6
+
+_NORM_MAP = {"−": "-", "–": "-", "—": "-", "‘": "'", "’": "'",
+             "“": '"', "”": '"', " ": " ", " ": " ", " ": " "}
+_ENTITIES = (("&lt;", "<"), ("&gt;", ">"), ("&amp;", "&"), ("&nbsp;", " "))
+
+
+def _normalize_with_map(s: str) -> tuple[str, list[int], list[int]]:
+    """Normalized text plus, per normalized char, the start and end index in the original.
+
+    Entities decoded, dashes/quotes/spaces unified, whitespace runs collapsed,
+    casefolded -- so a quote copied from a rendering of the text is found."""
+    out: list[str] = []
+    starts: list[int] = []
+    ends: list[int] = []
+    i = 0
+    while i < len(s):
+        hit = next(((e, r) for e, r in _ENTITIES if s.startswith(e, i)), None)
+        if hit:
+            ch, step = hit[1], len(hit[0])
+        else:
+            ch, step = _NORM_MAP.get(s[i], s[i]), 1
+        if ch.isspace():
+            if out and out[-1] == " ":
+                ends[-1] = i + step
+                i += step
+                continue
+            ch = " "
+        for c in ch.casefold():
+            out.append(c)
+            starts.append(i)
+            ends.append(i + step)
+        i += step
+    return "".join(out), starts, ends
+
+
+def _norm(s: str) -> str:
+    return _normalize_with_map(s)[0].strip()
+
+
+def _locate_v7(text: str, ext: dict, cache: dict) -> tuple[int, int] | None:
+    """Where the player's quote sits in the input: the occurrence nearest its
+    stated offset. None when the quote is absent, empty, longer than
+    MAX_QUOTE_CHARS_V7, or crosses a sentence break."""
+    span = ext.get("span") or {}
+    quote = span.get("text")
+    if not isinstance(quote, str):
+        return None
+    q = _norm(quote)
+    if not q or len(q) > MAX_QUOTE_CHARS_V7:
+        return None
+    if "norm" not in cache:
+        cache["norm"] = _normalize_with_map(text)
+    nt, starts, ends = cache["norm"]
+    hint = span.get("char_start")
+    hint = hint if isinstance(hint, int) and not isinstance(hint, bool) else 0
+    best = None
+    pos = nt.find(q)
+    while pos != -1:
+        start, end = starts[pos], ends[pos + len(q) - 1]
+        d = abs(start - hint)
+        if best is None or d < best[0]:
+            best = (d, start, end)
+        pos = nt.find(q, pos + 1)
+    if best is None:
+        return None
+    # One result, one sentence: a quote that runs across a sentence break is a
+    # quote of several results (the whole input, at the limit) and locates none.
+    if _INNER_BREAK_V7.search(text[best[1]:best[2]].rstrip()):
+        return None
+    return best[1], best[2]
+
+
+_INNER_BREAK_V7 = re.compile(r"[.!?]\s")
+_SENTENCE_BREAK_V7 = re.compile(r"[.!?](?:\s|$)|\n")
+
+
+def _sentence_bounds(text: str, pos: int) -> tuple[int, int]:
+    starts = [m.end() for m in _SENTENCE_BREAK_V7.finditer(text[:pos])]
+    m = _SENTENCE_BREAK_V7.search(text, pos)
+    return (starts[-1] if starts else 0), (m.end() if m else len(text))
+
+
+_TEST_ALIASES = {
+    "chi2": "chi2", "χ2": "chi2", "χ²": "chi2", "chi²": "chi2", "chisquare": "chi2",
+    "chisquared": "chi2", "x2": "chi2", "chi^2": "chi2", "χ^2": "chi2",
+    "bf10": "bf", "bf": "bf", "bayesfactor": "bf",
+    "t": "t", "ttest": "t", "f": "f", "ftest": "f", "r": "r", "pearsonr": "r", "z": "z",
+    "ztest": "z", "u": "u", "mannwhitneyu": "u", "w": "w", "wilcoxonw": "w",
+    "h": "h", "kruskalwallish": "h", "q": "q", "cochranq": "q",
+}
+_ES_ALIASES = {
+    "d": "d", "cohensd": "d", "cohend": "d",
+    "g": "g", "hedgesg": "g", "hedgeg": "g",
+    "glassδ": "glass", "glassdelta": "glass", "glass": "glass", "δ": "glass",
+    "h": "h", "cohensh": "h",
+    "r": "r", "reffect": "r", "pearsonr": "r",
+    "or": "or", "oddsratio": "or", "rr": "rr", "riskratio": "rr", "relativerisk": "rr",
+    "f": "f", "cohensf": "f",
+    "eta2": "eta2", "η2": "eta2", "η²": "eta2", "etasquared": "eta2", "eta²": "eta2",
+    "partialeta2": "peta2", "partialη2": "peta2", "ηp2": "peta2", "ηp²": "peta2",
+    "partialetasquared": "peta2", "etap2": "peta2", "partialη²": "peta2",
+    "omega2": "omega2", "ω2": "omega2", "ω²": "omega2", "omegasquared": "omega2",
+    "r2": "r2", "r²": "r2", "rsquared": "r2",
+    "adjr2": "adjr2", "adjustedr2": "adjr2", "adjr²": "adjr2", "adjustedrsquared": "adjr2",
+    "v": "v", "cramersv": "v", "cramerv": "v",
+}
+
+
+def _label_key(s) -> str:
+    if not isinstance(s, str):
+        return ""
+    return re.sub(r"[\s_\-'’*.]", "", s.casefold())
+
+
+def _same_label(gold, said, aliases) -> bool:
+    g, p = _label_key(gold), _label_key(said)
+    return bool(p) and aliases.get(g, g) == aliases.get(p, p)
+
+
+def _num(v) -> float | None:
+    if isinstance(v, bool):
+        return None
+    if isinstance(v, (int, float)):
+        return float(v) if math.isfinite(float(v)) else None
+    if isinstance(v, str):
+        t = v.strip().replace(",", ".").replace("−", "-")
+        try:
+            return float(t)
+        except ValueError:
+            return None
+    return None
+
+
+_REL = {"<": "<", ">": ">", "=": "=", "≤": "<", "≥": ">", "<=": "<", ">=": ">", "==": "="}
+
+
+def _player_p(fields: dict) -> tuple[float | None, str | None]:
+    """(p, relation) as the player gave them: a number, or a string like '< .001'."""
+    p = fields.get("p")
+    rel = fields.get("p_rel", fields.get("p_relation"))
+    rel = _REL.get(rel.strip()) if isinstance(rel, str) and rel.strip() else None
+    if isinstance(p, str):
+        t = p.strip().replace("&lt;", "<").replace("&gt;", ">")
+        m = re.match(r"(?:p\s*)?(<=|>=|==|[<>=≤≥])?\s*(.*)$", t, re.I)
+        if m.group(1):
+            rel = _REL[m.group(1)]
+        return _num(m.group(2)), rel
+    return _num(p), rel
+
+
+def _same_num(a, b) -> bool:
+    return a is not None and b is not None and abs(float(a) - float(b)) < _EXACT
+
+
+def _absent(v) -> bool:
+    return v is None or v == "" or v == []
+
+
+def _field_errors_v7(gt: dict, ext: dict) -> list[tuple[str, object, object]]:
+    """Every printed field the player read wrong: (field, gold, player). The value
+    itself is reported as `value_off`, not here. A field the passage does not
+    print (gold None) must be absent: reading a df into `t = 2.1` is a misreading."""
+    g = gt.get("fields") or {}
+    f = ext.get("fields") or {}
+    if gt.get("expected_verdict") == "not_a_stat":
+        return []
+    errs: list[tuple[str, object, object]] = []
+    if gt.get("kind") == "nhst_stat":
+        if not _same_label(g.get("test_type"), f.get("test_type"), _TEST_ALIASES):
+            errs.append(("test_type", g.get("test_type"), f.get("test_type")))
+        for k in ("df1", "df2"):
+            want, got = g.get(k), f.get(k)
+            if want is None:
+                if not _absent(got):
+                    errs.append((k, None, got))
+            elif not _same_num(want, _num(got)):
+                errs.append((k, want, got))
+        if "p" in g:
+            p, rel = _player_p(f)
+            if not _same_num(g.get("p"), p):
+                errs.append(("p", g.get("p"), f.get("p")))
+            want_rel = g.get("p_rel", "=")
+            if (want_rel in ("<", ">") and rel != want_rel) or (want_rel == "=" and rel not in (None, "=")):
+                errs.append(("p_rel", want_rel, rel))
+    elif gt.get("kind") == "effect_size":
+        if not _same_label(g.get("effect_size_type"), f.get("effect_size_type"), _ES_ALIASES):
+            errs.append(("effect_size_type", g.get("effect_size_type"), f.get("effect_size_type")))
+        for k in ("ci_low", "ci_high"):
+            want, got = g.get(k), f.get(k)
+            if want is None:
+                if not _absent(got):
+                    errs.append((k, None, got))
+            elif not _same_num(want, _num(got)):
+                errs.append((k, want, got))
+    return errs
+
+
+def _value_exact(gt: dict, ext: dict) -> bool:
+    return _same_num(_num(gt.get("fields", {}).get("value")), _num(_ext_value(ext)))
+
+
+def _is_correct_v7(gt: dict, ext: dict) -> bool:
+    """v7 extraction correctness: the value read EXACTLY and every printed field right."""
+    return _value_exact(gt, ext) and not _field_errors_v7(gt, ext)
+
+
+def _ci_bounds(fields: dict) -> tuple[float | None, float | None]:
+    for lo_k, hi_k in (("ci_low", "ci_high"), ("lower", "upper"), ("low", "high"), ("ci_lo", "ci_hi")):
+        if lo_k in fields or hi_k in fields:
+            return _num(fields.get(lo_k)), _num(fields.get(hi_k))
+    v = fields.get("value")
+    if isinstance(v, (list, tuple)) and len(v) == 2:
+        return _num(v[0]), _num(v[1])
+    return None, None
+
+
+def _absorb_ci_records_v7(text: str, located: list) -> list:
+    """Fold a separate `confidence_interval` record into the effect size it belongs to.
+
+    The prompt has always offered `confidence_interval` as a kind, and a reader who
+    lists an interval on its own line has read the page as well as one who nests
+    it. A CI record whose quote sits in the same sentence as an effect-size record
+    that carries no interval of its own becomes that record's `ci_low`/`ci_high`
+    and stops being an extraction. Anything else is left exactly as given (and,
+    matching no gold item, still counts as an extra)."""
+    out = list(located)
+    used: set[int] = set()
+    for ci_i, (ext, loc) in enumerate(located):
+        if ext.get("kind") != "confidence_interval" or loc is None:
+            continue
+        lo, hi = _ci_bounds(ext.get("fields") or {})
+        if lo is None or hi is None:
+            continue
+        s0, s1 = _sentence_bounds(text, loc[0])
+        best = None
+        for es_i, (es, es_loc) in enumerate(located):
+            if es_i in used or es.get("kind") != "effect_size" or es_loc is None:
+                continue
+            ef = es.get("fields") or {}
+            if not (_absent(ef.get("ci_low")) and _absent(ef.get("ci_high"))):
+                continue
+            if not (s0 <= es_loc[0] < s1):
+                continue
+            d = abs(loc[0] - es_loc[1])
+            if best is None or d < best[0]:
+                best = (d, es_i)
+        if best is None:
+            continue
+        es_i = best[1]
+        used.add(es_i)
+        es, es_loc = out[es_i]
+        merged = {**es, "fields": {**(es.get("fields") or {}), "ci_low": lo, "ci_high": hi}}
+        out[es_i] = (merged, es_loc)
+        out[ci_i] = None
+    return [x for x in out if x is not None]
+
+
+def _greedy_match_v7(gt_items: list[dict], located: list) -> list[tuple[int, int]]:
+    """Pairs (gold, extraction): the located quote must CONTAIN the gold anchor.
+
+    Kind must agree, except for an impostor (`not_a_stat` gold), which matches a
+    record of any kind -- it is not a statistic, so the kind a player files it
+    under is not a reading of anything. Among candidates, an exact value beats a
+    wrong one, an exact kind beats a cross-kind pair, and a tighter quote beats a
+    looser one, so quoting one sentence that holds two results pairs each result
+    with its own record."""
+    pairs = []
+    for gi, gt in enumerate(gt_items):
+        a = gt.get("span") or {}
+        a0, a1 = a.get("char_start", 0), a.get("char_end", 0)
+        if a1 <= a0:
+            continue
+        impostor = gt.get("expected_verdict") == "not_a_stat"
+        for ei, (ext, loc) in enumerate(located):
+            if loc is None or not (loc[0] <= a0 and a1 <= loc[1]):
+                continue
+            same_kind = gt.get("kind") == ext.get("kind")
+            if not same_kind and not impostor:
+                continue
+            key = (_value_exact(gt, ext), same_kind, -(loc[1] - loc[0]), -abs(loc[0] - a0))
+            pairs.append((key, gi, ei))
+    pairs.sort(key=lambda t: t[0], reverse=True)
+    used_g: set[int] = set()
+    used_e: set[int] = set()
+    out = []
+    for _, gi, ei in pairs:
+        if gi in used_g or ei in used_e:
+            continue
+        used_g.add(gi)
+        used_e.add(ei)
+        out.append((gi, ei))
+    return out
+
+
+def _score_v7(player_output: dict, ground_truth: dict, envelope) -> dict:
+    from framework.scoring.dispatch import input_text
+    text = input_text(envelope)
+    gt_items = ground_truth.get("items", [])
+    raw = [e for e in (player_output.get("extractions") or []) if isinstance(e, dict)]
+    cache: dict = {}
+    located = _absorb_ci_records_v7(text, [(e, _locate_v7(text, e, cache)) for e in raw])
+    # Downstream (findings, kind_mismatch) reads `span`: give it the located one.
+    extractions = []
+    for ext, loc in located:
+        e = dict(ext)
+        e["span"] = ({"text": text[loc[0]:loc[1]], "char_start": loc[0], "char_end": loc[1]}
+                     if loc is not None else {"text": "", "char_start": 0, "char_end": 0})
+        extractions.append(e)
+    matches = _greedy_match_v7(gt_items, located)
+    matched_gt = {gi for gi, _ in matches}
+    matched_ext = {ei for _, ei in matches}
+
+    tp = sum(1 for gi, ei in matches if _is_correct_v7(gt_items[gi], extractions[ei]))
+    fp = len(extractions) - len(matched_ext) + (len(matches) - tp)
+    fn = len(gt_items) - len(matched_gt) + (len(matches) - tp)
+    precision = tp / (tp + fp) if (tp + fp) > 0 else 0.0
+    recall = tp / (tp + fn) if (tp + fn) > 0 else 0.0
+
+    v_hits = v_total = 0
+    v_cells = {"hit": 0, "miss": 0, "false_alarm": 0, "declined": 0, "abstain": 0}
+    for gi, ei in matches:
+        checkable, expected, coherent = _gold_verdict(gt_items[gi])
+        if not checkable:
+            continue
+        cell = _verification_cell(expected, _player_verdict(extractions[ei]), coherent)
+        v_cells[cell] += 1
+        if cell == "abstain":
+            continue
+        v_total += 1
+        v_hits += cell == "hit"
+    # An empty denominator is NOT EVALUATED, never perfect (d-660f28, 2026-11-12). Until
+    # then `v_total == 0` read 1.0, so a one-character "unverifiable" quote that matched no
+    # gold item scored verification 1.0 on all 36 revealed tasks and cleared the proposed
+    # `beats_constant_verdict` bar with primary 0. The composite is unchanged: the head
+    # drops out of the product when it measured nothing, as it always did, and the record
+    # now says so (`verification_evaluated`).
+    verification_score = (v_hits / v_total) if v_total else None
+    # Coverage puts every gold-checkable item in the denominator, matched or not, so
+    # skipping or declining the hard items cannot look like verification. Only an
+    # accusation against an ambiguous item (the `abstain` cell) leaves it.
+    n_checkable_gold = sum(1 for it in gt_items if _gold_verdict(it)[0])
+    cov_den = n_checkable_gold - v_cells["abstain"]
+    verification_coverage = (v_hits / cov_den) if cov_den > 0 else None
+
+    predictions = [(_safe_conf(extractions[ei]), _is_correct_v7(gt_items[gi], extractions[ei]))
+                   for gi, ei in matches]
+    predictions += [(_safe_conf(extractions[ei]), False)
+                    for ei in range(len(extractions)) if ei not in matched_ext]
+    calibration = 1.0 - _ece(predictions) if predictions else None
+    composite = precision * recall * (verification_score if verification_score is not None else 1.0)
+    n_located = sum(1 for _, loc in located if loc is not None)
+    return {
+        "primary": composite,
+        "breakdown": {
+            "precision": precision, "recall": recall,
+            "verification_score": verification_score, "calibration": calibration,
+            "verification_evaluated": verification_score is not None,
+            "verification_coverage": verification_coverage, "n_checkable_gold": n_checkable_gold,
+            "composite": composite, "n_gt": len(gt_items), "n_extracted": len(extractions),
+            "n_matched": len(matches), "n_verifiable": v_total, "verification_hits": v_hits,
+            "verification_misses": v_cells["miss"], "verification_false_alarms": v_cells["false_alarm"],
+            "verification_declined": v_cells["declined"], "verification_abstentions": v_cells["abstain"],
+            "tp": tp, "fp": fp, "fn": fn,
+            "n_quotes_not_found": len(extractions) - n_located,
+            "n_ci_records_absorbed": len(raw) - len(located),
+        },
+        "findings": _emit_findings(gt_items, extractions, matches, is_correct=_is_correct_v7,
+                                   value_off=lambda gv, ev: abs(gv - ev) >= _EXACT,
+                                   field_errors=_field_errors_v7),
     }

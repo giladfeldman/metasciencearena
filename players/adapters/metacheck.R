@@ -547,7 +547,165 @@ run_open_practices_repro <- function(input) {
 }
 
 # ===========================================================================
+# i4r-repro-audit-synthetic-v1 (Board S, 2026-11-07): a whole replication package.
+#
+# Writes the task's four package files to a scratch directory, builds the paper object
+# from paper.txt (sections from its header lines, one row per sentence or table line),
+# and runs EVERY offline metacheck module on it: the text modules on the paper and the
+# repository modules (repo_check, data_check, codebook_check, code_check, psychds_check,
+# reproducibility_check with execute = TRUE, process sandbox) on the package directory.
+# LLM use is switched off; network/remote modules are not run and are listed as such.
+#
+# Every module whose traffic light is red or yellow becomes one finding in metacheck's
+# own words (its summary text), with the rows behind it as evidence; statcheck errors,
+# data-check findings and each script that failed to run get one finding each.
+# metacheck states no conclusion impact, so changes_conclusion is null on every finding
+# (schemas/output.schema.json). `notes` lists what ran, what was skipped and why, so an
+# empty findings list can never read as "checked and clean" without saying what was checked.
+#
+# stringi is REQUIRED and checked first: metacheck's code_read() uses it without declaring
+# it, and without it reproducibility_check wraps the failure in tryCatch, runs an EMPTY
+# script and reports success (the I4R pilot's false green; debt d-2a80f2).
+# ===========================================================================
+I4RS_TEXT_MODULES <- c("all_p_values", "all_urls", "marginal", "stat_check", "stat_effect_size",
+                       "stat_p_exact", "stat_p_nonsig", "coi_check", "coi_check_oi",
+                       "funding_check", "funding_check_oi", "ethics_check", "open_practices",
+                       "power", "ref_consistency", "ref_miscitation", "ref_replication",
+                       "ref_retraction", "ref_summary")
+I4RS_REPO_MODULES <- c("repo_check", "data_check", "codebook_check", "code_check", "psychds_check")
+I4RS_NOT_RUN <- c(prereg_check = "network (preregistration registries)",
+                  reg_check = "network + LLM (RegCheck)", ref_accuracy = "network (CrossRef)",
+                  ref_pubpeer = "network (PubPeer)", causal_claims = "LLM")
+
+i4rs_paper <- function(txt) {
+  paras <- strsplit(gsub("\r\n", "\n", txt), "\n[ \t]*\n")[[1]]
+  rows <- list(); sec <- 0L; hdr <- "Title"; stype <- "title"; tid <- 0L
+  for (i in seq_along(paras)) {
+    pa <- trimws(paras[i])
+    if (!nzchar(pa)) next
+    is_header <- i > 1 && !grepl("\n", pa) && nchar(pa) < 40 && !grepl("[.!?]$", pa)
+    if (is_header) { sec <- sec + 1L; hdr <- pa; stype <- tolower(pa); next }
+    sents <- unlist(strsplit(pa, "(?<=[.!?])\\s+|\n", perl = TRUE))
+    for (s in sents[nzchar(trimws(sents))]) {
+      tid <- tid + 1L
+      rows[[tid]] <- data.frame(text = s, text_id = tid, section_id = sec, paragraph_id = i,
+                                paper_id = "task", header = hdr, section_type = stype,
+                                stringsAsFactors = FALSE)
+    }
+  }
+  p <- metacheck::paper(id = "task")
+  p$text <- do.call(rbind, rows)
+  p$info <- data.frame(title = trimws(paras[1]), stringsAsFactors = FALSE)
+  p
+}
+
+i4rs_quiet <- function(expr) {
+  out <- NULL
+  invisible(utils::capture.output(out <- suppressMessages(suppressWarnings(expr)), type = "output"))
+  out
+}
+
+i4rs_text <- function(x) paste(trimws(gsub("\\s+", " ", unlist(x))), collapse = " ")
+
+run_i4r_repro_audit <- function(input) {
+  # library(), not requireNamespace(): a stringi that is installed but cannot LOAD (a source
+  # build against a missing ICU) must refuse too.
+  tryCatch(suppressPackageStartupMessages(library(stringi)), error = function(e) {
+    stop("library(stringi) failed (", conditionMessage(e), "). metacheck's code_read() needs it ",
+         "(undeclared), and without it reproducibility_check runs an empty script and reports ",
+         "success. Refusing to run.", call. = FALSE)
+  })
+  metacheck::llm_use(FALSE)
+  files <- input$files
+  root <- file.path(tempdir(), paste0("i4rs_pkg_", Sys.getpid()))
+  unlink(root, recursive = TRUE)
+  for (rel in names(files)) {
+    dest <- file.path(root, rel)
+    dir.create(dirname(dest), recursive = TRUE, showWarnings = FALSE)
+    con <- file(dest, open = "wb"); writeBin(charToRaw(enc2utf8(files[[rel]])), con); close(con)
+  }
+  paper <- i4rs_paper(files[["paper/paper.txt"]])
+  findings <- list(); ran <- list(); failed <- list()
+  add <- function(where, claim, evidence) {
+    findings[[length(findings) + 1L]] <<- list(where = where, claim = claim, evidence = evidence,
+                                              changes_conclusion = NULL)
+  }
+  run1 <- function(module, ...) {
+    res <- tryCatch(i4rs_quiet(metacheck::module_run(paper, module, ...)),
+                    error = function(e) structure(list(msg = conditionMessage(e)), class = "i4rs_error"))
+    if (inherits(res, "i4rs_error")) { failed[[module]] <<- res$msg; return(NULL) }
+    ran[[module]] <<- res$traffic_light %||% "none"
+    res
+  }
+  flagged <- function(res) !is.null(res) && (res$traffic_light %||% "") %in% c("red", "yellow")
+
+  for (m in I4RS_TEXT_MODULES) {
+    res <- run1(m)
+    if (!flagged(res)) next
+    if (m == "stat_check" && is.data.frame(res$table) && "error" %in% names(res$table)) {
+      bad <- res$table[res$table$error %in% TRUE, , drop = FALSE]
+      for (k in seq_len(nrow(bad))) {
+        sec <- paper$text$header[match(bad$text_id[k], paper$text$text_id)]
+        add(sprintf("metacheck stat_check: paper, %s", if (length(sec) && !is.na(sec)) sec else "text"),
+            sprintf("statcheck: the reported p does not match the p recomputed from the reported test statistic (%s).",
+                    res$summary_text),
+            sprintf("Reported: %s; recomputed p = %s. Sentence: %s", bad$raw[k],
+                    format(signif(bad$computed_p[k], 3)), bad$text[k]))
+      }
+      next
+    }
+    add(sprintf("metacheck %s: paper", m), i4rs_text(res$summary_text),
+        # The rows the module flagged, in the module's own terms: the test it lists when it
+        # has one (stat_effect_size: test_text), else the sentence it matched.
+        if (!is.data.frame(res$table) || !nrow(res$table)) "" else
+          if ("test_text" %in% names(res$table)) i4rs_text(paste(unique(res$table$test_text), collapse = "; ")) else
+          if ("text" %in% names(res$table)) i4rs_text(utils::head(unique(res$table$text), 5)) else "")
+  }
+  for (m in I4RS_REPO_MODULES) {
+    res <- run1(m, local_path = root, local_only = TRUE)
+    if (!flagged(res)) next
+    if (m == "data_check" && is.data.frame(res$findings) && nrow(res$findings)) {
+      f <- res$findings
+      for (k in seq_len(nrow(f))) {
+        add(sprintf("metacheck data_check: %s, column %s", f$source_file[k], f$column[k]),
+            sprintf("%s: %s", f$check[k], f$detail[k]), i4rs_text(res$summary_text))
+      }
+      next
+    }
+    add(sprintf("metacheck %s: package", m), i4rs_text(res$summary_text), "")
+  }
+  rr <- run1("reproducibility_check", local_path = root, local_only = TRUE, execute = TRUE,
+             sandbox = "process", install_missing = FALSE, timeout = 120)
+  if (!is.null(rr)) {
+    runs <- rr$run_results
+    if (is.data.frame(runs) && nrow(runs)) {
+      for (k in seq_len(nrow(runs))) {
+        if (identical(runs$outcome[k], "ran_ok") || identical(runs$outcome[k], "ok")) next
+        add(sprintf("metacheck reproducibility_check (executed): %s", runs$file_name[k]),
+            sprintf("The script %s when metacheck ran it against the package (outcome: %s, %s).",
+                    if (identical(runs$outcome[k], "errored")) "stopped with an error" else "did not complete",
+                    runs$outcome[k], runs$error_type[k] %||% "no error type"),
+            i4rs_text(c(runs$stdout[k], runs$stderr[k])))
+      }
+    } else if (flagged(rr)) {
+      add("metacheck reproducibility_check (executed): package", i4rs_text(rr$summary_text), "")
+    }
+  }
+  unlink(root, recursive = TRUE)
+  list(findings = findings,
+       notes = list(tool = paste0("metacheck ", as.character(utils::packageVersion("metacheck"))),
+                    stringi = as.character(utils::packageVersion("stringi")),
+                    modules_run = ran, modules_failed = failed, modules_not_run = as.list(I4RS_NOT_RUN),
+                    llm = "off", changes_conclusion = "null: metacheck states no conclusion impact"))
+}
+
+# ===========================================================================
 result <- switch(arena_id,
+  "i4r-repro-audit-synthetic-v1" = run_i4r_repro_audit(input),
+  # Board R (2026-11-07): the same package audit; the task's files are the paper's extracted text and
+  # the CSV + label list derived from the deposited .sav (no code, so nothing for reproducibility_check
+  # to execute).
+  "i4r-repro-audit-real-svoboda-v1" = run_i4r_repro_audit(input),
   "significance-language-v1"  = run_significance_language(input),
   "reporting-completeness-v1" = run_reporting_completeness(input),
   "power-reporting-v1"        = run_power_reporting(input),

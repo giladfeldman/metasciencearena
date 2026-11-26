@@ -105,7 +105,15 @@ def discover_arenas(search_root: Path, *, strict: bool = False) -> list[dict]:
 
 #: A version with one of these statuses is immutable: the generator must
 #: reproduce it byte-for-byte and the runner refuses to append records to it.
-FROZEN_STATUSES = ("frozen", "superseded")
+#: ``draft`` (d-614c94) is a minted, fingerprinted, NOT YET PLAYED version: immutable like a
+#: frozen one, and never published (see ``is_publishable``).
+FROZEN_STATUSES = ("frozen", "superseded", "draft")
+
+#: Every status a ladder entry may carry. Anything else is refused at load time.
+KNOWN_STATUSES = ("current", "frozen", "superseded", "draft")
+
+#: Statuses published as history -- and then only when the version has run records.
+HISTORY_STATUSES = ("frozen", "superseded")
 
 
 def _validate_version_ladder(manifest: dict, manifest_path: Path) -> None:
@@ -124,7 +132,19 @@ def _validate_version_ladder(manifest: dict, manifest_path: Path) -> None:
     statuses = [v.get("status") for v in versions]
     declared = [s for s in statuses if s]
     if not declared:
-        return  # legacy single-ladder arena; the last-entry rule applies
+        if len(versions) > 1:
+            # d-614c94: "the last entry is current" is a default, and with more than one
+            # entry it is ambiguous -- declaring a new version silently re-points the board.
+            raise ArenaDiscoveryError(
+                f"{manifest_path}: {len(versions)} task_set_versions declare no status; "
+                "declare a status on each (the last-entry default applies to a one-entry ladder only)")
+        return  # one-entry legacy ladder: that entry is current
+
+    unknown = [f"{v['version']}:{v.get('status')!r}" for v in versions
+               if v.get("status") and v.get("status") not in KNOWN_STATUSES]
+    if unknown:
+        raise ArenaDiscoveryError(
+            f"{manifest_path}: unknown task_set_version status {unknown} (known: {list(KNOWN_STATUSES)})")
 
     if len(declared) != len(versions):
         missing = [v["version"] for v in versions if not v.get("status")]
@@ -158,30 +178,57 @@ def _validate_version_ladder(manifest: dict, manifest_path: Path) -> None:
 
 
 def version_ladder(manifest: dict) -> list[dict]:
-    """Every declared task-set version, with `status` filled in for legacy arenas.
+    """Every declared task-set version, with `status` filled in for a one-entry legacy ladder.
 
     Entries come back in declaration order and ALWAYS carry a `status`, so no
-    caller has to re-implement the fallback.
+    caller has to re-implement the fallback. A multi-entry ladder that declares no status is
+    ambiguous and raises (d-614c94); it used to resolve to its last entry.
+    Mirror: leaderboard-app/scripts/lib/publication.mjs::versionLadder.
     """
     versions = [dict(v) for v in (manifest.get("task_set_versions") or [])]
     if not versions:
         return []
     if any(v.get("status") for v in versions):
         return versions
-    # Legacy: the last declared entry is current, everything before it is
-    # superseded. That is precisely what the old build did, written down.
-    for v in versions[:-1]:
-        v["status"] = "superseded"
-    versions[-1]["status"] = "current"
+    if len(versions) > 1:
+        raise ArenaDiscoveryError(
+            f"{manifest.get('arena_id', '<arena>')}: {len(versions)} task_set_versions declare no "
+            "status; the last-entry default applies to a one-entry ladder only")
+    versions[0]["status"] = "current"
     return versions
 
 
-def resolve_task_set_version(manifest: dict, *, default: str = "v1") -> str:
-    """The task-set version new runs go to and the leaderboard defaults to."""
-    for v in version_ladder(manifest):
-        if v["status"] == "current":
-            return v["version"]
-    return default
+def resolve_task_set_version(manifest: dict) -> str:
+    """The task-set version new runs go to and the leaderboard defaults to.
+
+    Raises when the ladder has no current version: there is no default (it used to return
+    "v1", so an arena with an empty or unresolvable ladder silently built v1; d-614c94).
+    """
+    current = [v["version"] for v in version_ladder(manifest) if v["status"] == "current"]
+    if len(current) != 1:
+        raise ArenaDiscoveryError(
+            f"{manifest.get('arena_id', '<arena>')}: expected exactly one current task-set version, "
+            f"found {len(current)}")
+    return current[0]
+
+
+def is_publishable(entry: dict, has_records: bool) -> bool:
+    """May this version reach a published file? (d-614c94; fail-closed allowlist)
+
+    current -> yes; frozen/superseded -> only with run records; draft or anything else -> never.
+    Mirror: leaderboard-app/scripts/lib/publication.mjs::isPublishable.
+    """
+    status = entry.get("status")
+    if status == "current":
+        return True
+    if status in HISTORY_STATUSES:
+        return bool(has_records)
+    return False
+
+
+def publishable_versions(manifest: dict, has_records) -> list[dict]:
+    """The ladder a reader may see; ``has_records(version) -> bool``."""
+    return [v for v in version_ladder(manifest) if is_publishable(v, has_records(v["version"]))]
 
 
 def task_set_status(manifest: dict, version: str) -> str | None:
@@ -195,3 +242,14 @@ def task_set_status(manifest: dict, version: str) -> str | None:
 def is_frozen(manifest: dict, version: str) -> bool:
     """True when `version` is immutable and must not receive new run records."""
     return task_set_status(manifest, version) in FROZEN_STATUSES
+
+
+def revealed_seed(manifest: dict) -> int:
+    """The seed the runner plays an arena's revealed split with (framework.cli._resolve_seed):
+    ``benchmark_splits.revealed.seed``, or 0 for a revealed-only arena that declares no splits
+    (image-duplication-v1). Every tool that regenerates the revealed tasks reads it here, so a
+    rescore or a record check regenerates exactly the tasks that were played."""
+    splits = manifest.get("benchmark_splits") or {}
+    if not splits:
+        return 0
+    return int(splits["revealed"]["seed"])

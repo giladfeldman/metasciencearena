@@ -3,12 +3,10 @@
   "title": "transparency-statements-v1 player output",
   "description": "The extracted transparency field map. present/absent for COI + funding; available / on_request / url for the open-practices fields; a real repository URL (string) or null. confidence is the player's overall confidence in the extraction.",
   "type": "object",
-  "additionalProperties": false,
   "required": ["coi", "funding", "data", "code", "materials", "prereg"],
   "properties": {
     "coi": {
       "type": "object",
-      "additionalProperties": false,
       "required": ["present"],
       "properties": {
         "present": {"type": "boolean", "description": "True if a competing-interests/COI statement is present."},
@@ -17,7 +15,6 @@
     },
     "funding": {
       "type": "object",
-      "additionalProperties": false,
       "required": ["present"],
       "properties": {
         "present": {"type": "boolean", "description": "True if a funding statement is present."},
@@ -29,7 +26,6 @@
     "materials": {"$ref": "#/$defs/open_field"},
     "prereg": {
       "type": "object",
-      "additionalProperties": false,
       "required": ["available"],
       "properties": {
         "available": {"type": "boolean", "description": "True if the preregistration is openly available at a real link."},
@@ -41,7 +37,6 @@
   "$defs": {
     "open_field": {
       "type": "object",
-      "additionalProperties": false,
       "required": ["available"],
       "properties": {
         "available": {"type": "boolean", "description": "True only if openly available at a REAL repository link (not on-request, not a placeholder/broken URL)."},

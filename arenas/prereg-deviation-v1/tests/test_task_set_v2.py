@@ -43,7 +43,7 @@ def test_v2_private_ids_carry_no_seed():
 def test_unknown_task_set_is_refused():
     import pytest
     with pytest.raises(ValueError):
-        list(generator.generate("v3", 0))
+        list(generator.generate("v9", 0))
 
 
 def test_v2_prompt_does_not_invite_omitting_fields():

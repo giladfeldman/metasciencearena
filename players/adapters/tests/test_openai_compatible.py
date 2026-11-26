@@ -554,3 +554,114 @@ def test_raw_draft_counts_are_never_published():
         "timings": {"draft_n": 200, "draft_n_accepted": 199},
     }), attempts=1)
     assert "draft_n" not in meta and "draft_n_accepted" not in meta
+
+
+# --- Free-model gateway players (2026-11-06) ---
+
+_TRUNCATED_POOL = {"error": {"type": "pool_exhausted", "message": "all 1 model(s) failed",
+                             "attempts": [{"entry": "p:m", "outcome": "answered",
+                                           "reason": "p:m: truncated (finish_reason=length, 0 chars)"}]}}
+
+
+def test_a_gateway_truncation_is_not_retried_and_its_body_is_kept(_prepared, monkeypatch):
+    """Every pooled model ANSWERED (truncated at the ceiling): temperature 0 repeats it, so a
+    retry only spends free quota again. The body is kept as the raw response, so a held-out
+    record (error TYPE only) can still be diagnosed from custody."""
+    calls = []
+    monkeypatch.setattr(oc.requests, "post", lambda url, **kw: (
+        calls.append(1), _FakeResp(503, _TRUNCATED_POOL, text=json.dumps(_TRUNCATED_POOL)))[1])
+    with pytest.raises(RuntimeError, match="truncated"):
+        _prepared.play_task({"input": {"text": "hi"}}, timeout_s=30)
+    assert len(calls) == 1
+    raw = _prepared.last_raw_response()
+    assert raw["http_status"] == 503 and "finish_reason=length" in raw["error_body"]
+
+
+def test_a_gateway_503_with_a_transient_attempt_is_still_retried(_prepared, monkeypatch):
+    body = {"error": {"type": "pool_exhausted", "attempts": [{"entry": "p:m", "outcome": "rate_limited"}]}}
+    calls = []
+    monkeypatch.setattr(oc.requests, "post", lambda url, **kw: (
+        calls.append(1), _FakeResp(503, body, text=json.dumps(body)))[1])
+    with pytest.raises(RuntimeError):
+        _prepared.play_task({"input": {"text": "hi"}}, timeout_s=30)
+    assert len(calls) == oc._MAX_ATTEMPTS
+
+
+_BAD_JSON_POOL = {"error": {"type": "pool_exhausted", "provider_side": False,
+                             "attempts": [{"entry": "p:m", "outcome": "answered",
+                                           "reason": "p:m HTTP 400: json_validate_failed"}]}}
+
+
+@pytest.mark.parametrize("body,cls,truncated", [
+    (_TRUNCATED_POOL, "GatewayTruncatedError", True),
+    (_BAD_JSON_POOL, "GatewayModelAnsweredError", False),
+])
+def test_an_answered_gateway_503_is_recorded_as_the_models_output(_prepared, monkeypatch, body, cls, truncated):
+    """d-c378de: the runner stores `f"{type(exc).__name__}: {exc}"`. The class name must
+    make that string the model's output (scored, or re-asked if cut off at our ceiling),
+    never transport - and must survive held-out redaction, which keeps only the type."""
+    from framework import timeouts
+    from framework.holdout import sanitize_error
+    monkeypatch.setattr(oc.requests, "post", lambda url, **kw: _FakeResp(503, body, text=json.dumps(body)))
+    with pytest.raises(oc.GatewayModelAnsweredError) as exc:
+        _prepared.play_task({"input": {"text": "hi"}}, timeout_s=30)
+    assert type(exc.value).__name__ == cls
+    stored = f"{type(exc.value).__name__}: {exc.value}"
+    for err in (stored, sanitize_error(stored)):
+        assert not timeouts.is_transport_error(err), err
+        assert timeouts.is_gateway_model_answered(err), err
+        assert timeouts.is_gateway_truncation(err) is truncated, err
+
+
+def test_a_refused_gateway_503_stays_transport(_prepared, monkeypatch):
+    from framework import timeouts
+    body = {"error": {"type": "pool_exhausted", "provider_side": True,
+                      "attempts": [{"entry": "p:m", "outcome": "provider"}]}}
+    monkeypatch.setattr(oc.requests, "post", lambda url, **kw: _FakeResp(503, body, text=json.dumps(body)))
+    with pytest.raises(RuntimeError) as exc:
+        _prepared.play_task({"input": {"text": "hi"}}, timeout_s=30)
+    assert not isinstance(exc.value, oc.GatewayModelAnsweredError)
+    assert timeouts.is_transport_error(f"{type(exc.value).__name__}: {exc.value}")
+
+
+def test_require_served_model_refuses_another_entry(prompt_file, monkeypatch):
+    monkeypatch.setenv("FREE_BASE_URL", "https://example.invalid/v1")
+    monkeypatch.setenv("FREE_API_KEY", "k")
+    a = _adapter(prompt_file, model="groq:openai/gpt-oss-120b", openai_require_served_model=True)
+    a.prepare()
+    other = dict(_OK_BODY, vibe={"entry": "ovh:gpt-oss-120b"})
+    monkeypatch.setattr(oc.requests, "post", lambda url, **kw: _FakeResp(200, other))
+    with pytest.raises(RuntimeError, match="refusing to score another model"):
+        a.play_task({"input": {"text": "hi"}}, timeout_s=30)
+    same = dict(_OK_BODY, vibe={"entry": "groq:openai/gpt-oss-120b"})
+    monkeypatch.setattr(oc.requests, "post", lambda url, **kw: _FakeResp(200, same))
+    assert a.play_task({"input": {"text": "hi"}}, timeout_s=30) == {"ok": True}
+
+
+def test_extra_headers_are_sent_and_recorded_but_never_credentials(prompt_file, monkeypatch):
+    monkeypatch.setenv("FREE_BASE_URL", "https://example.invalid/v1")
+    monkeypatch.setenv("FREE_API_KEY", "k")
+    a = _adapter(prompt_file, openai_extra_headers={"x-vibe-policy": "no-training"})
+    a.prepare()
+    sent = {}
+    monkeypatch.setattr(oc.requests, "post", lambda url, **kw: (sent.update(kw["headers"]), _FakeResp(200, _OK_BODY))[1])
+    a.play_task({"input": {"text": "hi"}}, timeout_s=30)
+    assert sent["x-vibe-policy"] == "no-training" and sent["Authorization"] == "Bearer k"
+    for bad in ({"Authorization": "Bearer x"}, {"x-api-key": "x"}, {"Cookie": "a=b"}):
+        with pytest.raises(RuntimeError, match="may not set"):
+            _adapter(prompt_file, openai_extra_headers=bad).prepare()
+
+
+def test_gateway_entry_is_recorded_as_served_by_within_the_record_schema(_prepared, monkeypatch):
+    """The first gateway run died in RunRecordWriter on two ad-hoc meta keys; the gateway's
+    answering entry must land in the schema's existing router field instead."""
+    body = dict(_OK_BODY, model="groq:openai/gpt-oss-120b",
+                vibe={"entry": "groq:openai/gpt-oss-120b", "rotated_past": [{"entry": "x:y"}]})
+    monkeypatch.setattr(oc.requests, "post", lambda url, **kw: _FakeResp(200, body))
+    _prepared.play_task({"input": {"text": "hi"}}, timeout_s=30)
+    meta = _prepared._last_meta
+    assert meta["served_by"] == "groq:openai/gpt-oss-120b"
+    schema = json.load(open("framework/contract/schemas/run_record.schema.json", encoding="utf-8"))
+    allowed = set(schema["properties"]["response_meta"]["properties"])
+    assert schema["properties"]["response_meta"]["additionalProperties"] is False
+    assert set(meta) <= allowed, set(meta) - allowed

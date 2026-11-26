@@ -15,7 +15,22 @@ task_set_versions:
   # different, revealed-only hash and will report DRIFT THAT IS NOT DRIFT.
   # `framework audit` says so in the DRIFT output too. Do not "fix" a mismatch
   # by rewriting this value until you have confirmed the seed is present.
-  - {version: v1, generator_fingerprint: "sha256:02abc83de9dd99419ab42eb8fbbe45ab7cb17f2e6907a457a0aa95873af24b88", n_tasks: 30, released_on: "2026-06-06"}
+  - {version: v1, prompt: players/prompts/reporting_completeness.txt, generator_fingerprint: "sha256:02abc83de9dd99419ab42eb8fbbe45ab7cb17f2e6907a457a0aa95873af24b88", n_tasks: 30, released_on: "2026-06-06", status: current}
+  # v2 is minted but NOT run and NOT published. `frozen` (the schema allows only current |
+  # frozen | superseded) keeps it out of the runner (it refuses to append records to a frozen
+  # task set) and out of the board (build-data builds a non-current version only when
+  # runs/v2/ exists), and the fingerprint guard holds its tasks still. On the owner's yes:
+  # v2 -> current, v1 -> superseded (superseded_by: v2), and approve the v2 pass_bars below.
+  - version: v2
+    prompt: players/prompts/reporting_completeness_v3.txt
+    generator_fingerprint: "sha256:53e2802e3dd2ea7a128afc4f6a28c5db5787d442d2145e5d63978fef4d44fdd4"
+    n_tasks: 30
+    released_on: "2026-11-12"
+    status: draft  # minted, fingerprinted, not yet played: never published (d-614c94)
+    supersedes: v1
+    comparable_with_previous: false
+    rationale: "Minted 2026-11-12, not yet run: a regression coefficient b and a correlation r are effect sizes, so v2 no longer keys those reports as missing one (v1 item rc-t4-0-s0 was miskeyed) and credits a missing CI quoted on them."
+    rationale_path: "CHANGELOG.md"
 benchmark_splits:
   revealed: {seed: 0, published: true}
   private:
@@ -36,14 +51,14 @@ error_categories:
     description: The player flagged the right span but assigned the wrong completeness-defect category.
     severity: minor
 display_columns:
-  - {id: composite,    source: score.primary,                label: Composite,    description: "The headline score (higher is better) for catching incomplete statistical reporting (e.g. a test statistic with no degrees of freedom, or a p-value with no effect size). It multiplies how well it finds the gaps by whether its confidence is honest, so weakness in either drags it down (formula: detection_f1 × calibration).", direction: higher, format: f3, primary: true}
+  - {id: composite,    source: score.primary,                label: Composite,    description: "The headline score (higher is better) for catching incomplete statistical reporting (e.g. a test statistic with no degrees of freedom, or a p-value with no effect size). A flag counts when it quotes the offending text and names the right category; offsets only break ties (formula: detection_f1). Stated confidence is reported apart, in the Brier column.", direction: higher, format: f3, primary: true}
   - {id: detection_f1, source: score.breakdown.detection_f1, label: Detection F1, description: "How well the player found the real reporting gaps without false alarms — balancing catching genuine defects against flagging passages that are actually reported completely.", direction: higher, format: f2, primary: false}
   - {id: precision,    source: score.breakdown.precision,    label: Precision,    description: "Of the gaps the player flagged, the fraction that were real (matching a true defect in category and location). Low precision means it cried wolf.", direction: higher, format: f2, primary: false}
   - {id: recall,       source: score.breakdown.recall,       label: Recall,       description: "Of the real reporting gaps, the fraction the player caught. Low recall means it let incomplete reporting slip through.", direction: higher, format: f2, primary: false}
-  - {id: calibration,  source: score.breakdown.calibration,  label: Calibration,  description: "How honest the player's confidence is — a well-calibrated player that says it is 90% sure is right about 90% of the time. It punishes confidently-wrong calls.", direction: higher, format: f2, primary: false}
+  - {id: brier,         source: score.breakdown.brier,         label: Brier,         description: "How honest the player's confidence is, as a Brier score: the squared gap between its stated confidence (read as the probability that each verdict is right) and whether it was right. Lower is better: 0 is confident and always right, 0.25 is always saying 50%. Reported apart since 2026-11-11; it never changes the headline score.", direction: lower, format: f3, primary: false}
 tier_pivot:
   axis: tier
-  composite_formula: "detection_f1 × calibration"
+  composite_formula: "detection_f1"
   values:
     - {value: 1, label: T1, sub: clean-simple}
     - {value: 2, label: T2, sub: false-alarm-trap}
@@ -51,3 +66,107 @@ tier_pivot:
     - {value: 4, label: T4, sub: subtle-defect}
     - {value: 5, label: T5, sub: multi-defect}
     - {value: 6, label: T6, sub: full-composition}
+
+# Pass bars: this arena was scored before the pass-bar rule (2026-10-14). Owner decision 2026-11-12 (d-a09e3f): a named exemption
+# (framework/pass_bars.py EXEMPT) plus the post-hoc bars below. They were written AFTER scores
+# existed, so they are exploratory: never reported as a pre-declared or confirmatory pass.
+pass_bars_exploratory:
+  status: "post-hoc exploratory - written 2026-11-12 after scores existed; not a pre-declaration"
+  population: "revealed split; every scored player of the current task set"
+  beats_no_effort:
+    definition: "the player's mean primary score exceeds the highest no-effort strategy's mean (the validity probe's TRIVIAL strategies, framework/validity.py) by at least min_margin"
+    min_margin: 0.10
+    if_no_probe: "not evaluable while the arena is in PROBE_PENDING (framework/tests/test_scoring_validity.py); reported as not evaluated, never as a pass"
+  answer_rate:
+    definition: "share of tasks with a scoreable answer (schema-valid, not an error)"
+    min: 0.90
+
+# Pre-declared bars for task set v2 (d-a6994c), proposed before any player has run it. The
+# runner refuses a block whose status starts with "proposed" (framework/pass_bars.py) until the
+# owner approves it. Measured 2026-11-12 on v2 revealed, public seeds 0-25 (scorer F1-LOC-v3):
+# no flags at all 0.200 on every seed (6 of 30 tasks are clean); one flag per sentence under
+# every category 0.008; a p-value regex (every "p < .0x" as imprecise_p, every "p = .000" as
+# impossible_p_zero) 0.411 on every seed.
+pass_bars:
+  # Structured, machine-checkable bars (framework/pass_bars.py, d-76daed; consult
+  # docs/consults/2026-11-12-debt-bundle-29/bars r1+r2). An instrument bar missed stops the
+  # stage; a run bar missed invalidates that run; a player-reported bar is reported with its
+  # exact denominator and never stops anything. A reference_point is a descriptive
+  # comparison, never a significance threshold. A stratum of n <= 6 is reported as k/n.
+  # Evaluate: python -m framework.pass_bars <arena> <task set> [run files ...]
+  schema: pass-bars-v2
+  task_set_versions: [v2]
+  status: "approved 2026-11-13 by the owner (consult r2 verdict APPROVE WITH CHANGES; the changes are applied here)"
+  formula_id: reporting-completeness-F1-LOC-v4  # 2026-11-16 d-c011d5: breakdown-only change (empty-denominator components None); primary identical
+  populations:
+    revealed: "30 tasks (T1:3 T2:3 T3:9 T4:9 T5:3 T6:3, nine defect categories); every eligible player: tools, Claude Max CLI models, local models, accessible free-pool models and the three grant-funded Cohere models (owner 2026-11-12: all, incl. Cohere)"
+    private: "30 held-out tasks, same tier matrix; tools and local models only: framework/runner.py refuses held-out tasks to third-party players. Systems are compared only on a population they share"
+  bars:
+    - id: reference_answer
+      unit: instrument
+      consequence: stop the stage
+      checker: "pytest:framework/tests/test_v2_reference_answers.py::test_reference_answer_scores_one_on_every_v2_task[reporting-completeness-v1]"
+      denominator: "every revealed v2 task (30)"
+      rule: "the gold-derived answer scores 1.0 on every task (the arena's validity probe runs v1, so v2 has its own test)"
+    - id: no_effect_size_miskey
+      unit: instrument
+      consequence: stop the stage
+      checker: "pytest:arenas/reporting-completeness-v1/tests/test_v2_piece_still_present.py::test_v2_tasks_never_key_missing_effect_size_beside_an_effect_size"
+      denominator: "every v2 missing-effect-size item"
+      rule: "no task keys a missing effect size beside a printed one (the v1 miskeyed item)"
+    - id: missing_ci_anchor
+      unit: instrument
+      consequence: stop the stage
+      checker: "pytest:arenas/reporting-completeness-v1/tests/test_v2_piece_still_present.py::test_v2_missing_ci_anchor_covers_every_effect_size_in_its_sentence"
+      denominator: "every v2 missing-CI item"
+      rule: "the missing-CI anchor covers every effect size in its sentence"
+    - id: prompt_key_agreement
+      unit: instrument
+      consequence: stop the stage
+      checker: "pytest:arenas/reporting-completeness-v1/tests/test_v2_piece_still_present.py::test_v2_prompt_does_not_ask_for_an_effect_size_beside_r_or_b"
+      denominator: "the v3 prompt against the v2 key"
+      rule: "the prompt does not demand what the key does not credit"
+    - id: run_completeness
+      unit: run
+      consequence: invalidate the run
+      checker: "run:completeness"
+      denominator: "tasks of the split x requested trials, per player and split"
+      rule: "one record per planned attempt; an errored attempt is a record, never dropped"
+    - id: run_provenance
+      unit: run
+      consequence: invalidate the run
+      checker: "run:provenance"
+      denominator: "records of the run file"
+      rule: "every record carries env_sha, this task_set_version and this block's formula_id (framework.runner writes them)"
+    - id: answer_coverage
+      unit: player-reported
+      consequence: report only
+      metric: {framework: answer_rate}
+      denominator: "attempts of the run file, failed ones included"
+      expected_n: {revealed: 30, private: 30}
+      reference_point: {k_of_n: "27/30", note: "the first draft's .90, kept as an annotation"}
+      rule: "share of attempts answered and scored"
+    - id: primary
+      expected_n: {revealed: 30, private: 30}
+      unit: player-reported
+      consequence: report only
+      metric: {mean: score.primary}
+      denominator: "attempts of the run file (an errored attempt scores 0)"
+      reference_point: {value: 0.200, note: "empty flags, 6/30 (it passes the six clean tasks); the first draft's 'beats no effort by .10' gate is removed as redundant"}
+      rule: "mean task score"
+    - id: detection_f1
+      unit: player-reported
+      consequence: report only
+      metric: {mean: breakdown.detection_f1}
+      denominator: "attempts of the run file (an errored attempt scores 0)"
+      rule: "mean detection F1; per-category counts and recall are reported by framework.item_analysis"
+    - id: clean_task_silence
+      unit: player-reported
+      consequence: report only
+      metric: {arena: clean_task_silence}
+      denominator: "clean tasks, tiers 1-2 (6)"
+      expected_n: {revealed: 6, private: 6}
+      rule: "k/6 with no flag raised (empty flags 6/6, flag-everything 0/6)"
+  open_after_approval:  # still open when the owner approved these bars 2026-11-13
+    - "the p-value-cue comparison (.411 in the first draft) has no executable comparator yet; reproduce and version it before it is cited (consult r2)"
+    - "item review after the first run of at least 5 players: an item under 20% agreement, a prompt contradiction, a human dispute or an adversarial failure each trigger a written disposition (retain, repair or exclude) before reporting; framework.item_analysis lists the candidates"

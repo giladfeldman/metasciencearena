@@ -129,17 +129,42 @@ Adds accepted community-contributed tasks to that version and prints how many we
 the sha256 of the contributed set. It never runs implicitly, and it refuses frozen versions,
 versions that already have results, and study arenas.
 
-### `metasciencearena export-inspect` / `metasciencearena export-kaggle`
+### `metasciencearena export-inspect`
 
 | Flag | Default | Meaning |
 |---|---|---|
 | `--arena ID` | required | |
 | `--task-set V` | `v1` | |
-| `--out DIR` | `build/inspect` / `build/kaggle` | output directory |
+| `--out DIR` | `build/inspect` | output directory |
 | `--prompt FILE` | built-in | prompt template containing `{{INPUT_TEXT}}` |
 
-Emit an Inspect AI task module (the format OpenBench and Epoch AI ingest) or a Kaggle
-Benchmarks `@kbench.task` module for the arena's public split, plus its tasks as JSON.
+Emit an Inspect AI task module (the format OpenBench and Epoch AI ingest) for the arena's
+public split, plus its tasks as JSON.
+
+### `metasciencearena export-kaggle`
+
+| Flag | Default | Meaning |
+|---|---|---|
+| `--arena ID` | required | |
+| `--task-set V` | the arena's current version | |
+| `--out DIR` | `build/kaggle` | output directory |
+| `--prompt FILE` | the arena's site prompt | prompt template containing `{{INPUT_TEXT}}`; by default the one the arena's model players use (refuses if they use more than one) |
+| `--with-private` | off | also write the held-out split to a separate `<arena>-private/` directory (needs the secret seed and an `--out` outside the repository); its task ids are opaque (`<slug>-private-001`, ...) because native held-out ids carry the secret seed |
+| `--trials N` | `1` | default trials per task in the task notebook (`MSA_TRIALS` overrides at run time) |
+
+Writes a self-contained Kaggle Benchmarks bundle: `task.py` / `task.ipynb` (one main task that
+scores every public task and runs itself; the notebook ends with `%choose`), `msa_bundle/`
+(verbatim copies of the answer reader, the arena's scorer and its schemas), the tasks and the
+answers in separate files, and `MANIFEST.json` with the sha256 of every copied file. Text arenas
+only; arenas that hand the model a document, or build prompts with `str.format`, are refused.
+
+The generated `task.py` looks for its bundle (the `MANIFEST.json` naming its arena) and its
+task and answer files under, in order: `MSA_BUNDLE_DIR` and `MSA_DATA_DIR` if set (both optional,
+read when the task runs), the working directory, and Kaggle's `/kaggle/input`.
+
+`python -m framework.kaggle_replay --arena ID [--task-set V] [--sdk]` (checkout only; default: the current task set) replays the
+stored public raw replies through the bundle and through the runner and exits 1 unless every
+score is identical; `--sdk` also runs the task in the real `kaggle-benchmarks` SDK.
 
 ## Environment variables
 
@@ -224,6 +249,7 @@ The `adapter_class` values used by the bundled registry:
 | `SubprocessCliAdapter` | an agentic CLI (Claude Code, Codex, Gemini, Cursor): templated prompt in, JSON out, hermetically contained |
 | `AntigravityCliAdapter` | the Antigravity `agy` CLI |
 | `PowerReviewCliAdapter` | an agentic CLI given PowerBench's own review prompt (power-review arenas); a hermetically contained `SubprocessCliAdapter` |
+| `ClaudeCliImageAdapter` | Claude Code (`claude --print`) given one task image: the image is the only file in a fresh scratch folder and Read is the only tool; a hermetically contained `SubprocessCliAdapter` (image arenas) |
 | `AgenticContainerAdapter` | Claude Code with Bash/R/Python inside a locked Docker container, one fresh container per task (`framework.agentic_container`); counts as cloud for the held-out egress gate |
 | `LlmCliPdfAdapter`, `LlmCliPdfSectionsAdapter`, `LlmCliPdfTablesAdapter` | an LLM CLI reading a PDF for text / sections / tables |
 | `LlmPdfReferencesAdapter`, `LlmPdfCitationsAdapter` | an LLM reading a PDF for references / citations |
@@ -299,10 +325,13 @@ version ladder; which one is live is decided by each entry's status, not its pos
 `display_columns` (leaderboard columns projected from run records) and `tier_pivot`
 (per-tier panel semantics). Optional: `title`, `min_ranked_n` (smallest common task set
 below which a ranking is flagged insufficient), `benchmark_splits` (the revealed/private policy),
-`unlisted` (a reason string; the arena is kept off the public arenas index, e.g. an owner-gated study not yet registered), `data_tiers` (board display per data tier for a task set that lists tiers; each tier is its own board, never pooled), `error_categories` (failure modes `scorer.score()` may report), `runner` (`container-required`
+`unlisted` (a reason string; the arena is kept off the public arenas index, e.g. an owner-gated study not yet registered), `ground_truth_from` (`generator`: the leaderboard build computes the gold with the arena's own generator instead of reading a tracked `_ground_truth.json`), `revealed_only` (a reason string; the arena has no held-out split, so it is mirrored without a `.private_seed`; it must not also declare a private split), `answer_key_public` (`false`: the leaderboard build publishes task inputs only and keeps the answer key on the server, so a participant sees feedback only after answering; such an arena is also kept out of the public mirror), `data_tiers` (board display per data tier for a task set that lists tiers; each tier is its own board, never pooled), `error_categories` (failure modes `scorer.score()` may report), `known_defects` (dated notes on a board whose published scores are kept but carry a known scoring problem: `id`, `summary`, `size`, `since`, and for a mixed-formula cohort `formula_ids` and `evidence`; also allowed on a `task_set_versions` entry, which may further carry `withdrawn_from_ranking` (an owner-dated label and reason: the board stays visible as history with no rank) and `formula_compatibility` (dated rules that let records of two formulas share one board)), `runner` (`container-required`
 refuses any player that cannot run in the pinned runner image; `exemptions-allowed`, the
 default, lets a named exempt adapter class run on the host) and `pass_bars` (pre-registered
-pass criteria, committed before any player is scored). `contract/README.md` is
+pass criteria, committed before any player is scored), `pass_bars_exploratory` (post-hoc bars for
+an arena scored before it had `pass_bars`; its `status` starts `post-hoc exploratory` and it is never
+reported as a pre-declaration) and `pass_bars_pretest` (`source` and `criteria` transcribed from the
+study plan, applied only to pretest runs). `contract/README.md` is
 the prose specification.
 
 ## Python API
@@ -329,14 +358,14 @@ and the constants `DEFAULT_ALPHA`, `DEFAULT_RESAMPLES`, `MIN_TASKS_FOR_TESTING`.
 `config_fingerprint`, `player_instrument_label`, `is_agentic_cli`, `normalise_binary`,
 `effective_binary`, `takes_stdin_prompt`, `needs_fresh_session`, `prompt_goes_in_a_file`,
 `HermeticProfile`, `HERMETIC_PROFILES`, `INERT_LOCAL_TOOLS`, `WRAPPER_TOOLS`,
-`PROFILE_VERSION`, `UnhardenedCliError`.
+`PROFILE_VERSION`, `UnhardenedCliError`, `PROBED_CLI_VERSIONS` (the CLI version each containment probe ran against) and `verification_for` (whether a run's CLI version is the probed one, so containment may be reported as verified).
 
 **`framework.publish`** — the rule deciding what may be published (auditable, not asserted):
 `public_manifest(repo_root)`, `published_arena_ids(arenas_root)`, `classify_arenas`,
 `ArenaPublishability`, `scan_for_leaks(repo_root, files)`, `held_out_shingles`, `code_only`,
 `imports_a_private_package`, and the rule tables `PUBLIC_TOP_LEVEL`, `PUBLIC_ARENA_GLOBS`,
 `MIRROR_RENAMES`, `PRIVATE_GOLD_MARKERS`, `ARENA_EXTRA_GOLD_MARKERS`, `PRIVATE_PACKAGES`, `PRIVATE_TEST_FILES`,
-`PUBLISHED_ARENAS_FILE`, and `MIRROR_WITHHELD_ARENAS` (arenas on the board whose code is not mirrored, each with its reason).
+`PUBLISHED_ARENAS_FILE`, and `MIRROR_WITHHELD_ARENAS` (arenas on the board whose code is not mirrored, each with its reason), and `withheld_arena_ids(arenas_root)` (that list plus every arena declaring `answer_key_public: false`).
 
 Other modules used in the README examples: `framework.runner` (`run_tournament`,
 `ADAPTER_ENTRY_POINT_GROUP`), `framework.player_adapter` (`PlayerAdapter`,

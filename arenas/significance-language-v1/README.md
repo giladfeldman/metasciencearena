@@ -4,7 +4,7 @@
 *marginal-significance* phrasing for p in (.05, .10), *spin / overclaim* not
 supported by the reported result, and *causal* language used without a randomised
 design. Modeled on
-[metacheck](https://github.com/JamieCummins/metacheck)'s `marginal` and
+[metacheck](https://github.com/scienceverse/metacheck)'s `marginal` and
 `causal_claims` modules.
 
 Built on Meta Science Arena's revealed/private dual-benchmark framework (see
@@ -45,11 +45,15 @@ randomised causal claim.
 
 ## Scoring
 
-`composite = span_f1 × calibration`. `span_f1` is the F1 of flagged-span
-localisation (a predicted flag matches a gold flag when their character ranges
-overlap); `category_accuracy` (reported, not in the composite) is the fraction of
-correctly-localised flags given the right category; `calibration` is `1 - ECE`
-over per-flag confidences. Findings: `flag_missed`, `flag_false_alarm`,
+`composite = span_f1 × category_accuracy` (formula `significance-language-F1xCAT-TXT-v2`).
+`span_f1` is the F1 of locating the flagged phrases. The prompt asks for the phrase
+copied exactly and best-effort offsets, so a flag is located by its **text**: it matches
+a gold phrase whose text it contains or is contained in (whitespace and case ignored,
+at least 4 characters), or shares a run of characters at least half their union.
+Offsets break ties between equal texts and locate a flag only when it carries no text.
+`category_accuracy` is the fraction of located flags given the right category. Stated
+confidence is reported apart as a Brier score (lower is better) and never changes the
+composite. Findings: `flag_missed`, `flag_false_alarm`,
 `category_mislabel`.
 
 ## Revealed vs private

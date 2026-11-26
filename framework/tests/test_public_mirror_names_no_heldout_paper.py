@@ -137,8 +137,24 @@ DOI_BASELINE: dict[str, int] = {
     "arenas/prereg-extraction-v1/README.md": 1,
     "arenas/prereg-extraction-v1/generator.py": 2,
     "arenas/prereg-extraction-v1/tests/test_generator.py": 2,
+    # The generic OSF registration DOI pattern (docstring + f-string), names no paper (d-2fb915).
+    "arenas/prereg-extraction-v1/validity_probe.py": 2,
+    # 2026-11-17: the synthetic leak-marker DOI fixture that proves task metadata never reaches the
+    # model; its prefix is not a registered one, so it names no paper.
+    "players/adapters/tests/test_image_input.py": 1,
     "arenas/reference-integrity-v1/catalogs/clean_controls.yaml": 6,
     "arenas/reference-integrity-v1/catalogs/references.yaml": 17,
+    # 2026-11-16 (d-1fe0cd, d-6fd2f2): the v2 catalogs and their test, added by debt
+    # bundle 29 (3e0a3412). Adjudicated PUBLISHED, not held-out: every record was
+    # checked against Crossref (catalogs/crossref_v2.json); none of the DOIs is in
+    # either held-out corpus (_HELD_OUT_CORPORA, 36 DOIs, main checkout) or any
+    # task_sets/*/_held_out JSON; the catalog is the generator's public input for
+    # both splits (arena.yaml: real_holdout_dir is "future"). 16 of 23 + 2 of 7 are
+    # new to the mirror, the rest already counted in the v1 catalogs.
+    "arenas/reference-integrity-v1/catalogs/clean_controls_v2.yaml": 7,
+    "arenas/reference-integrity-v1/catalogs/references_v2.yaml": 23,
+    # The prompt's own worked example of a valid DOI with parentheses (published work).
+    "arenas/reference-integrity-v1/tests/test_task_set_v2.py": 1,
     "arenas/transparency-statements-v1/catalogs/statements.yaml": 4,
     "framework/tests/test_scimeto_replication.py": 2,
     # INSPECT-SR (BMJ 2026), the published paper the T2 arena family is modelled
@@ -148,6 +164,15 @@ DOI_BASELINE: dict[str, int] = {
     "players/prompts/open_practices_repro.txt": 3,
     "players/prompts/prereg_extraction.txt": 1,
     "players/prompts/reference_integrity.txt": 1,
+    # 2026-11-16 (d-6fd2f2): versioned prompts minted by debt bundle 29. The first
+    # three name exactly the DOIs of the base prompt they version (same set, already
+    # counted above); the last two cite one published paper each as a format example
+    # (a valid DOI with parentheses; a bare-DOI answer format). None is held-out.
+    "players/prompts/open_practices_repro_v2.txt": 3,
+    "players/prompts/prereg_extraction_v2.txt": 1,
+    "players/prompts/reference_integrity_v2.txt": 1,
+    "players/prompts/reference_integrity_v3.txt": 1,
+    "players/prompts/replication_lookup_model_v2.txt": 1,
     # 2026-09-28: synthetic reference DOI on the Crossref example prefix (cannot resolve)
     "framework/paperforge/docbuild.py": 1,
     # 2026-10-20: synthetic reference DOI on the Crossref example prefix 10.5555 (cannot resolve),

@@ -127,7 +127,10 @@ class StatsPipelineAdapter(PlayerAdapter):
     # ---------------------------------------------------------------- lifecycle
     def prepare(self) -> None:
         if self.extractor == "grobid" or (self.checker == "metacheck" and self.extractor == "grobid"):
-            r = requests.get(f"{self.grobid_endpoint}/api/version", timeout=5)
+            from players.adapters._tool_version import probe_get
+            r = probe_get(f"{self.grobid_endpoint}/api/version")  # 5 s single try lost versions (d-c2b5bb)
+            if r is None:
+                raise RuntimeError(f"GROBID at {self.grobid_endpoint} did not answer /api/version")
             r.raise_for_status()
             self._versions["grobid"] = r.json().get("version")
         if self.extractor == "pdftotext" and not shutil.which("pdftotext"):
@@ -139,7 +142,11 @@ class StatsPipelineAdapter(PlayerAdapter):
             # ONE docpluck for the whole arena: the local service effectcheck's docpluck
             # engine also calls, so statcheck-on-docpluck and escimate-on-docpluck read the
             # same extraction (never the hosted app; loopback only).
-            h = requests.get(f"{self.docpluck_url}/health", timeout=5).json()
+            from players.adapters._tool_version import probe_get
+            hr = probe_get(f"{self.docpluck_url}/health")
+            if hr is None:
+                raise RuntimeError(f"docpluck at {self.docpluck_url} did not answer /health")
+            h = hr.json()
             self._versions["docpluck"] = h.get("docpluck_identity") or h.get("docpluck_version")
 
     def _r_pkg_version(self, pkg: str, lib: str | None = None) -> str | None:
@@ -179,6 +186,10 @@ class StatsPipelineAdapter(PlayerAdapter):
 
     # -------------------------------------------------------------- extraction
     def _text(self, pdf: bytes, path: Path) -> str:
+        from players.adapters._extraction_guard import require_text
+        return require_text(self._raw_text(pdf, path), tool=self.extractor)
+
+    def _raw_text(self, pdf: bytes, path: Path) -> str:
         if self.extractor == "pypdf":
             import pypdf
             import logging

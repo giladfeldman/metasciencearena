@@ -42,7 +42,7 @@ _needs_app_fixture = pytest.mark.skipif(
 @pytest.fixture(scope="module")
 def arena():
     gen = _load(ARENA / "generator.py", "pd_gen_human_test")
-    tasks = {e["task_id"]: e for e in gen.generate("v1", 0, split="revealed")}
+    tasks = {e["task_id"]: e for e in gen.generate("v3", 0, split="revealed")}
     return gen, tasks
 
 
@@ -69,9 +69,9 @@ def _records(out_dir: Path, slug: str) -> dict[str, dict]:
 def test_scored_by_the_arena_scorer_two_sided(arena, tmp_path):
     human_score = _load(REPO / "tools" / "human_score.py", "human_score_under_test")
     gen, tasks = arena
-    t_dev = "pd-t3-0-s0"   # a single-deviation task
-    t_trap = "pd-t2-0-s0"  # paraphrase trap: no deviation
-    export = {"arena_id": "prereg-deviation-v1", "task_set_version": "v1", "evaluators": [
+    t_dev = "pdv3-t6-0-s0"  # a three-deviation task (v3 has no zero- or one-deviation task)
+    t_trap = "pdv3-t6-1-s0"  # a five-deviation task
+    export = {"arena_id": "prereg-deviation-v1", "task_set_version": "v3", "evaluators": [
         {"player_slug": "human-aaaa", "responses": {
             t: {"answer": _perfect(gen.ground_truth(t)),
                 "input_sha256": canonical_input_sha256(tasks[t]["input"])}
@@ -101,8 +101,8 @@ def test_scored_by_the_arena_scorer_two_sided(arena, tmp_path):
 def test_answer_to_unseen_content_is_an_error_not_a_score(arena, tmp_path):
     human_score = _load(REPO / "tools" / "human_score.py", "human_score_under_test2")
     gen, tasks = arena
-    t = "pd-t3-0-s0"
-    export = {"arena_id": "prereg-deviation-v1", "task_set_version": "v1", "evaluators": [
+    t = "pdv3-t6-0-s0"
+    export = {"arena_id": "prereg-deviation-v1", "task_set_version": "v3", "evaluators": [
         {"player_slug": "human-cccc", "responses": {
             t: {"answer": _perfect(gen.ground_truth(t)), "input_sha256": "0" * 64}}}]}
     human_score.score_export(export, ARENA, tmp_path)

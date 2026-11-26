@@ -122,6 +122,7 @@ def aggregate(records: list[dict], *, rank_task_ids: set[str] | list[str] | None
         common, co_ranked, universe = _derive_common(attempted)
 
     grouped: dict[str, list[float]] = defaultdict(list)   # common-set primaries
+    own: dict[str, list[float]] = defaultdict(list)       # every scored primary (partial mean)
     all_scored: dict[str, int] = defaultdict(int)         # scored anywhere
     excluded: dict[str, int] = defaultdict(int)
     errored: dict[str, int] = defaultdict(int)
@@ -145,6 +146,7 @@ def aggregate(records: list[dict], *, rank_task_ids: set[str] | list[str] | None
             excluded[pid] += 1
             continue
         all_scored[pid] += 1
+        own[pid].append(float(primary))
         if r.get("task_id") in common:
             grouped[pid].append(float(primary))
             lat = r.get("latency_ms")
@@ -154,22 +156,28 @@ def aggregate(records: list[dict], *, rank_task_ids: set[str] | list[str] | None
     all_players = set(attempted) | set(versions)
     rows = []
     for player_id in sorted(all_players):
-        scores = grouped.get(player_id, [])
-        n = len(scores)
-        mean = (sum(scores) / n) if n else 0.0
-        if n >= 2:
-            sd = statistics.stdev(scores)
-            ci_half = 1.96 * sd / math.sqrt(n)
-        else:
-            ci_half = 0.0
-        lat_list = latencies.get(player_id, [])
-        latency_mean = (sum(lat_list) / len(lat_list)) if lat_list else None
+        n = len(grouped.get(player_id, []))
         is_disjoint = player_id not in co_ranked
-        n_missing = len(universe - attempted.get(player_id, set()))
         # A player is co-ranked as long as it shares the common set with the
         # field and produced ≥1 score there; n_missing>0 (e.g. it skipped the
         # held-out tasks) does NOT exclude it — that's reported, not penalized.
         bucket = "ranked" if (not is_disjoint and n >= 1) else "partial"
+        # A RANKED player's mean is over the common set; a PARTIAL player's over its own
+        # scored records (d-224cd8). This engine used the common set for both, so a partial
+        # player disjoint from the field printed 0.0 while players-index.json
+        # (player-means.mjs) and the arena page (lib/compute.ts) published its real mean.
+        basis = "common_set" if bucket == "ranked" else "own_records"
+        scores = grouped.get(player_id, []) if bucket == "ranked" else own.get(player_id, [])
+        n_mean = len(scores)
+        mean = (sum(scores) / n_mean) if n_mean else 0.0
+        if n_mean >= 2:
+            sd = statistics.stdev(scores)
+            ci_half = 1.96 * sd / math.sqrt(n_mean)
+        else:
+            ci_half = 0.0
+        lat_list = latencies.get(player_id, [])
+        latency_mean = (sum(lat_list) / len(lat_list)) if lat_list else None
+        n_missing = len(universe - attempted.get(player_id, set()))
         rows.append({
             "player_id": player_id,
             "player_version": versions.get(player_id, ""),
@@ -185,6 +193,8 @@ def aggregate(records: list[dict], *, rank_task_ids: set[str] | list[str] | None
             "n_errored": errored.get(player_id, 0),
             "primary_mean": mean,
             "primary_ci_half": ci_half,
+            "primary_mean_basis": basis,
+            "primary_mean_n": n_mean,
             "latency_ms_mean": latency_mean,
         })
     return rows
@@ -198,10 +208,12 @@ def render_leaderboard(records: list[dict], *,
         "|---|---|---|---:|---:|---:|---:|---:|---:|",
     ]
     for r in rows:
-        if r["n_ranked"] >= 2:
-            score_cell = f"{r['primary_mean']:.3f} ± {r['primary_ci_half']:.3f}"
-        elif r["n_ranked"] == 1:
-            score_cell = f"{r['primary_mean']:.3f}"
+        n_mean = r.get("primary_mean_n", r["n_ranked"])
+        own_note = " (own tasks)" if r.get("primary_mean_basis") == "own_records" else ""
+        if n_mean >= 2:
+            score_cell = f"{r['primary_mean']:.3f} ± {r['primary_ci_half']:.3f}{own_note}"
+        elif n_mean == 1:
+            score_cell = f"{r['primary_mean']:.3f}{own_note}"
         else:
             score_cell = "—"
         lat = r.get("latency_ms_mean")
@@ -211,3 +223,42 @@ def render_leaderboard(records: list[dict], *,
             f"{r['n_missing']} | {r['n_excluded']} | {r.get('n_errored', 0)} | {score_cell} | {latency_cell} |"
         )
     return "\n".join(lines) + "\n"
+
+
+def render_tiered_leaderboard(records: list[dict], tier_index: dict[str, dict],
+                              declarations: dict | None) -> str:
+    """One table per data tier (d-61aac7). A tiered task set has NO pooled board.
+
+    Mirrors the Node build (buildVersionBundle builds one board per tier, scripts/lib/
+    data-tiers.mjs): each tier is aggregated on its own records, with the unscoreable policy
+    applied within the tier, and a tier whose ``score_label`` is null publishes no score at
+    all. A record whose task is not in the tier index, or a tier the manifest does not
+    declare, is refused rather than pooled or dropped.
+    """
+    from framework.report import apply_unscoreable_policy
+
+    decl = declarations or {}
+    unknown = sorted({str(r.get("task_id")) for r in records if r.get("task_id") not in tier_index})
+    if unknown:
+        raise ValueError(f"{len(unknown)} record task id(s) not in the tier index, e.g. {unknown[:3]}")
+    undeclared = sorted({hit["tier"] for hit in tier_index.values()} - set(decl))
+    if undeclared:
+        raise ValueError(f"tiers {undeclared} are in tiers.jsonl but not declared in arena.yaml data_tiers")
+    by_tier: dict[str, list[dict]] = defaultdict(list)
+    for r in records:
+        by_tier[tier_index[r["task_id"]]["tier"]].append(r)
+    parts = []
+    for tier_id, d in decl.items():
+        d = d or {}
+        if not any(hit["tier"] == tier_id for hit in tier_index.values()):
+            continue
+        parts.append(f"## {d.get('label') or tier_id}\n")
+        if d.get("score_label") is None:
+            note = (d.get("note") or "").strip()
+            lead = "" if note.startswith("No score is shown") else "No score is shown for this tier. "
+            parts.append(f"{lead}{note}".rstrip() + "\n")
+            continue
+        tier_records, orphans = apply_unscoreable_policy(by_tier.get(tier_id, []))
+        parts.append(f"Score: {d['score_label']}\n")
+        parts.append(render_leaderboard(tier_records, orphan_tasks=set(orphans)))
+    return "\n".join(parts)

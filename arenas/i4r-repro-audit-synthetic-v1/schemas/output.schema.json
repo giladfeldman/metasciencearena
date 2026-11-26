@@ -1,0 +1,22 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "i4r-repro-audit-synthetic-v1 player output",
+  "description": "The problems the player can support from the package. An empty list means the player found none. `changes_conclusion` is true or false as the player states it; null only for a player whose own output carries no such flag (the pipeline players converted from a written comment; their adapters say so). Extra keys inside a finding are allowed and ignored by the scorer.",
+  "type": "object",
+  "required": ["findings"],
+  "properties": {
+    "findings": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["where", "claim", "evidence", "changes_conclusion"],
+        "properties": {
+          "where": {"type": "string"},
+          "claim": {"type": "string"},
+          "evidence": {"type": "string"},
+          "changes_conclusion": {"type": ["boolean", "null"]}
+        }
+      }
+    }
+  }
+}

@@ -110,3 +110,37 @@ def test_c7_counts_a_held_out_quota_failure(tmp_path, monkeypatch):
     monkeypatch.setattr(qa, "ARENAS", tmp_path / "arenas")
     fails = qa.check_transport_error_concentration()
     assert len(fails) == 1 and "5/5" in fails[0]
+
+
+# 2026-11-18, desktop landing: a model-output parse failure was filed as errored_transport
+# because the status-code keywords were matched as SUBSTRINGS, and the error text carried
+# "(len=5029)". The mechanism is any digit run that contains 429/502/503/504 - a length,
+# a token count, a task number - so each member is pinned here.
+@pytest.mark.parametrize("error", [
+    "ValueError: no parseable JSON in CLI output (len=5029): '{\"deviations\": ['",
+    "ValueError: no parseable JSON in CLI output (len=1429): '{'",
+    "ValueError: no parseable JSON in CLI output (len=25036): '{'",
+    "ValueError: no parseable JSON in CLI output (len=880): 'see task t-5040'",
+])
+def test_run_health_does_not_read_a_status_code_inside_a_number(tmp_path, error):
+    rh = _load("run_health_num", "scripts/run_health.py")
+    recs = [{"task_id": f"t{i}", "player_id": "p", "score": {"primary": None,
+             "breakdown": {"error": error}}} for i in range(3)]
+    p = tmp_path / "p__revealed__r1.jsonl"
+    p.write_text("\n".join(json.dumps(r) for r in recs) + "\n", encoding="utf-8")
+    kinds = {i.kind for i in rh.check(p)}
+    assert "errored_deterministic" in kinds and "errored_transport" not in kinds, kinds
+
+
+@pytest.mark.parametrize("error", [
+    "RuntimeError: p: endpoint returned HTTP 502: bad gateway",
+    "RuntimeError: upstream said 429 too many requests",
+])
+def test_run_health_still_reads_a_real_status_code(tmp_path, error):
+    rh = _load("run_health_code", "scripts/run_health.py")
+    recs = [{"task_id": f"t{i}", "player_id": "p", "score": {"primary": None,
+             "breakdown": {"error": error}}} for i in range(3)]
+    p = tmp_path / "p__revealed__r1.jsonl"
+    p.write_text("\n".join(json.dumps(r) for r in recs) + "\n", encoding="utf-8")
+    kinds = {i.kind for i in rh.check(p)}
+    assert "errored_transport" in kinds and "errored_deterministic" not in kinds, kinds

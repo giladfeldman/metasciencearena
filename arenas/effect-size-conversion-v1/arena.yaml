@@ -15,7 +15,7 @@ task_set_versions:
   # different, revealed-only hash and will report DRIFT THAT IS NOT DRIFT.
   # `framework audit` says so in the DRIFT output too. Do not "fix" a mismatch
   # by rewriting this value until you have confirmed the seed is present.
-  - {version: v1, generator_fingerprint: "sha256:14680aa84ba634edb0f8e120877843e73c91c27424f32651d8a77b476682c604", n_tasks: 22, released_on: "2026-06-08"}
+  - {version: v1, prompt: players/prompts/effect_size_conversion.txt, generator_fingerprint: "sha256:14680aa84ba634edb0f8e120877843e73c91c27424f32651d8a77b476682c604", n_tasks: 22, released_on: "2026-06-08"}
 benchmark_splits:
   revealed: {seed: 0, published: true}
   private:
@@ -30,12 +30,12 @@ error_categories:
     description: The converted value is outside the metric-scaled tolerance of the gold (the closed-form conversion the deterministic tool produces). Usually a wrong constant (e.g. the d->OR pi/sqrt(3) scaling) or the wrong d<->r / f<->eta2 identity.
     severity: major
 display_columns:
-  - {id: primary,     source: score.primary,               label: Score,        description: "The headline score (higher is better) for converting one effect-size metric into another (e.g. Cohen's d into a correlation r, or eta-squared into f). It is mostly about landing on the right number (85%) plus a bit for honest confidence (15%); a correct, confident player scores 1.0.", direction: higher, format: f3, primary: true}
-  - {id: agreement,   source: score.breakdown.agreement,   label: Agreement,    description: "How close the player's converted value is to the correct answer — full credit inside an acceptable tolerance, then falling off the further away it lands.", direction: higher, format: f2, primary: false}
-  - {id: calibration, source: score.breakdown.calibration, label: Calibration,  description: "How honest the player's confidence is — how closely its stated certainty matches whether its answer actually landed within tolerance. It rewards confidence aligned with being correct.", direction: higher, format: f2, primary: false}
+  - {id: primary,     source: score.primary,               label: Score,        description: "The headline score (higher is better) for converting one effect-size metric into another (e.g. Cohen's d into a correlation r, or eta-squared into f). Scored 1 when the converted value is within the tolerance (the larger of 0.005 and 1% of the correct value, so any answer rounded to two decimals counts) and 0 otherwise; stated confidence is reported apart, in the Brier column.", direction: higher, format: f3, primary: true}
+  - {id: abs_error,   source: score.breakdown.abs_error,   label: Abs. error,   description: "How far the player's converted value is from the correct answer, in the target metric's own units.", direction: lower, format: f3, primary: false}
+  - {id: brier,       source: score.breakdown.brier,       label: Brier,        description: "How honest the player's confidence is, as a Brier score: the squared gap between its stated confidence (read as the probability that its converted value is right) and whether it was right. Lower is better: 0 is confident and always right, 0.25 is always saying 50%. Reported apart since 2026-11-08; it never changes the headline score.", direction: lower, format: f3, primary: false}
 tier_pivot:
   axis: tier
-  composite_formula: "0.85 × agreement + 0.15 × calibration"
+  composite_formula: "1 if within tolerance else 0"
   values:
     - {value: 1, label: T1, sub: simple-d-r}
     - {value: 2, label: T2, sub: roundtrip-controls}
@@ -43,3 +43,27 @@ tier_pivot:
     - {value: 4, label: T4, sub: needs-context}
     - {value: 5, label: T5, sub: extreme-magnitude}
     - {value: 6, label: T6, sub: small-magnitude-mix}
+
+# Pass bars: this arena was scored before the pass-bar rule (2026-10-14). Owner decision 2026-11-12 (d-a09e3f): a named exemption
+# (framework/pass_bars.py EXEMPT) plus the post-hoc bars below. They were written AFTER scores
+# existed, so they are exploratory: never reported as a pre-declared or confirmatory pass.
+pass_bars_exploratory:
+  status: "post-hoc exploratory - written 2026-11-12 after scores existed; not a pre-declaration"
+  population: "revealed split; every scored player of the current task set"
+  beats_no_effort:
+    definition: "the player's mean primary score exceeds the highest no-effort strategy's mean (the validity probe's TRIVIAL strategies, framework/validity.py) by at least min_margin"
+    min_margin: 0.10
+    if_no_probe: "not evaluable while the arena is in PROBE_PENDING (framework/tests/test_scoring_validity.py); reported as not evaluated, never as a pass"
+  answer_rate:
+    definition: "share of tasks with a scoreable answer (schema-valid, not an error)"
+    min: 0.90
+
+# Dated known-defect notes, published beside the board (d-614c94 stream, plan section 9:
+# boards keep their scores with a dated note). Sizes re-measured 2026-11-16 from runs/v1
+# (players scoring 1.000 on every task) unless stated.
+known_defects:
+- id: d-183a87
+  summary: Frontier models tie at a perfect score, so this task set cannot separate them; harder tiers
+    are planned.
+  size: 18 of 28 players score 1.000 on every task
+  since: '2026-11-08'

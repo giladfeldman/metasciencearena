@@ -1,0 +1,29 @@
+id: replication-package-reproducibility-audit
+name: Replication-package reproducibility audit
+lifecycle_stage: 14-replication-robustness
+order: 50
+description: |
+  Given a replication package (paper text, README, analysis script, complete data
+  file), report the reproducibility problems that can be supported from the
+  materials: numbers that do not reproduce, data-integrity and privacy problems,
+  text that disagrees with the data, code that cannot run, and mislabelled
+  statistical corrections. In the style of an Institute for Replication (I4R)
+  reproducibility audit; the audit domains follow I4R's AI-audit-protocol
+  (CC BY 4.0). Synthetic ground truth: packages built by code with planted
+  errors and a clean twin with none. A real-paper board scores agreement with
+  published I4R comments instead (no gold).
+input_artifact: replication_package
+output_to_judge: list_of_reproducibility_audit_findings
+existing_solutions:
+  - {id: i4r-audit, type: platform, owner: third-party}
+  - {id: metacheck, type: tool, owner: third-party}
+  - {id: claude-baseline, type: ai-model, owner: anthropic}
+ground_truth_feasibility: high
+arena_status: draft
+scope_tier: A
+notes: |
+  Arena: i4r-repro-audit-synthetic-v1 (Board S). Not an I4R product. Task set v1
+  is one package (noise_wm-001, error + clean twin), revealed only.
+  Arena: i4r-repro-audit-real-svoboda-v1 (Board R). One real published paper
+  and its deposited package; scores agreement with the I4R
+  AI and human comments on it, not correctness. Held out (copyrighted paper).

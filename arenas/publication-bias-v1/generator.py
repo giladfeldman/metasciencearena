@@ -40,6 +40,7 @@ dataset by sha256.
 """
 from __future__ import annotations
 
+import functools
 import hashlib
 import math
 import random
@@ -439,12 +440,57 @@ def _v2_gold_path(task_set_version: str, split: str):
     return base / ("_r_gold.json" if split == "revealed" else "_held_out/_r_gold.json")
 
 
+def _v2_kaggle_gold_path(task_set_version: str):
+    """Gold for the private split drawn from the Kaggle-only seed (.kaggle_private_seed,
+    2026-11-08). Private task ids carry nothing of the seed, so this file holds the SAME ids
+    as _held_out/_r_gold.json for different datasets; input_sha256 picks the right entry."""
+    return _v2_gold_path(task_set_version, "private").with_name("_r_gold.kaggle.json")
+
+
 def _load_v2_gold(task_set_version: str, split: str) -> dict | None:
+    """{task_id: [entry, ...]} from every gold file of the split, or None when there is none.
+    The private split has one file per private seed (site, Kaggle-only)."""
     import json
-    path = _v2_gold_path(task_set_version, split)
-    if not path.is_file():
-        return None
-    return json.loads(path.read_text(encoding="utf-8"))
+    paths = [_v2_gold_path(task_set_version, split)]
+    if split != "revealed":
+        paths.append(_v2_kaggle_gold_path(task_set_version))
+    merged: dict = {}
+    found = False
+    for path in paths:
+        if not path.is_file():
+            continue
+        found = True
+        for tid, entry in json.loads(path.read_text(encoding="utf-8")).items():
+            if tid != "_meta":
+                merged.setdefault(tid, []).append(entry)
+    return merged if found else None
+
+
+@functools.lru_cache(maxsize=1)
+def _scored_statistics() -> tuple[tuple[str, str, str], ...]:
+    """(method, stat, kind) for every statistic the v2 scorer reads, from the scorer itself."""
+    import importlib.util
+    from pathlib import Path
+    spec = importlib.util.spec_from_file_location("_pubbias_v2_scorer_stats", Path(__file__).with_name("scorer.py"))
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return tuple((m, st, kind) for m, st, kind, _f, _z in mod.V2_STATISTICS)  # loaded once (review 2026-11-09)
+
+
+def _check_gold_stats(task_id: str, gold_stats) -> None:
+    """Refuse gold the scorer cannot use: a statistic missing, not a finite number, a count
+    that is not a whole number >= 0, or a Bayes factor <= 0 (Sonnet 5.5, 2026-11-09: such
+    gold made every model score 0 or NaN on the task with no failing check)."""
+    import math
+    for method, stat, kind in _scored_statistics():
+        v = (gold_stats.get(method) or {}).get(stat) if isinstance(gold_stats, dict) else None
+        ok = isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+        if ok and kind == "count":
+            ok = v >= 0 and float(v) == int(v)
+        if ok and kind == "logbf":
+            ok = v > 0
+        if not ok:
+            raise ValueError(f"{task_id}: gold {method}.{stat} = {v!r} is not usable ({kind}); rebuild the gold")
 
 
 def _generate_v2(task_set_version: str, seed: int, split: str = "revealed", *, require_gold: bool = True):
@@ -479,15 +525,17 @@ def _generate_v2(task_set_version: str, seed: int, split: str = "revealed", *, r
             _V2_GOLD_MISSING[tid] = missing
         elif require_gold:
             _V2_GOLD_MISSING.pop(tid, None)
-            entry = gold_file.get(tid)
-            if entry is None:
+            entries = gold_file.get(tid)
+            if not entries:
                 raise KeyError(f"{tid} has no entry in {_v2_gold_path(task_set_version, split)}")
-            if entry.get("input_sha256") != sha:
+            entry = next((e for e in entries if e.get("input_sha256") == sha), None)
+            if entry is None:
                 raise ValueError(
                     f"{tid}: gold was computed on a different dataset "
-                    f"(gold input_sha256 {entry.get('input_sha256')!r} != generated {sha!r}). "
+                    f"(gold input_sha256 {[e.get('input_sha256') for e in entries]!r} != generated {sha!r}). "
                     "Rebuild the gold; never score against it."
                 )
+            _check_gold_stats(tid, entry.get("gold_stats"))
             _GROUND_TRUTH_CACHE[tid] = {
                 "gold_stats": entry["gold_stats"],
                 "construction": construction,

@@ -122,6 +122,11 @@ SHAPE_FINGERPRINT_BY_VERSION = {
     # sent, with the effort check. Required (null allowed) by a schema_version>=13
     # conditional; an agentic CLI record said nothing about its effort until then.
     13: "425e2f5b8801ad9149e1f8575d582046041f3adfe5c572214a23c5bed3c34f8b",
+    14: "79d9f9a47f8e4fe456d0781ec1ef0f8532e2f5d6367413f9fabe4738621fe18b",   # instrument.rescore (+ history), 2026-11-08
+    # v15 (2026-11-16, d-18e1ab) added instrument.scorer_code_sha256 (the scorer's whole code
+    # closure; required by a schema_version>=15 conditional) and the rescore labels
+    # regraded_rejected_output / kept_error (framework/rescore.py).
+    15: "0621e9f7881805af1c9898ffd5fdfbb3d569bc769c561d85db4f0e79fac34a0f",
 }
 
 

@@ -115,11 +115,15 @@ def resolve_seed(manifest: dict, arena_dir: Path, task_set_version: str, split: 
     if source == "env":
         raw = os.environ.get("SCIENCEARENA_PRIVATE_SEED")
         if raw is not None and raw.strip():
+            from framework import private_seed  # d-ccbf87: same strength rule as the runner
+            private_seed.check(Path(arena_dir).name, task_set_version, "site", int(raw))
             return int(raw), None
     else:  # secret_file
         seed_file = arena_dir / "task_sets" / task_set_version / ".private_seed"
         if seed_file.exists():
-            return int(seed_file.read_text(encoding="utf-8").strip()), None
+            from framework import private_seed  # d-ccbf87
+            return private_seed.read_seed_file(seed_file, Path(arena_dir).name,
+                                               task_set_version), None
     # Dev fallback: distinct-but-deterministic so local parity is meaningful.
     fallback = int(splits["revealed"]["seed"]) + _DEV_PRIVATE_OFFSET
     return fallback, (

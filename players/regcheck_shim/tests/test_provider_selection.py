@@ -99,7 +99,7 @@ def test_openai_needs_no_provider_key(monkeypatch):
     # openai routes through the codex shim -> no provider key required to prepare().
     monkeypatch.delenv("GROQ_API_KEY", raising=False)
     monkeypatch.delenv("DEEPSEEK_API_KEY", raising=False)
-    a = _adapter(regcheck_client="openai")
+    a = _adapter(regcheck_client="openai", regcheck_model="gpt-5.5")
     a.prepare()  # must not raise
     assert a._client == "openai"
 
@@ -110,10 +110,27 @@ def test_a_codex_players_effort_never_carries_over_to_the_next(monkeypatch):
     from players.regcheck_shim import openai_shim
     monkeypatch.delenv("REGCHECK_SHIM_CODEX_EFFORT", raising=False)
     monkeypatch.setattr(openai_shim, "CODEX_EFFORT", None)
-    _adapter(regcheck_client="openai", cli_effort="high").prepare()
+    _adapter(regcheck_client="openai", regcheck_model="gpt-5.5", cli_effort="high").prepare()
     assert openai_shim.CODEX_EFFORT == "high"
     with pytest.raises(RuntimeError, match="needs cli_effort"):
-        _adapter(regcheck_client="openai", cli_effort=None).prepare()
+        _adapter(regcheck_client="openai", regcheck_model="gpt-5.5", cli_effort=None).prepare()
+
+
+def test_a_codex_players_model_never_carries_over_to_the_next(monkeypatch):
+    # 2026-11-26: the model sat in the same module global as the effort but was set only
+    # when the registry named one, so a player without a model ran the previous player's.
+    # Found when the public-mirror suite first ran in shards and test_shim lost the model
+    # an earlier test file had left behind.
+    from players.regcheck_shim import openai_shim
+    monkeypatch.delenv("REGCHECK_SHIM_CODEX_MODEL", raising=False)
+    monkeypatch.setattr(openai_shim, "CODEX_MODEL", "")
+    _adapter(regcheck_client="openai", regcheck_model="gpt-6-luna").prepare()
+    assert openai_shim.CODEX_MODEL == "gpt-6-luna"
+    with pytest.raises(RuntimeError, match="needs regcheck_model"):
+        _adapter(regcheck_client="openai").prepare()
+    monkeypatch.setenv("REGCHECK_SHIM_CODEX_MODEL", "gpt-5.5")
+    _adapter(regcheck_client="openai").prepare()
+    assert openai_shim.CODEX_MODEL == "gpt-5.5"
 
 
 def test_three_players_are_distinct_and_load():
@@ -147,7 +164,7 @@ def _clone(tmp_path, monkeypatch, sha):
 
 def test_a_pinned_commit_resolves_its_own_clone(monkeypatch, tmp_path):
     d = _clone(tmp_path, monkeypatch, "50c80178e8baa3858760cf0d3d04786e23a8602b")
-    a = _adapter(regcheck_client="openai", regcheck_commit="50c8017")
+    a = _adapter(regcheck_client="openai", regcheck_model="gpt-5.5", regcheck_commit="50c8017")
     a.prepare()
     assert a._regcheck_dir == d
 
@@ -156,7 +173,7 @@ def test_a_clone_at_another_commit_is_refused(monkeypatch, tmp_path):
     # The label must name the RegCheck that actually ran (no pretending).
     _clone(tmp_path, monkeypatch, "bdb961d0000000000000000000000000000000000")
     (tmp_path / "rc_home" / "regcheck-bdb961d").rename(tmp_path / "rc_home" / "regcheck-50c8017")
-    a = _adapter(regcheck_client="openai", regcheck_commit="50c8017")
+    a = _adapter(regcheck_client="openai", regcheck_model="gpt-5.5", regcheck_commit="50c8017")
     with pytest.raises(RuntimeError, match="50c8017"):
         a.prepare()
 
@@ -283,7 +300,7 @@ def test_nim_embeddings_replace_the_hashing_stand_in(monkeypatch, tmp_path, clie
 def test_nim_embeddings_require_the_nvidia_key(monkeypatch, tmp_path):
     _clone(tmp_path, monkeypatch, "50c80178e8baa3858760cf0d3d04786e23a8602b")
     monkeypatch.delenv("NVIDIA_NIM_API_KEY", raising=False)
-    a = _adapter(regcheck_client="openai", regcheck_commit="50c8017", regcheck_embeddings="nvidia-nim")
+    a = _adapter(regcheck_client="openai", regcheck_model="gpt-5.5", regcheck_commit="50c8017", regcheck_embeddings="nvidia-nim")
     with pytest.raises(RuntimeError, match="NVIDIA_NIM_API_KEY"):
         a.prepare()
 
@@ -291,4 +308,4 @@ def test_nim_embeddings_require_the_nvidia_key(monkeypatch, tmp_path):
 def test_an_unknown_embeddings_route_is_refused(monkeypatch, tmp_path):
     _clone(tmp_path, monkeypatch, "50c80178e8baa3858760cf0d3d04786e23a8602b")
     with pytest.raises(ValueError, match="regcheck_embeddings"):
-        _adapter(regcheck_client="openai", regcheck_commit="50c8017", regcheck_embeddings="magic")
+        _adapter(regcheck_client="openai", regcheck_model="gpt-5.5", regcheck_commit="50c8017", regcheck_embeddings="magic")

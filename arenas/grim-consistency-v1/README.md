@@ -75,11 +75,15 @@ trap — neither blanket-flagging nor blanket-ignoring them scores.
 
 ## Scoring
 
-`composite = detection_f1 × kind_accuracy × calibration`. Detection F1 is over
-flagged vs not-flagged across all statistics; `kind_accuracy` is the fraction of
-correctly-flagged statistics given the right `issue_kind` (an impossible percentage
-must be labelled `grim_percent_inconsistent`, not `grim_inconsistent`); calibration
-is `1 - ECE` over confidences. Findings: `grim_missed`, `grim_false_alarm`,
+`composite = detection_f1 × kind_accuracy` (formula `grim-consistency-F1xKIND-v3`; v3, 2026-11-16: precision, recall and kind_accuracy are reported as n/a, not 1.0, when their denominator is empty, primary unchanged).
+Detection F1 is over flagged vs not-flagged across all statistics; a flagged record for
+a stat_id the input does not contain counts as a false positive. `kind_accuracy` is the
+fraction of correctly-flagged statistics given the right `issue_kind` (an impossible
+percentage must be labelled `grim_percent_inconsistent`, not `grim_inconsistent`).
+Stated confidence is reported apart as a Brier score (lower is better) and never
+changes the composite. A value is impossible only if no rounding of an exact half (up
+or down) prints it, as `scrutiny::grim()` does by default; the key agreed with
+scrutiny 0.6 on 2,496/2,496 statistics over public seeds 0-25. Findings: `grim_missed`, `grim_false_alarm`,
 `kind_mislabel`.
 
 ## Revealed vs private

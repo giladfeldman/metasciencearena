@@ -3,14 +3,12 @@
   "title": "reference-integrity-v1 player output",
   "description": "Per-reference integrity judgements. One record per reference (and per dangling in-text marker the player believes has no matching reference).",
   "type": "object",
-  "additionalProperties": false,
   "required": ["records"],
   "properties": {
     "records": {
       "type": "array",
       "items": {
         "type": "object",
-        "additionalProperties": false,
         "required": ["reference_id", "flagged", "confidence"],
         "properties": {
           "reference_id": {"type": "string", "description": "Reference id from input.references (or an in_text_marker_id with no matching reference, for a dangling-missing flag)."},

@@ -25,6 +25,11 @@ task_set_versions:
     released_on: "2026-06-08"
     status: superseded
     superseded_by: v2
+    formula_compatibility:
+      - formula_ids: [unstamped, publication-bias-ACC85-CAL15-v1]
+        basis: "The 84 legacy records without an instrument block were scored by the scorer that now stamps publication-bias-ACC85-CAL15-v1."
+        evidence: "Re-scored in memory 2026-11-17 with the current scorer against the revealed-split gold (input hashes matched): 84 of 84 unstamped records reproduce their stored primary exactly, as do 48 of 48 stamped ones; all 132 records are public."
+        decided: "2026-11-17"
     rationale: >-
       DEPRECATED (owner decision 2026-10-01). The original task set scored one
       biased/unbiased verdict per dataset (85%) plus confidence calibration (15%).
@@ -33,6 +38,7 @@ task_set_versions:
       defend; use v2. Kept published for the record: its scores were computed on
       these exact tasks and its generator still reproduces them.
   - version: v2
+    prompt: players/prompts/publication_bias_v2.txt
     generator_fingerprint: "sha256:c82b7b0a62f05de7c795b3b39de81af1b3536d954f61fd462c2cbd65d1cd5cd9"
     n_tasks: 12
     released_on: "2026-09-30"
@@ -96,3 +102,17 @@ tier_pivot:
     - {value: 4, label: T4, sub: "k=24"}
     - {value: 5, label: T5, sub: "k=32"}
     - {value: 6, label: T6, sub: "k=40"}
+
+# Pass bars: this arena was scored before the pass-bar rule (2026-10-14). Owner decision 2026-11-12 (d-a09e3f): a named exemption
+# (framework/pass_bars.py EXEMPT) plus the post-hoc bars below. They were written AFTER scores
+# existed, so they are exploratory: never reported as a pre-declared or confirmatory pass.
+pass_bars_exploratory:
+  status: "post-hoc exploratory - written 2026-11-12 after scores existed; not a pre-declaration"
+  population: "revealed split; every scored player of the current task set"
+  beats_no_effort:
+    definition: "the player's mean primary score exceeds the highest no-effort strategy's mean (the validity probe's TRIVIAL strategies, framework/validity.py) by at least min_margin"
+    min_margin: 0.10
+    if_no_probe: "not evaluable while the arena is in PROBE_PENDING (framework/tests/test_scoring_validity.py); reported as not evaluated, never as a pass"
+  answer_rate:
+    definition: "share of tasks with a scoreable answer (schema-valid, not an error)"
+    min: 0.90

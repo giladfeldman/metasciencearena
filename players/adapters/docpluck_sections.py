@@ -50,7 +50,9 @@ class DocpluckSectionsAdapter(PlayerAdapter):
             lambda: self._extract(pdf_bytes), timeout_s, label="docpluck sections")
 
     def _extract(self, pdf_bytes: bytes) -> dict:
+        from players.adapters._extraction_guard import require_text
         doc = self._dp.extract_sections(file_bytes=pdf_bytes)
+        require_text(getattr(doc, "normalized_text", None), tool="docpluck.extract_sections")  # d-6b83c5
         out_sections = []
         for i, sec in enumerate(getattr(doc, "sections", []) or []):
             canonical = (sec.canonical_label.value

@@ -251,7 +251,7 @@ def _render_stat(entry: dict, stat_id: str, kind: str | None, rng: random.Random
     return stat, gold
 
 
-def _assemble(task_id, tier, plan, rng, split, visibility, catalog,
+def _assemble(task_id, tier, plan, rng, split, visibility, catalog, task_set_version,
               subtle: bool = False) -> tuple[dict, dict]:
     """`plan` is a list of kinds: None/"clean" => clean, "control" => extreme-but-
     possible, or an ISSUE_KINDS entry => injected impossibility."""
@@ -272,7 +272,7 @@ def _assemble(task_id, tier, plan, rng, split, visibility, catalog,
     envelope = {
         "task_id": task_id,
         "arena_id": "sprite-plausibility-v1",
-        "task_set_version": "v1",
+        "task_set_version": task_set_version,   # was the literal "v1" until v2 (2026-11-08)
         "split": split,
         "visibility": visibility,
         "difficulty": {"tier": tier, "n_issues": sum(1 for g in gold_records if g["flagged"])},
@@ -293,7 +293,7 @@ def generate(task_set_version: str, seed: int, split: str = "revealed"):
     def emit(tier, idx, plan, subtle=False):
         tid = f"sp-t{tier}-{idx}-s{seed}"
         rng = random.Random(_seed_int(task_set_version, seed, tier, idx))
-        env, gt = _assemble(tid, tier, plan, rng, split, visibility, catalog, subtle=subtle)
+        env, gt = _assemble(tid, tier, plan, rng, split, visibility, catalog, task_set_version, subtle=subtle)
         _GROUND_TRUTH_CACHE[tid] = gt
         return env
 

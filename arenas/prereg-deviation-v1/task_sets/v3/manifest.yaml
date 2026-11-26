@@ -1,0 +1,17 @@
+version: v3
+seed: 0
+released_on: "2026-11-12"
+n_tasks: 40       # revealed split, seed 0; the private split has the same 40-task structure
+generator_signature: |
+  task_set_version=v3, revealed_seed=0, n_tasks=40, dims_per_task=8-10,
+  deviation_share=0.30-0.70 (count uniform on ceil(.3k)..floor(.7k)), subtle_share=0.5,
+  studies=catalogs/v3_studies.yaml (10), generator=generator_v3.py
+notes: |
+  Narrative preregistration / short-paper pairs about one coherent study each
+  (see generator_v3.py for the design and CHANGELOG.md for why). The structure of
+  task i (dimensions, which deviate, clear vs subtle, design) depends only on i,
+  so both splits hold identical deviation-kind counts; study, numbers and wording
+  come from the split's seed. The private seed is task_sets/v3/.private_seed
+  (gitignored, fresh 128-bit, d-5092de); private ids carry no seed.
+  Player prompt: players/prompts/prereg_deviation_v3.txt. Output schema:
+  schemas/v3/output.schema.json (= v2: optional summaries may be null).

@@ -161,8 +161,8 @@ def test_findings_use_object_anchors():
             assert isinstance(f["anchor"], dict)
 
 
-def test_calibration_penalises_overconfident_errors():
-    """A confidently-wrong player should have calibration < 1."""
+def test_overconfident_errors_show_in_brier_not_primary():
+    """v2 (d-76d165): a confident miss raises Brier; confidence never moves primary."""
     _, gt = _first_tier(3)
     # Flag nothing but with high confidence -> the real defect is a confident miss.
     out = {"records": [
@@ -170,7 +170,19 @@ def test_calibration_penalises_overconfident_errors():
         for g in gt["records"]
     ]}
     s = scorer.score(out, gt)
-    assert s["breakdown"]["calibration"] < 1.0
+    assert s["breakdown"]["brier"] > 0.0
+    for conf in (1.0, 0.5, 0.0):
+        assert scorer.score(_oracle_output(gt, confidence=conf), gt)["primary"] == 1.0
+
+
+def test_phantom_flag_lowers_a_perfect_answer():
+    """v2 (d-073165): a flagged target that is not a candidate is a false positive."""
+    _, gt = _first_tier(1)
+    out = _oracle_output(gt)
+    out["records"].append({"target": "no_such_file.R", "flagged": True,
+                           "issue_kind": "missing_file_load", "confidence": 1.0})
+    s = scorer.score(out, gt)
+    assert s["breakdown"]["phantom_flags"] == 1 and s["primary"] < 1.0
 
 
 def _task_with_kind(kind):

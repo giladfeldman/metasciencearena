@@ -1,3 +1,14 @@
+## 2026-11-16 — debt-100 text stream
+- formula `grim-consistency-F1xKIND-v3`: precision, recall and kind_accuracy: a component whose denominator is empty is reported as n/a (None), not 1.0; a clean task left unflagged is still a correct true negative, so primary is unchanged and no stored score moves (d-c011d5, d-e13da3). Test: `tests/test_zero_denominator_components.py`.
+
+## 2026-11-08 — an unrequested extra key no longer voids an answer (d-123688)
+- The answer format no longer rejects an extra key on the answer object or on a record (`additionalProperties: false` removed at those two levels; maps whose keys the prompt lists stay strict). No prompt forbade extra keys, so a correct answer with a `note` scored 0 (Sonnet 5.5, tier-3 consult). Test: `framework/tests/test_scoring_validity.py::test_an_unrequested_extra_key_does_not_zero_a_correct_answer`.
+- No stored answer was zeroed for an extra key (counted over every current run file), so no score changes.
+
+## 2026-11-08 — scoring validity (docs/consults/2026-11-08-scoring-validity/)
+- v2 formula `grim-consistency-F1xKIND-v2`: calibration (1 - ECE) out of the composite, Brier score reported apart; flagged phantom stat_ids count as false positives. Generator: GRIM consistency now rounds exact halves up OR down (scrutiny's default) instead of Python's float `round()`, which called e.g. 81.3% at n = 32 (26/32 = 81.25) impossible; v1 tasks are unchanged (generator fingerprint identical over both splits), 4 tasks on other public seeds change. Found by the multi-seed literal-player check.
+- Stored answers re-graded under the new formula as a declared rescore (`scripts/rescore_formula.py`; run_ids kept, each record's `instrument.rescore` names the previous formula and score, previous files in `runs/v1/_archive/2026-11-08-replaced/`): 464 records, 29 players (0 errored records keep their 0), mean of player means 0.7371 -> 0.7839; 21 players change rank; 18 players now score 1.000.
+
 ## v1 (2026-08-04, cycle 7) — percentage GRIM added in place
 - +1 injected issue kind: `grim_percent_inconsistent`. A reported PERCENTAGE of a
   count is k/N*100 for an integer k, so it sits on a 100/N granularity grid — the

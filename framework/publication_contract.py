@@ -95,12 +95,33 @@ def _call_config_from_store(sha: str) -> dict | None:
         return None
 
 
+def tracked_run_env(repo: Path = REPO) -> set[str] | None:
+    """Every path under run_env/ that git tracks, or None when git cannot say (never read as empty)."""
+    import subprocess
+    try:
+        p = subprocess.run(["git", "ls-files", "-z", "--", "run_env"], cwd=repo, capture_output=True, timeout=120)
+    except Exception:
+        return None
+    if p.returncode != 0:
+        return None
+    return {x for x in p.stdout.decode("utf-8", "replace").split(chr(0)) if x}
+
+
 def record_problem(rec: dict, *, frozen_utc: str | None,
-                   call_config_of: Callable[[str], dict | None] = _call_config_from_store) -> str | None:
-    """Why this one record may not be published, or None. The per-arena legacy count is separate."""
+                   call_config_of: Callable[[str], dict | None] = _call_config_from_store,
+                   is_tracked: Callable[[str], bool] | None = None) -> str | None:
+    """Why this one record may not be published, or None. The per-arena legacy count is separate.
+
+    ``is_tracked`` (repo-relative path -> bool), given on the QA path, also requires the cited
+    env and call settings to be IN GIT: the site builds from a fresh clone, so a file that exists
+    only in this working tree passes here and fails there (d-a60f23). The site build needs no
+    such check - in a clone, present means tracked.
+    """
     if _schema(rec) >= CONTRACT_SINCE:
         if not rec.get("env_sha"):
             return "v13 record without env_sha"
+        if is_tracked is not None and not is_tracked(f"run_env/envs/{rec['env_sha']}.json"):
+            return f"run environment {str(rec['env_sha'])[:12]} cited but not tracked in git (a fresh clone lacks it)"
         if rec.get("player_type") != "ai-model":
             return None
         sha = rec.get("call_config_sha256")
@@ -109,6 +130,8 @@ def record_problem(rec: dict, *, frozen_utc: str | None,
         cfg = call_config_of(sha)
         if cfg is None:
             return f"call settings {sha[:12]} cited but not in run_env/call_configs/"
+        if is_tracked is not None and not is_tracked(f"run_env/call_configs/{sha}.json"):
+            return f"call settings {sha[:12]} cited but not tracked in git (a fresh clone lacks it)"
         if str(cfg.get("api_type", "")).startswith("cli:") and not has_call_block(rec.get("model_call")):
             return "v13 command-line-tool record without its model_call block"
         return None
@@ -128,11 +151,14 @@ def check(arenas: Path = ARENAS, inventory: dict | None = None) -> list[str]:
     legacy: collections.Counter = collections.Counter()
     problems: dict[tuple[str, str], list[str]] = collections.defaultdict(list)
     seen_any = False
+    tracked = tracked_run_env()
+    if tracked is None:
+        return ["could not list the tracked run_env/ files (git ls-files failed) -- not a pass"]
     for arena_id, f, rec in iter_live_records(arenas):
         seen_any = True
         if _schema(rec) < CONTRACT_SINCE:
             legacy[arena_id] += 1
-        why = record_problem(rec, frozen_utc=frozen)
+        why = record_problem(rec, frozen_utc=frozen, is_tracked=tracked.__contains__)
         if why:
             problems[(arena_id, why)].append(f"{f.name}:{rec.get('task_id')}")
     fails = [f"{a}: {why} -- {len(where)} record(s), e.g. {', '.join(where[:3])}"

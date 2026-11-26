@@ -25,7 +25,6 @@
           },
           "fields": {
             "type": "object",
-            "additionalProperties": false,
             "properties": {
               "model": {
                 "type": "object",

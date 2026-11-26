@@ -3,7 +3,7 @@
 **Challenge:** Given a MOCKED snapshot of a referenced data/code repository (file
 names, types, and contents — no live OSF/GitHub fetch), flag reproducibility
 defects per target. Modeled on
-[metacheck](https://github.com/JamieCummins/metacheck)'s `repo_check` /
+[metacheck](https://github.com/scienceverse/metacheck)'s `repo_check` /
 `code_check` modules.
 
 This is the hardest arena in the metacheck family: it requires distinguishing
@@ -57,10 +57,11 @@ placeholder data URL *is* a false open claim.
 
 ## Scoring
 
-`composite = detection_f1 × kind_accuracy × calibration`. Detection F1 is over
-defect vs no-defect across all candidate targets; `kind_accuracy` is the fraction
-of correctly-flagged defects given the right `issue_kind`; calibration is
-`1 - ECE` over per-target confidences. Findings: `repro_issue_missed` (major),
+`composite = detection_f1 × kind_accuracy` (formula `open-practices-repro-F1xKIND-v3`; v3, 2026-11-16: precision, recall and kind_accuracy are reported as n/a, not 1.0, when their denominator is empty, primary unchanged).
+Detection F1 is over defect vs no-defect across all candidate targets; a flagged target
+that is not a candidate counts as a false positive. `kind_accuracy` is the fraction of
+correctly-flagged defects given the right `issue_kind`. Stated confidence is reported
+apart as a Brier score (lower is better) and never changes the composite. Findings: `repro_issue_missed` (major),
 `repro_issue_false_alarm` (major), `kind_mislabel` (minor).
 
 ## Revealed vs private

@@ -150,15 +150,46 @@ def _store(kind: str, obj: dict, root: Path | None = None) -> str:
     d.mkdir(parents=True, exist_ok=True)
     path = d / f"{sha}.json"
     text = json.dumps(_normalise(obj), sort_keys=True, indent=1, ensure_ascii=False) + "\n"
-    if path.exists():
-        existing = json.loads(path.read_text(encoding="utf-8"))
+    def _identical_present() -> bool:
+        if not path.exists():
+            return False
+        try:
+            existing = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return False  # another writer is mid-replace; the caller retries or raises
         if canonical_sha256(existing) != sha:
             raise RuntimeError(f"{path} exists with different content; the {kind} store is write-once")
+        return True
+
+    if _identical_present():
         return sha
-    tmp = path.with_suffix(".tmp")
-    tmp.write_text(text, encoding="utf-8", newline="\n")
-    os.replace(tmp, path)
-    return sha
+    # A per-writer tmp name: several runs starting within one second all store the same env,
+    # and one shared `<sha>.tmp` made the losers fail with WinError 32 (d-4da5c1, 2026-10-15).
+    import tempfile
+    import time
+    fd, tmp_name = tempfile.mkstemp(prefix=f".{sha[:16]}.", suffix=".tmp", dir=d)
+    tmp = Path(tmp_name)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as fh:
+            fh.write(text)
+        last: OSError | None = None
+        for attempt in range(5):
+            try:
+                os.replace(tmp, path)
+                return sha
+            except OSError as exc:  # Windows: the target is open in another process
+                last = exc
+                # Content-addressed: the identical file already in place IS success.
+                if _identical_present():
+                    return sha
+                time.sleep(0.05 * (attempt + 1))
+        raise last  # type: ignore[misc]
+    finally:
+        if tmp.exists():
+            try:
+                tmp.unlink()
+            except OSError:
+                pass
 
 
 def store_env(env: dict, root: Path | None = None) -> str:
@@ -342,6 +373,18 @@ def build_call_config(*, entry: dict, body: dict | None, prompt_template_sha256:
                 cfg[_ANTHROPIC_MAP[k]] = v
             else:
                 other[k] = v
+    elif cls in ("CodexCliAdapter", "I4RPipelineAdapter", "RDockerCliAdapter") or body.get("api") in ("codex-cli-exec", "i4r-pipeline", "r-docker"):
+        # A CLI call or a multi-call pipeline: no HTTP request body exists, so the adapter
+        # reports the settings it put on the command line (players/adapters/codex_cli.py,
+        # players/adapters/i4r_pipeline.py). Effort lands in reasoning_effort; everything
+        # else the adapter reports is kept under other_body_keys.
+        cfg["api_type"] = body.pop("api", None) or NA
+        cfg["provider"] = body.pop("provider", None) or ("openai-chatgpt-plan" if cls == "CodexCliAdapter" else NA)
+        cfg["model_requested"] = body.pop("model", None) or NA
+        if "reasoning_effort" in body:
+            cfg["reasoning_effort"] = body.pop("reasoning_effort")
+        for k, v in body.items():
+            other[k] = v
     else:
         cfg["api_type"] = "openai-chat-completions" if body else NA
         cfg["model_requested"] = body.pop("model", None) or entry.get("openai_model") or NA
@@ -370,6 +413,12 @@ def build_call_config(*, entry: dict, body: dict | None, prompt_template_sha256:
 
 #: The provider a CLI's own login bills.
 _CLI_PROVIDER = {"claude": "anthropic", "codex": "openai", "agy": "google", "gemini": "google"}
+
+
+def _portable_argv(argv: list) -> list:
+    """framework.model_call.portable_argv, imported late (model_call imports this module's neighbours)."""
+    from framework.model_call import portable_argv
+    return portable_argv(argv)
 
 
 def _mask_per_call(argv: list) -> list:
@@ -433,7 +482,7 @@ def build_cli_call_config(*, entry: dict, launch: dict, prompt_template_sha256: 
     cfg["prompt_format"] = entry.get("prompt_format") or "replace"
     cfg["timeout_s"] = timeout_s if timeout_s is not None else NA
     cfg["other_body_keys"] = {
-        "cli_argv": _mask_per_call(launch.get("argv") or []),
+        "cli_argv": _mask_per_call(_portable_argv(launch.get("argv") or [])),
         "env_pinned": dict(sorted(pinned.items())),
         "env_var_names": list(launch.get("env_var_names") or []),
         "containment_profile": launch.get("containment_profile") or NA,

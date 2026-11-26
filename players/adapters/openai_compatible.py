@@ -133,6 +133,43 @@ def _parse_sse_chat_content(text: str) -> str:
     return "".join(chunks)
 
 
+class GatewayModelAnsweredError(RuntimeError):
+    """The free gateway's 503 says the model ANSWERED and the answer was unusable
+    (invalid JSON, cut off). The model's output, not transport (d-c378de): the type
+    name is what `framework.timeouts.is_gateway_model_answered` reads, so the class
+    survives held-out redaction, which keeps only the exception type."""
+
+
+class GatewayTruncatedError(GatewayModelAnsweredError):
+    """An answered gateway 503 whose answer was cut off at an output ceiling."""
+
+
+def _gateway_answer_was_truncated(response) -> bool:
+    try:
+        attempts = ((response.json() or {}).get("error") or {}).get("attempts") or []
+    except Exception:
+        return False
+    return any(isinstance(a, dict) and "truncated (finish_reason=length" in str(a.get("reason", "")).lower()
+               for a in attempts)
+
+
+def _gateway_failure_is_deterministic(response) -> bool:
+    """True when a gateway 503 reports that every pooled model ANSWERED (e.g. its
+    output was truncated at the token ceiling). At temperature 0 a retry repeats the same
+    answer and spends the free quota again, so it is not retried; `framework retry-failed`
+    can still re-ask deliberately. Any other body (or none) keeps the ordinary retry."""
+    if getattr(response, "status_code", None) != 503:
+        return False
+    try:
+        err = (response.json() or {}).get("error") or {}
+    except Exception:
+        return False
+    attempts = err.get("attempts") if isinstance(err, dict) else None
+    return (isinstance(err, dict) and err.get("type") == "pool_exhausted"
+            and bool(attempts) and all(isinstance(a, dict) and a.get("outcome") == "answered"
+                                       for a in attempts))
+
+
 def _response_meta(response: requests.Response, attempts: int) -> dict:
     """Provider metadata that says whether a score is TRUSTWORTHY.
 
@@ -172,6 +209,12 @@ def _response_meta(response: requests.Response, attempts: int) -> dict:
         v = body.get(src)
         if isinstance(v, str) and v:
             meta[dst] = v
+    # A free-model gateway is a router too: `vibe.entry` names the pool entry
+    # (provider:model) that answered, so it is this record's `served_by`. The entries it
+    # rotated past stay in the raw response (the record schema has no field for them).
+    vibe = body.get("vibe")
+    if isinstance(vibe, dict) and isinstance(vibe.get("entry"), str) and vibe["entry"]:
+        meta["served_by"] = vibe["entry"]
     # Request id: providers put it in different places.
     rid = body.get("id")
     xg = body.get("x_groq")
@@ -205,6 +248,17 @@ def _response_meta(response: requests.Response, attempts: int) -> dict:
             if dn and isinstance(da, (int, float)):
                 meta["speculative_accept_rate"] = round(float(da) / float(dn), 4)
     return meta
+
+
+def _served_entry(body) -> str | None:
+    """The model that answered: the gateway's `vibe.entry` (provider:model), else `model`."""
+    if not isinstance(body, dict):
+        return None
+    vibe = body.get("vibe")
+    if isinstance(vibe, dict) and isinstance(vibe.get("entry"), str):
+        return vibe["entry"]
+    m = body.get("model")
+    return m if isinstance(m, str) else None
 
 
 def _usage_from_response(response: requests.Response) -> dict | None:
@@ -297,11 +351,19 @@ class OpenAIChatCompletionsAdapter(PlayerAdapter):
         openai_temperature: float = 0.0,
         openai_extra_body: dict | None = None,
         allow_rotating_model: bool = False,
+        openai_extra_headers: dict | None = None,
+        openai_require_served_model: bool = False,
         document_to_text: str | None = None,
         prompt_format: str = "replace",
+        image_input: bool = False,
         **kwargs,
     ):
         super().__init__(*args, **kwargs)
+        #: Image arenas (image-duplication-v1, 2026-11-15): when True the task's figure
+        #: (envelope input.image_b64, players/adapters/_image_input.py) is sent as an
+        #: OpenAI `image_url` content part (a base64 data URL) after the prompt text. A task
+        #: without a figure RAISES rather than going out text-only.
+        self.image_input = bool(image_input)
         #: How the template is filled. "replace" (default, every legacy arena):
         #: the literal `{{INPUT_TEXT}}` is replaced by the task text. "str.format":
         #: an ARENA-OWNED prompt (arenas/<id>/prompts/vN.md) with named fields,
@@ -345,6 +407,17 @@ class OpenAIChatCompletionsAdapter(PlayerAdapter):
         #: which is harmless.
         self.openai_extra_body = dict(openai_extra_body) if openai_extra_body else None
         self.allow_rotating_model = allow_rotating_model
+        #: Static, NON-SECRET request headers, e.g. a gateway's model-policy header
+        #: (added 2026-11-06). Recorded with the call settings (request_headers in the call
+        #: config) because a policy header changes WHICH models may answer. A header
+        #: that carries a credential or overrides the body type is refused in prepare().
+        self.openai_extra_headers = {str(k): str(v) for k, v in (openai_extra_headers or {}).items()}
+        #: For a gateway or router that can answer with another model than the one
+        #: asked for: refuse any response whose served model (the gateway's
+        #: `vibe.entry`, else the body's `model`) is not `openai_model`. The task is
+        #: then an errored record (excluded, counted against coverage), never a score
+        #: published under a model that did not produce it.
+        self.openai_require_served_model = bool(openai_require_served_model)
         self._template: str | None = None
         self._url: str | None = None
         self._key: str | None = None
@@ -397,6 +470,11 @@ class OpenAIChatCompletionsAdapter(PlayerAdapter):
                 "Refusing to run rather than publish a score under the wrong model."
             )
 
+        bad = sorted(h for h in self.openai_extra_headers
+                     if h.lower() in ("authorization", "content-type", "cookie", "x-api-key", "api-key"))
+        if bad:
+            raise RuntimeError(f"{self.player_id}: openai_extra_headers may not set {bad}: credentials "
+                               f"come only from {self.openai_api_key_env}, never from the registry")
         path = self.openai_chat_path if self.openai_chat_path.startswith("/") else f"/{self.openai_chat_path}"
         self._url = f"{base}{path}"
         self._key = key
@@ -440,6 +518,13 @@ class OpenAIChatCompletionsAdapter(PlayerAdapter):
             prompt = self._template.replace(chr(13) + chr(10), chr(10)).format(**payload["prompt_fields"])
         else:
             prompt = self._template.replace("{{INPUT_TEXT}}", input_str)
+        if self.image_input:
+            from players.adapters._image_input import data_url, envelope_image
+            img, mime = envelope_image(envelope)
+            content: object = [{"type": "text", "text": prompt},
+                               {"type": "image_url", "image_url": {"url": data_url(img, mime)}}]
+        else:
+            content = prompt
 
         # Bounded retry on transient failures. Without it a single burst-limit 429
         # became a permanently errored record, which `aggregate()` excludes from
@@ -453,7 +538,7 @@ class OpenAIChatCompletionsAdapter(PlayerAdapter):
                 "temperature": self.openai_temperature,
                 "stream": False,
                 "max_tokens": _DEFAULT_MAX_TOKENS,
-                "messages": [{"role": "user", "content": prompt}],
+                "messages": [{"role": "user", "content": content}],
             }
             if self.openai_extra_body:
                 body.update(self.openai_extra_body)
@@ -475,12 +560,19 @@ class OpenAIChatCompletionsAdapter(PlayerAdapter):
             self._last_request_max_tokens = (
                 cap if isinstance(cap, int) and not isinstance(cap, bool) else None)
             self._last_request_body = {k: v for k, v in body.items() if k != "messages"}
+            if self.image_input:
+                # Constant per player (the image itself is covered by messages_sha256), so the
+                # call_config stays one per player rather than one per figure.
+                self._last_request_body["image_input"] = "image_url-base64-data-url"
             self._last_request_body["messages_sha256"] = hashlib.sha256(json.dumps(
                 body["messages"], ensure_ascii=False, sort_keys=True, separators=(",", ":")
             ).encode("utf-8")).hexdigest()
+            if self.openai_extra_headers:
+                self._last_request_body["request_headers"] = dict(sorted(self.openai_extra_headers.items()))
             response = requests.post(
                 self._url,
                 headers={
+                    **self.openai_extra_headers,
                     "Authorization": f"Bearer {self._key}",
                     "Content-Type": "application/json",
                 },
@@ -491,7 +583,8 @@ class OpenAIChatCompletionsAdapter(PlayerAdapter):
             # must fall through to the original non-retrying path rather than
             # raising here. Retry logic must never break a request that used to work.
             status = getattr(response, "status_code", None)
-            retryable = status in _RETRY_STATUSES and attempt < _MAX_ATTEMPTS
+            retryable = (status in _RETRY_STATUSES and attempt < _MAX_ATTEMPTS
+                         and not _gateway_failure_is_deterministic(response))
             if not retryable:
                 break
 
@@ -520,6 +613,19 @@ class OpenAIChatCompletionsAdapter(PlayerAdapter):
                 detail = response.text.strip()
             except Exception:
                 detail = ""
+            # Keep the failure body as this call's raw response. The runner stores raw
+            # responses for held-out tasks in article custody, where the diagnosis
+            # (413 too large, 429 quota, truncated reasoning) survives even though the
+            # held-out record itself keeps only the error TYPE.
+            self._last_raw_response = {"http_status": response.status_code,
+                                       "error_body": detail[:20000], "attempts": attempt}
+            if _gateway_failure_is_deterministic(response):
+                cls = (GatewayTruncatedError if _gateway_answer_was_truncated(response)
+                       else GatewayModelAnsweredError)
+                raise cls(
+                    f"{self.player_id}: OpenAI-compatible endpoint returned HTTP "
+                    f"{response.status_code}: {detail[:2000]}"
+                ) from exc
             if detail:
                 raise RuntimeError(
                     f"{self.player_id}: OpenAI-compatible endpoint returned HTTP "
@@ -540,6 +646,12 @@ class OpenAIChatCompletionsAdapter(PlayerAdapter):
             self._last_raw_response = response.json()
         except Exception:
             self._last_raw_response = {"non_json_text": (getattr(response, "text", "") or "")[:200000]}
+        if self.openai_require_served_model:
+            served = _served_entry(self._last_raw_response)
+            if served != self.openai_model:
+                raise RuntimeError(
+                    f"{self.player_id}: asked for {self.openai_model!r} but the response names "
+                    f"{served!r}; refusing to score another model's answer under this player")
         content = _chat_content_from_response(response, self.player_id)
         return _extract_json_value(content)
 

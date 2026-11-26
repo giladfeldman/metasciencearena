@@ -3,7 +3,6 @@
   "title": "zcurve-evidential-v1 player output",
   "description": "A single evidential-value verdict for the set of significant z-scores.",
   "type": "object",
-  "additionalProperties": false,
   "required": ["has_evidential_value", "confidence"],
   "properties": {
     "has_evidential_value": {

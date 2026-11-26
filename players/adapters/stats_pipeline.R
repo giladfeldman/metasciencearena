@@ -33,6 +33,9 @@ if (req$mode %in% c("statcheck_text", "statcheck_pdf")) {
     quiet(statcheck(req$text, messages = FALSE))
   } else {
     out$versions$pdftools <- as.character(packageVersion("pdftools"))
+    # d-6b83c5: checkPDF reads with pdftools; an empty read is a failure, not a paper without statistics
+    if (!any(nzchar(trimws(pdftools::pdf_text(req$pdf_path)))))
+      stop("statcheck_pdf: pdftools returned empty text; an empty extraction is a failure, not a document without statistics")
     quiet(checkPDF(req$pdf_path, messages = FALSE))
   }
   if (!is.null(res)) {
@@ -69,6 +72,12 @@ if (req$mode %in% c("statcheck_text", "statcheck_pdf")) {
     stop("metacheck on bibr needs the local bibr setup (desktop); not run here")
   }
   if (is.character(paper)) paper <- quiet(read(paper))
+  # d-6b83c5: a GROBID conversion with no body text is a failure, not a paper without statistics
+  # NA rows count as empty: nzchar(NA) is TRUE, so drop them before testing
+  txt <- if (is.data.frame(paper$text)) paper$text$text else NULL
+  txt <- txt[!is.na(txt)]
+  if (!length(txt) || !any(nzchar(trimws(txt))))
+    stop("metacheck: GROBID conversion returned no text; an empty extraction is a failure, not a document without statistics")
   mr <- quiet(module_run(paper, "stat_check"))
   tab <- mr$table
   if (!is.null(tab) && nrow(tab) > 0) {

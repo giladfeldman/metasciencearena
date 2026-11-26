@@ -7,21 +7,54 @@ license: MIT
 input_artifact: structured_prereg
 output_to_judge: list_of_deviation_records
 difficulty_axes:
-  - {id: tier,          min: 1, max: 6, description: "1 verbatim-consistent · 2 paraphrase-consistent (false-alarm trap) · 3 single clear deviation · 4 subtle deviation · 5 multiple deviations · 6 full composition"}
-  - {id: n_deviations,  min: 0, max: 16, description: "How many dimensions actually deviate in this pair"}
+  - {id: tier,          min: 1, max: 6, description: "v1: 1 verbatim-consistent · 2 paraphrase-consistent (false-alarm trap) · 3 single clear deviation · 4 subtle deviation · 5 multiple deviations · 6 full composition. v3 (narrative pairs, 30-70% of assessed rows deviate): 4 all deviations subtle · 5 all deviations clear · 6 subtle and clear mixed"}
+  - {id: n_deviations,  min: 0, max: 16, description: "How many dimensions actually deviate in this pair (v3: 3-7 of the 8-10 assessed)"}
 task_set_versions:
   # generator_fingerprint covers BOTH splits and resolves the private seed from
-  # the gitignored .private_seed. A machine WITHOUT that seed computes a
-  # different, revealed-only hash and will report DRIFT THAT IS NOT DRIFT.
+  # the gitignored task_sets/<version>/.private_seed. A machine WITHOUT that seed
+  # computes a different, revealed-only hash and will report DRIFT THAT IS NOT DRIFT.
   # `framework audit` says so in the DRIFT output too. Do not "fix" a mismatch
   # by rewriting this value until you have confirmed the seed is present.
-  - {version: v1, generator_fingerprint: "sha256:3ae44db765fcc7bf0ab3cce6abefd4dfcd33ae5229af1184cdb0caf68872a608", n_tasks: 46, released_on: "2026-06-06"}
-  # v2 (null summaries allowed; see CHANGELOG.md) is built and its revealed runs
-  # exist, but it is NOT released: this is the human-evaluation arena, and making
-  # v2 current switches the tasks served to human evaluators and stops v1 human
-  # answers from being scored (the runner refuses a superseded set). Owner
-  # decision pending, 2026-10-08. v2 fingerprint when released:
+  #
+  # Which version the board and the human /evaluate queue use is decided by
+  # `status: current`, never by position (framework/discovery.py::version_ladder).
+  - version: v1
+    generator_fingerprint: "sha256:3ae44db765fcc7bf0ab3cce6abefd4dfcd33ae5229af1184cdb0caf68872a608"
+    n_tasks: 46
+    released_on: "2026-06-06"
+    status: superseded
+    superseded_by: v3
+    rationale: >-
+      The original one-line-per-dimension task set. Kept: its published scores and
+      the human answers given on it were computed on these exact tasks.
+    # Owner decision 2026-11-16 (debt-100 plan section 9): v1 stays visible as history
+    # but is ranked nowhere -- no rank, podium, hub mean, /players, /models, export or API.
+    withdrawn_from_ranking:
+      label: "not a valid comparison: measures template recognition"
+      reason: >-
+        A paper-only player that never reads the preregistration scores 0.954 (43/46
+        tasks perfect), because the planned and actual option pools are disjoint, so the
+        task can be solved by recognising the template rather than comparing the two
+        documents (d-5acf50, consult 2026-11-08 scoring-validity).
+      date: "2026-11-16"
+      decided_by: owner
+  # v2 (null summaries allowed; built 2026-10-08) was never released and is not on
+  # the ladder: v3 replaces it and carries its schema change (schemas/v3 = schemas/v2).
+  # v2 fingerprint, for the record:
   # sha256:5bee83a186e2f887ec30ad1e990129b740a420011f6533a2e1fc525c71b65fe1
+  - version: v3
+    generator_fingerprint: "sha256:0760fee4d34d9ccc335c62a9ba436fb91f57ee71c29dcf871e79f02b17526e95"
+    n_tasks: 40
+    released_on: "2026-11-12"
+    status: current
+    supersedes: v1
+    rationale: >-
+      Owner, 2026-11-12, after the Hackathon 1 class: v1 was far too easy and did
+      not resemble real documents. v3 pairs an OSF-style preregistration with a
+      short APA-style paper about ONE coherent study (generator_v3.py,
+      catalogs/v3_studies.yaml); 8-10 dimensions per task, 30-70% of them deviate,
+      about half of the deviations subtle, and consistent dimensions are always
+      reworded, half of them as look-alike traps. Not comparable with v1.
 benchmark_splits:
   revealed: {seed: 0, published: true}
   private:
@@ -48,13 +81,13 @@ error_categories:
     description: The player reported a dimension that is not part of the gold dimension set.
     severity: minor
 display_columns:
-  - {id: composite,     source: score.primary,                 label: Composite,     description: "The headline score (higher is better) for spotting where a published paper departs from what its authors preregistered. It multiplies three things — how well it catches the real deviations, whether it labels them correctly, and whether its confidence is honest — so weakness in any one drags it down (formula: detection_f1 × kind_accuracy × calibration).", direction: higher, format: f3, primary: true}
+  - {id: composite,     source: score.primary,                 label: Composite,     description: "The headline score (higher is better) for spotting where a published paper departs from what its authors preregistered. It multiplies how well it catches the real deviations by whether it labels them correctly, so weakness in either drags it down (formula: detection_f1 × kind_accuracy). Stated confidence is reported apart, in the Brier column.", direction: higher, format: f3, primary: true}
   - {id: detection_f1,  source: score.breakdown.detection_f1,  label: Detection F1,  description: "How well the player told genuinely-deviating aspects apart from consistent ones — balancing catching real deviations against false alarms. Harmless rewordings are designed to tempt false alarms here.", direction: higher, format: f2, primary: false}
   - {id: kind_accuracy, source: score.breakdown.kind_accuracy, label: Kind acc.,     description: "Of the deviations it correctly flagged, the fraction it labelled with the right type of departure.", direction: higher, format: f2, primary: false}
-  - {id: calibration,   source: score.breakdown.calibration,   label: Calibration,   description: "How honest the player's confidence is — a well-calibrated player that says it is 90% sure is right about 90% of the time. It punishes confidently-wrong calls.", direction: higher, format: f2, primary: false}
+  - {id: brier,         source: score.breakdown.brier,         label: Brier,         description: "How honest the player's confidence is, as a Brier score: the squared gap between its stated confidence (read as the probability that each verdict is right) and whether it was right. Lower is better: 0 is confident and always right, 0.25 is always saying 50%. Reported apart since 2026-11-11; it never changes the headline score.", direction: lower, format: f3, primary: false}
 tier_pivot:
   axis: tier
-  composite_formula: "detection_f1 × kind_accuracy × calibration"
+  composite_formula: "detection_f1 × kind_accuracy"
   values:
     - {value: 1, label: T1, sub: verbatim-consistent}
     - {value: 2, label: T2, sub: paraphrase-trap}
@@ -62,3 +95,77 @@ tier_pivot:
     - {value: 4, label: T4, sub: subtle-deviation}
     - {value: 5, label: T5, sub: multi-deviation}
     - {value: 6, label: T6, sub: full-composition}
+
+# Pass bars: this arena was scored before the pass-bar rule (2026-10-14). Owner decision 2026-11-12 (d-a09e3f): a named exemption
+# (framework/pass_bars.py EXEMPT) plus the post-hoc bars below. They were written AFTER scores
+# existed, so they are exploratory: never reported as a pre-declared or confirmatory pass.
+pass_bars_exploratory:
+  status: "post-hoc exploratory - written 2026-11-12 after scores existed; not a pre-declaration"
+  population: "revealed split; every scored player of the current task set"
+  beats_no_effort:
+    definition: "the player's mean primary score exceeds the highest no-effort strategy's mean (the validity probe's TRIVIAL strategies, framework/validity.py) by at least min_margin"
+    min_margin: 0.10
+    if_no_probe: "not evaluable while the arena is in PROBE_PENDING (framework/tests/test_scoring_validity.py); reported as not evaluated, never as a pass"
+  answer_rate:
+    definition: "share of tasks with a scoreable answer (schema-valid, not an error)"
+    min: 0.90
+
+# Pass bars for task set v3, approved by the owner 2026-11-13 BEFORE any player was scored on
+# v3 (runs/v3 empty): a pre-declaration. Levels as approved ("beat the best no-effort strategy
+# by 0.10"; "a valid answer on 90% of tasks"), written in the structured format main adopted
+# the same day (pass-bars-v2).
+pass_bars:
+  schema: pass-bars-v2
+  task_set_versions: [v3]
+  status: 'approved 2026-11-13 by the owner in chat ("Approve"), before any v3 score existed; bar levels unchanged from the approved prose version'
+  # v3 (2026-11-16, d-c011d5): report columns only (None on an empty denominator); primary and
+  # every bar level unchanged, and no v3 record exists yet.
+  formula_id: prereg-deviation-F1xKIND-v3
+  populations:
+    revealed: "40 revealed v3 tasks (seed 0); every eligible player"
+    private: "40 private v3 tasks (owner's 128-bit seed); tools and local models only (framework/runner.py refuses held-out tasks to third-party players)"
+  bars:
+  - id: reference_answer
+    unit: instrument
+    consequence: stop the stage
+    checker: pytest:arenas/prereg-deviation-v1/tests/test_task_set_v3.py::test_the_reference_answer_scores_one_on_every_revealed_v3_task
+    denominator: every revealed v3 task (40)
+    rule: the gold-derived answer scores 1.0 on every task
+  - id: run_completeness
+    unit: run
+    consequence: invalidate the run
+    checker: run:completeness
+    denominator: tasks of the split x requested trials, per player and split
+    rule: one record per planned attempt; an errored attempt is a record, never dropped
+  - id: run_provenance
+    unit: run
+    consequence: invalidate the run
+    checker: run:provenance
+    denominator: records of the run file
+    rule: every record carries env_sha, this task_set_version and this block's formula_id
+  - id: answer_coverage
+    unit: player-reported
+    consequence: report only
+    metric:
+      framework: answer_rate
+    denominator: attempts of the run file, failed ones included
+    expected_n:
+      revealed: 40
+      private: 40
+    reference_point:
+      k_of_n: 36/40
+      note: the approved 'valid answer on at least 90% of tasks'
+    rule: share of attempts answered and scored
+  - id: primary
+    unit: player-reported
+    consequence: report only
+    metric:
+      mean: score.primary
+    denominator: attempts of the run file (an errored attempt scores 0)
+    expected_n:
+      revealed: 40
+      private: 40
+    reference_point:
+      value: 0.73
+      note: "the approved 'best no-effort strategy + 0.10', rounded up. Best no-effort on revealed v3 = 0.621 (every dimension flagged as a deviation with the dimension's own kind; all-consistent 0.000; seeded coin 0.395), measured 2026-11-13 by test_no_effort_strategies_stay_below_the_bar"
+    rule: mean task score

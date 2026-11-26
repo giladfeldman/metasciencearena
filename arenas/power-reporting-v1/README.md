@@ -3,7 +3,7 @@
 **Challenge:** Given a methods/power excerpt, (1) detect whether it reports a
 power analysis, (2) classify its *kind* — a-priori / sensitivity / post-hoc —
 and (3) extract its structured fields. A **field-map** arena modeled on
-[metacheck](https://github.com/JamieCummins/metacheck)'s `power` module.
+[metacheck](https://github.com/scienceverse/metacheck)'s `power` module.
 
 Built on Meta Science Arena's revealed/private dual-benchmark framework (see
 `contract/README.md` → "Revealed/private dual benchmark").
@@ -41,14 +41,24 @@ post-hoc *computation*.
 
 ## Scoring
 
-`composite = mean(detection, kind, field_f1) × calibration`.
+`composite = mean(detection, kind, field_f1)` (formula `power-reporting-MEAN3-CANON-v7`)
+when the excerpt has a power analysis; when it has none, the composite is the detection
+call alone, so a false alarm scores 0, as a miss does, and naming a kind for an excerpt
+called PA-free costs the kind point (v5). A sample matches only with the same total, no
+number the gold phrase lacks, and per-group wording only where the gold has it (v5).
+Stated confidence is reported apart as a Brier score on the detection call (lower is
+better).
 
 - **detection** — 1.0 if `has_power_analysis` matches gold.
-- **kind** — kind-classification accuracy when a power analysis is present (1.0
-  when gold has none, so a correct "no PA" call is not double-penalised).
+- **kind** — kind-classification accuracy when a power analysis is present (not
+  applicable when gold has none: it then follows the detection call).
 - **field_f1** — F1 of the extracted field-map (precision over reported fields,
-  recall over gold fields; values compared case/whitespace-insensitively).
-- **calibration** — `1 - ECE` over the player's confidence in the detection call.
+  recall over gold fields); not applicable when the excerpt has no power analysis (it
+  follows the detection call, and fields extracted from a PA-free excerpt are not
+  penalised). A value counts
+  when it means the same as the gold phrase: test without articles or hyphens, the
+  sample's first whole number, alpha and power as numbers (a percentage as a
+  proportion), effect size as metric and value, software by package name.
 
 Findings: `power_missed`, `power_false_alarm`, `kind_mislabel`, `field_wrong`.
 

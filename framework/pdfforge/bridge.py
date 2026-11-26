@@ -66,7 +66,19 @@ def _difficulty(arena: str, spec, bt) -> dict:
     raise KeyError(arena)
 
 
-def _arena_gold(arena: str, spec, bt) -> dict:
+#: Task-set versions whose gold is frozen as published. A later version gets the
+#: corrected keys below (d-e38d15); nothing else changes for these.
+PUBLISHED_VERSIONS = ("v3",)
+#: stats-from-pdf-v1 serves the same universe as its task set v1.
+_PUBLISHED_BY_ARENA = {"stats-from-pdf-v1": ("v1",)}
+
+
+def _published(arena: str, version: str | None) -> bool:
+    """None = the published gold (callers that name no version get the frozen keys)."""
+    return version is None or version in _PUBLISHED_BY_ARENA.get(arena, PUBLISHED_VERSIONS)
+
+
+def _arena_gold(arena: str, spec, bt, version: str | None = None) -> dict:
     g = bt.gold
     meta = {"doc_id": spec.task_key, "source_kind": "synthetic", "pu_kind": spec.kind,
             "pu_defects": sorted({d["id"] for d in bt.paper.defects}), "pu_house": spec.house}
@@ -79,19 +91,36 @@ def _arena_gold(arena: str, spec, bt) -> dict:
         return {**meta, "scoring": "v2", "n_tables": g["tables"]["n_tables"],
                 "gold_tables": g["tables"]["gold_tables"]}
     if arena == "pdf-section-structure-v1":
+        if not _published(arena, version):
+            # d-e38d15, after v3 only: top-level sections (the prompt's unit), and
+            # formula v3 (title excluded on both sides: no gold states a title block).
+            from . import gold as _gold
+            s = _gold.sections_gold(bt.paper, top_level_only=True)
+            return {**meta, "scoring": "v3", "section_count": s["section_count"],
+                    "gold_sections": s["gold_sections"], "gold_full_text": s["gold_full_text"]}
         s = g["sections"]
         # "scoring": "v2" = body-only formula: the gold omits back matter the PDF prints
         return {**meta, "scoring": "v2", "section_count": s["section_count"],
                 "gold_sections": s["gold_sections"], "gold_full_text": s["gold_full_text"]}
     if arena == "pdf-reference-parsing-v1":
         r = g["references"]
+        if not _published(arena, version):
+            # d-2d6a62, after v3 only: state only the fields the entry prints.
+            from . import gold as _gold
+            r = _gold.references_gold(bt.paper, printed_only=True)
         return {**meta, "scoring": "v2", "reference_count": r["reference_count"], "gold_references": r["gold_references"]}
     if arena == "pdf-citation-matching-v1":
         c = g["citations"]
+        if not _published(arena, version):
+            from . import gold as _gold
+            c = _gold.citations_gold(bt.paper, printed_only=True)
         return {**meta, "scoring": "v2", "gold_references": c["gold_references"], "gold_markers": c["gold_markers"],
                 "gold_consistency": c["gold_consistency"]}
     if arena == "stats-from-pdf-v1":
-        return {**meta, "stat_count": g["stats"]["stat_count"], "gold_stats": g["stats"]["gold_stats"]}
+        out = {**meta, "stat_count": g["stats"]["stat_count"], "gold_stats": g["stats"]["gold_stats"]}
+        if not _published(arena, version):
+            out["scoring"] = "v2"   # d-70b14b: a duplicate sighting must agree on df
+        return out
     raise KeyError(arena)
 
 
@@ -104,7 +133,7 @@ def envelopes(arena: str, version: str, *, include_private: bool = True):
                "input": {"document_bytes_b64": base64.b64encode(bt.pdf).decode("ascii"),
                          "filename": f"{spec.task_key}.pdf", "n_pages": int(bt.placement["pages"]),
                          "media_type": "application/pdf"}}
-        _GOLD[(arena, spec.task_key)] = _arena_gold(arena, spec, bt)
+        _GOLD[(arena, spec.task_key)] = _arena_gold(arena, spec, bt, version)
         yield env
 
 

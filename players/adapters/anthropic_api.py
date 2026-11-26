@@ -157,7 +157,7 @@ def custom_id(player_id: str, envelope: dict, trial: int) -> str:
 
 
 def build_messages(template: str, envelope: dict, document_to_text: str | None = None,
-                   timeout_s: int = 120) -> list[dict]:
+                   timeout_s: int = 120, prompt_format: str = "replace") -> list[dict]:
     """The user turn: arena prompt plus the task, PDFs as native document blocks.
 
     With document_to_text="pdftotext" a PDF is instead extracted on this machine by
@@ -170,6 +170,14 @@ def build_messages(template: str, envelope: dict, document_to_text: str | None =
     replaced by a phrase naming the attachment. Text arenas use {{INPUT_TEXT}}.
     """
     payload = envelope["input"]
+    if prompt_format == "str.format":
+        # An ARENA-OWNED prompt (arenas/<id>/prompts/vN.md) with named fields, filled from
+        # input.prompt_fields exactly as openai_compatible.py does (CRLF -> LF first, so a
+        # Windows checkout renders the committed prompt's bytes).
+        if not isinstance(payload, dict) or not isinstance(payload.get("prompt_fields"), dict):
+            raise RuntimeError("prompt_format str.format needs input.prompt_fields")
+        return [{"role": "user",
+                 "content": template.replace(chr(13) + chr(10), chr(10)).format(**payload["prompt_fields"])}]
     if document_to_text == "pdftotext" and isinstance(payload, dict) and payload.get("document_bytes_b64"):
         from players.adapters.openai_compatible import _pdf_to_text
         text = _pdf_to_text(payload["document_bytes_b64"], timeout_s)
@@ -192,6 +200,65 @@ def build_messages(template: str, envelope: dict, document_to_text: str | None =
     else:
         input_str = json.dumps(payload, ensure_ascii=False)
     return [{"role": "user", "content": template.replace("{{INPUT_TEXT}}", input_str)}]
+
+
+#: Longest silence tolerated inside a stream; the API sends `ping` events far more often than this.
+_STREAM_IDLE_S = 300
+
+
+def fold_stream(response, *, deadline_s: float) -> dict:
+    """Fold a Messages API event stream into the Message object a non-streaming call returns.
+
+    Any `error` event, a stream that ends without `message_stop`, or the overall deadline raises
+    requests.RequestException: like any transport failure the answer may still have been billed, so the
+    caller leaves the worst-case reservation open."""
+    start, msg, cur_event = time.monotonic(), None, None
+    for raw in response.iter_lines(decode_unicode=True):
+        if time.monotonic() - start > deadline_s:
+            raise requests.ReadTimeout(f"stream exceeded the {deadline_s}s task clock")
+        if not raw:
+            continue
+        if raw.startswith("event:"):
+            cur_event = raw[6:].strip()
+            continue
+        if not raw.startswith("data:"):
+            continue
+        data = json.loads(raw[5:].strip())
+        kind = data.get("type") or cur_event
+        if kind == "message_start":
+            msg = dict(data["message"])
+            msg["content"] = list(msg.get("content") or [])
+        elif kind == "content_block_start":
+            blocks = msg["content"]
+            while len(blocks) <= data["index"]:
+                blocks.append(None)
+            blocks[data["index"]] = dict(data["content_block"])
+        elif kind == "content_block_delta":
+            b, d = msg["content"][data["index"]], data["delta"]
+            t = d.get("type")
+            if t == "text_delta":
+                b["text"] = b.get("text", "") + d["text"]
+            elif t == "thinking_delta":
+                b["thinking"] = b.get("thinking", "") + d["thinking"]
+            elif t == "signature_delta":
+                b["signature"] = d["signature"]
+            elif t == "input_json_delta":
+                b["_partial_json"] = b.get("_partial_json", "") + d["partial_json"]
+            elif t == "citations_delta":
+                b.setdefault("citations", []).append(d["citation"])
+        elif kind == "content_block_stop":
+            b = msg["content"][data["index"]]
+            if "_partial_json" in b:
+                b["input"] = json.loads(b.pop("_partial_json") or "{}")
+        elif kind == "message_delta":
+            for k, v in (data.get("delta") or {}).items():
+                msg[k] = v
+            msg["usage"] = {**(msg.get("usage") or {}), **(data.get("usage") or {})}
+        elif kind == "message_stop":
+            return msg
+        elif kind == "error":
+            raise requests.RequestException(f"stream error event: {json.dumps(data)[:300]}")
+    raise requests.RequestException("stream ended without message_stop")
 
 
 def text_of(message: dict) -> str:
@@ -235,8 +302,15 @@ class AnthropicApiAdapter(PlayerAdapter):
                  anthropic_thinking: dict | None = None,
                  anthropic_output_coercer: str | None = None,
                  anthropic_document_to_text: str | None = None,
+                 anthropic_stream: bool = False,
+                 prompt_format: str = "replace",
                  **kwargs):
         super().__init__(*args, **kwargs)
+        #: "replace" (every legacy arena: {{INPUT_TEXT}}) or "str.format" (an arena-owned
+        #: prompt filled from input.prompt_fields; schema v12).
+        if prompt_format not in ("replace", "str.format"):
+            raise ValueError(f"unknown prompt_format {prompt_format!r}")
+        self.prompt_format = prompt_format
         self.anthropic_model = (anthropic_model or "").strip()
         self.prompt_template_path = Path(prompt_template_path)
         self.anthropic_effort = anthropic_effort
@@ -252,6 +326,12 @@ class AnthropicApiAdapter(PlayerAdapter):
         if anthropic_document_to_text not in (None, "pdftotext"):
             raise ValueError(f"unknown anthropic_document_to_text {anthropic_document_to_text!r}")
         self.anthropic_document_to_text = anthropic_document_to_text
+        #: Live requests as server-sent events (2026-11-07): a non-streaming request whose answer takes
+        #: tens of minutes (Opus/Haiku at xhigh, 32k-64k output tokens) never returned -- the socket sat
+        #: silent until the read timeout, the answer was lost and its reservation stayed open. Streaming
+        #: keeps bytes flowing; the events are folded back into the same Message object, so parsing,
+        #: costing and the raw sidecar are unchanged. Opt-in per player; batch/replay never stream.
+        self.anthropic_stream = bool(anthropic_stream)
         self._coerce = None
         self._template: str | None = None
         self._key: str | None = None
@@ -342,7 +422,8 @@ class AnthropicApiAdapter(PlayerAdapter):
             "model": self.anthropic_model,
             "max_tokens": self.anthropic_max_tokens,
             "messages": build_messages(self._template, envelope,
-                                       self.anthropic_document_to_text, timeout_s),
+                                       self.anthropic_document_to_text, timeout_s,
+                                       prompt_format=self.prompt_format),
             "output_config": {"effort": self.anthropic_effort},
         }
         if self.anthropic_thinking:
@@ -429,8 +510,13 @@ class AnthropicApiAdapter(PlayerAdapter):
         attempt = 0
         try:
             for attempt in range(1, _MAX_ATTEMPTS + 1):
-                response = requests.post(f"{API_BASE}/v1/messages", headers=_headers(self._key),
-                                         json=body, timeout=timeout_s)
+                if self.anthropic_stream:
+                    body = {**body, "stream": True}
+                    response = requests.post(f"{API_BASE}/v1/messages", headers=_headers(self._key),
+                                             json=body, stream=True, timeout=(30, _STREAM_IDLE_S))
+                else:   # the non-streaming path is unchanged
+                    response = requests.post(f"{API_BASE}/v1/messages", headers=_headers(self._key),
+                                             json=body, timeout=timeout_s)
                 if response.status_code not in _RETRY_STATUSES or attempt == _MAX_ATTEMPTS:
                     break
                 logger.warning("%s: HTTP %s (attempt %d/%d), retrying",
@@ -445,7 +531,7 @@ class AnthropicApiAdapter(PlayerAdapter):
             self._ledger.release(rid, detail=f"HTTP {response.status_code}")
             raise RuntimeError(f"{self.player_id}: Messages API HTTP {response.status_code}: "
                                f"{response.text[:500]}")
-        message = response.json()
+        message = fold_stream(response, deadline_s=timeout_s) if self.anthropic_stream else response.json()
         usage = message.get("usage") or {}
         if all(isinstance(usage.get(k), int) and not isinstance(usage.get(k), bool)
                for k in ("input_tokens", "output_tokens")):

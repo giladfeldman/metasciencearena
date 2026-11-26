@@ -59,9 +59,13 @@ class GeminiGenerateContentAdapter(PlayerAdapter):
         gemini_response_json: bool = True,
         gemini_max_backoff_s: float = _DEFAULT_MAX_BACKOFF_S,
         prompt_format: str = "str.format",
+        gemini_image_input: bool = False,
         **kwargs,
     ):
         super().__init__(*args, **kwargs)
+        #: Image arenas (2026-11-15): send the envelope's figure (players/adapters/_image_input.py)
+        #: as an `inline_data` part after the prompt text; a task without one raises.
+        self.gemini_image_input = bool(gemini_image_input)
         if prompt_format not in ("replace", "str.format"):
             raise ValueError(f"unknown prompt_format {prompt_format!r}")
         self.gemini_model = gemini_model.strip()
@@ -101,7 +105,7 @@ class GeminiGenerateContentAdapter(PlayerAdapter):
         text = payload["text"] if isinstance(payload, dict) and "text" in payload else json.dumps(payload, ensure_ascii=False)
         return self._template.replace("{{INPUT_TEXT}}", text)
 
-    def _body(self, prompt: str) -> dict:
+    def _body(self, prompt: str, image: tuple[bytes, str] | None = None) -> dict:
         gen: dict = {"temperature": self.gemini_temperature, "maxOutputTokens": self.gemini_max_output_tokens}
         if self.gemini_seed is not None:
             gen["seed"] = self.gemini_seed
@@ -109,20 +113,30 @@ class GeminiGenerateContentAdapter(PlayerAdapter):
             gen["responseMimeType"] = "application/json"
         if self.gemini_thinking_level:
             gen["thinkingConfig"] = {"thinkingLevel": self.gemini_thinking_level}
-        return {"contents": [{"role": "user", "parts": [{"text": prompt}]}], "generationConfig": gen}
+        parts: list[dict] = [{"text": prompt}]
+        if image is not None:
+            import base64
+            parts.append({"inline_data": {"mime_type": image[1], "data": base64.b64encode(image[0]).decode("ascii")}})
+        return {"contents": [{"role": "user", "parts": parts}], "generationConfig": gen}
 
     def play_task(self, envelope: dict, *, timeout_s: int) -> dict:
         if self._template is None or self._key is None:
             self.prepare()
         self._clear()
         prompt = self._render(envelope)
-        body = self._body(prompt)
+        image = None
+        if self.gemini_image_input:
+            from players.adapters._image_input import envelope_image
+            image = envelope_image(envelope)
+        body = self._body(prompt, image)
         self._last_request_max_tokens = self.gemini_max_output_tokens
         self._last_request_body = {"model": self.gemini_model, "api": "gemini-generate-content",
                                    "generationConfig": body["generationConfig"],
                                    "contents_sha256": hashlib.sha256(json.dumps(
                                        body["contents"], ensure_ascii=False, sort_keys=True,
                                        separators=(",", ":")).encode("utf-8")).hexdigest()}
+        if image is not None:
+            self._last_request_body["image_input"] = "inline_data-base64"
         url = f"{_BASE_URL}/models/{self.gemini_model}:generateContent"
         spent, attempt, response = 0.0, 0, None
         for attempt in range(1, _MAX_ATTEMPTS + 1):
@@ -140,6 +154,12 @@ class GeminiGenerateContentAdapter(PlayerAdapter):
             time.sleep(delay)
             spent += delay
         if response.status_code != 200:
+            # Keep the failure body as this call's raw response, as the OpenAI-compatible adapter
+            # does: for a held-out task the record keeps only the error TYPE, so the cause (429
+            # daily quota, 5xx) survives only in custody (pretest 2026-11-06: three Gemini
+            # failures left no raw record).
+            self._last_raw_response = {"http_status": response.status_code,
+                                       "error_body": (response.text or "")[:20000], "attempts": attempt}
             raise RuntimeError(f"{self.player_id}: Gemini returned HTTP {response.status_code}: "
                                f"{(response.text or '')[:400]}")
         data = response.json()

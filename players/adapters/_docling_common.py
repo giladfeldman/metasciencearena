@@ -170,14 +170,32 @@ def convert_in_worker(worker, envelope: dict, timeout_s: int) -> dict:
         return worker.call({"pdf_path": path, "task_id": envelope.get("task_id")}, timeout_s)
 
 
+def require_success(result):
+    """Return `result.document` only for a complete conversion; raise otherwise.
+
+    Docling's `convert` raises on FAILURE but returns PARTIAL_SUCCESS (pages that
+    failed, a document timeout) as an ordinary result. Projecting the surviving
+    pages scores a partial conversion as if it were complete (d-54e783; the 2.135
+    worker, players/tool_envs/docling/worker.py, applies the same rule). The
+    record is errored, never scored on part of the document.
+    """
+    raw = getattr(result, "status", None)
+    status = getattr(raw, "value", raw)
+    if status != "success":
+        errs = "; ".join(str(getattr(e, "error_message", e))
+                         for e in (getattr(result, "errors", None) or []))[:300]
+        raise RuntimeError(f"Docling conversion status {status!r}, not 'success'. {errs}")
+    return result.document
+
+
 def convert_bytes(converter, pdf_bytes: bytes, filename: str = "task.pdf"):
-    """Convert in-memory PDF bytes to a `DoclingDocument`."""
+    """Convert in-memory PDF bytes to a `DoclingDocument` (complete conversions only)."""
     import io
 
     from docling.datamodel.base_models import DocumentStream
 
     stream = DocumentStream(name=filename, stream=io.BytesIO(pdf_bytes))
-    return converter.convert(stream).document
+    return require_success(converter.convert(stream))
 
 
 def _page_of(item) -> int | None:

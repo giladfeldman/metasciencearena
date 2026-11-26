@@ -1,0 +1,32 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "i4r-repro-audit-synthetic-v1 task input",
+  "description": "One synthetic replication package: the paper text, the README, the analysis script and the complete data file. `files` holds them under their package paths (for players that work on a package tree); `prompt_fields` holds the same four texts for the arena-owned prompt (prompts/v1.md, rendered with str.format).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["files", "prompt_fields"],
+  "properties": {
+    "files": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["paper/paper.txt", "README.txt", "code/analysis.R", "data/noise_wm.csv"],
+      "properties": {
+        "paper/paper.txt": {"type": "string"},
+        "README.txt": {"type": "string"},
+        "code/analysis.R": {"type": "string"},
+        "data/noise_wm.csv": {"type": "string"}
+      }
+    },
+    "prompt_fields": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["paper", "readme", "code", "data"],
+      "properties": {
+        "paper": {"type": "string", "description": "paper/paper.txt"},
+        "readme": {"type": "string", "description": "README.txt"},
+        "code": {"type": "string", "description": "code/analysis.R"},
+        "data": {"type": "string", "description": "data/noise_wm.csv, complete"}
+      }
+    }
+  }
+}

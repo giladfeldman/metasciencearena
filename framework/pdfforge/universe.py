@@ -89,11 +89,15 @@ _AUTHOR_YEAR_RECIPES = {"B06", "C01", "C05", "C06", "C07", "C08", "C09", "C10", 
 
 
 def private_seed(required: bool = True) -> int | None:
+    from framework import private_seed  # d-5092de: a searchable seed is no secret
     env = os.environ.get("SCIENCEARENA_PDFU_PRIVATE_SEED")
     if env:
+        private_seed.check("pdf-universe", "shared", "pdfu", int(env))
         return int(env)
     if PRIVATE_SEED_FILE.is_file():
-        return int(PRIVATE_SEED_FILE.read_text().strip())
+        seed = int(PRIVATE_SEED_FILE.read_text().strip())
+        private_seed.check("pdf-universe", "shared", "pdfu", seed)
+        return seed
     if required:
         raise PrivateSeedMissing(f"PDF-universe private seed not found at {PRIVATE_SEED_FILE}")
     return None

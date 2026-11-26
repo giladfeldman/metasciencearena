@@ -406,13 +406,26 @@ def _emit_finding(kind: str, t: float, df: float, n: int, rng: random.Random) ->
     raise ValueError(f"unknown emit kind {kind!r}")
 
 
-def _assemble(task_id, tier, label, params, rng, split, visibility) -> tuple[dict, dict]:
+def _assemble(task_id, tier, label, params, rng, split, visibility, task_set_version="v1") -> tuple[dict, dict]:
     k = params["k"]
     kind = params["kind"]
     n = params["n"]
 
-    if label == "evidential":
-        findings = _draw_evidential(k, kind, params["true_d"], n, rng)
+    if params.get("mechanism") in V2_MECHANISMS:
+        findings = _draw_v2(params, rng)
+    elif label == "evidential":
+        # Redraw until the prompt's own computation agrees with the label. A finite draw
+        # from a real effect can by chance land with right_skew_p >= .05; before
+        # 2026-11-08 that set kept the label "evidential" while its own computed verdict
+        # said otherwise (pcurve-t1-0 at public seed 23: right_skew_p = 0.057; found by the
+        # multi-seed literal-player check). The first attempt consumes the RNG exactly as
+        # before, so every set that was already right is unchanged.
+        for _attempt in range(4000):
+            findings = _draw_evidential(k, kind, params["true_d"], n, rng)
+            if pcurve(findings)["evidential_value"]:
+                break
+        else:  # pragma: no cover
+            raise RuntimeError("could not draw an evidential set the p-curve confirms")
     elif label == "no-evidential":
         mech = params["mechanism"]  # "null" or "phacked"
         if mech == "null":
@@ -426,11 +439,13 @@ def _assemble(task_id, tier, label, params, rng, split, visibility) -> tuple[dic
 
     res = pcurve(findings)
     evidential_value = label == "evidential"
+    if res["evidential_value"] != evidential_value:  # pragma: no cover - both branches redraw
+        raise AssertionError(f"{task_id}: label {label!r} disagrees with the computed p-curve")
 
     envelope = {
         "task_id": task_id,
         "arena_id": "p-curve-v1",
-        "task_set_version": "v1",
+        "task_set_version": task_set_version,
         "split": split,
         "visibility": visibility,
         "difficulty": {"tier": tier, "k": k, "label": label},
@@ -453,9 +468,13 @@ def generate(task_set_version: str, seed: int, split: str = "revealed"):
     def emit(tier, idx, label, params):
         tid = f"pcurve-t{tier}-{idx}-s{seed}"
         rng = random.Random(_seed_int(task_set_version, seed, tier, idx, label, params.get("mechanism", "")))
-        env, gt = _assemble(tid, tier, label, params, rng, split, visibility)
+        env, gt = _assemble(tid, tier, label, params, rng, split, visibility, task_set_version)
         _GROUND_TRUTH_CACHE[tid] = gt
         return env
+
+    if task_set_version != "v1":
+        yield from _generate_v2(task_set_version, seed, split, visibility)
+        return
 
     # Strong, far-from-boundary presets per tier. Evidential sets use a real effect
     # with decent power (true_d>=0.5, n>=50) -> right_skew_p << .01. No-evidential sets
@@ -487,6 +506,148 @@ def generate(task_set_version: str, seed: int, split: str = "revealed"):
     # T6 largest k=30, mixed-strength real effect (t): evidential vs true-null.
     yield emit(6, 0, "evidential",    {"k": 30, "kind": "t",    "true_d": 0.5, "n": 100})
     yield emit(6, 1, "no-evidential", {"k": 30, "kind": "t",    "true_d": 0.0, "n": 100, "mechanism": "null"})
+
+
+# --------------------------------------------------------------------------- #
+# Task set v2 (prepared 2026-11-08, d-d7d8a2): the v1 tier matrix plus four tiers
+# where a cheap reading of the p-values gives the wrong verdict.
+#
+# On v1 one cue -- "evidential iff the significant p-values average below .025" --
+# matches the key on 99.4% of 312 public draws (the median, "any p < .001" and
+# "most p below .025" cues: 95.5%, 93.9%, 98.1%). Every v1 set is far from the
+# boundary in the same direction as its shape, so a player can pass without
+# computing the test the prompt asks for. Tiers 7-10 are built so that the
+# Stouffer test and those cues disagree:
+#
+#   few_strong     (evidential)    a few very strong results among many p ~ .03-.05:
+#                                   mean p > .0265 and most p above .025, yet the
+#                                   Stouffer test is right-skewed (right_skew_p <= .01).
+#   moderate_many  (evidential)    16-20 results with p ~ .0015-.022 and none below
+#                                   .0012: right-skewed (<= .01) without any tiny p.
+#   moderate_few   (no-evidential) 4-5 results, half with p ~ .005-.0099 and the rest
+#                                   p ~ .026-.040: mean below .0235 and half below .01,
+#                                   but k is too small for the test (right_skew_p >= .15).
+#   one_strong     (no-evidential) one p in (.0003, .00095) among 4-5 p ~ .018-.032,
+#                                   mean below .0235: the test is not right-skewed
+#                                   (right_skew_p >= .12).
+#
+# Every condition is checked on the RENDERED findings, so the key is the prompt's
+# own computation on exactly what the player sees. Within each tier the order of the
+# tasks (and so the id index) is shuffled by seed, so an index does not name a label.
+# v1 is unchanged: its sets, ids and keys are byte-identical (tests/test_v2_harder_tier.py).
+# --------------------------------------------------------------------------- #
+V2_MECHANISMS = ("few_strong", "moderate_many", "moderate_few", "one_strong")
+V2_EVIDENTIAL_MAX = 0.01
+V2_MODERATE_FEW_MIN = 0.15
+V2_ONE_STRONG_MIN = 0.12
+
+
+def _render_ps(ps: list[float], kind: str, n: int, rng: random.Random) -> list[dict]:
+    df = 2 * n - 2
+    return [_emit_finding(kind, _t_from_p_twosided(p, df), df, n, rng) for p in ps]
+
+
+def _v2_ok(mech: str, findings: list[dict]) -> bool:
+    return _v2_ps_ok(mech, [two_sided_p(f) for f in findings])
+
+
+def _stouffer_right_skew_p(ps: list[float]) -> float:
+    z = [_norm_ppf(min(max(p, 1e-12), SIG_ALPHA - 1e-12) / SIG_ALPHA) for p in ps]
+    return _norm_cdf(sum(z) / math.sqrt(len(z)))
+
+
+def _v2_ps_ok(mech: str, ps: list[float]) -> bool:
+    """The tier's conditions on a list of p-values (the same right-skew test as pcurve())."""
+    if any(p >= SIG_ALPHA for p in ps):
+        return False
+    k = len(ps)
+    mean_p = sum(ps) / k
+    share_low = sum(p < 0.025 for p in ps) / k
+    rs = _stouffer_right_skew_p(ps)
+    if mech == "few_strong":
+        return rs <= V2_EVIDENTIAL_MAX and mean_p > 0.0265 and share_low <= 0.5
+    if mech == "moderate_many":
+        return rs <= V2_EVIDENTIAL_MAX and min(ps) >= 0.0012
+    if mech == "moderate_few":
+        return rs >= V2_MODERATE_FEW_MIN and mean_p < 0.0235 and min(ps) >= 0.001
+    if mech == "one_strong":
+        return rs >= V2_ONE_STRONG_MIN and mean_p < 0.0235 and min(ps) < 0.001
+    raise ValueError(mech)
+
+
+def _draw_v2(params: dict, rng: random.Random) -> list[dict]:
+    mech, k, kind, n = params["mechanism"], params["k"], params["kind"], params["n"]
+    for _attempt in range(20000):
+        if mech == "few_strong":
+            m = math.ceil(0.3 * k)
+            ps = [10 ** rng.uniform(-10, -7) for _ in range(m)] + [rng.uniform(0.032, 0.0495) for _ in range(k - m)]
+        elif mech == "moderate_many":
+            ps = [rng.uniform(0.0015, 0.022) for _ in range(k)]
+        elif mech == "moderate_few":
+            h = math.ceil(k / 2)
+            ps = [rng.uniform(0.005, 0.0099) for _ in range(h)] + [rng.uniform(0.026, 0.040) for _ in range(k - h)]
+        elif mech == "one_strong":
+            ps = [10 ** rng.uniform(math.log10(3e-4), math.log10(9.5e-4))] + [rng.uniform(0.018, 0.032) for _ in range(k - 1)]
+        else:  # pragma: no cover
+            raise ValueError(mech)
+        rng.shuffle(ps)
+        if not _v2_ps_ok(mech, ps):  # cheap screen before rendering; the rendered set is checked below
+            continue
+        findings = _render_ps(ps, kind, n, rng)
+        if _v2_ok(mech, findings):
+            return findings
+    raise RuntimeError(f"could not draw a {mech} set with k={k}")  # pragma: no cover
+
+
+#: Tiers 7-10: (label, params). Each tier holds two evidential and two no-evidential sets.
+V2_HARD_TIERS = {
+    7: [("evidential", {"mechanism": "few_strong", "k": 10, "kind": "t", "n": 50}),
+        ("evidential", {"mechanism": "few_strong", "k": 10, "kind": "r", "n": 60}),
+        ("no-evidential", {"mechanism": "one_strong", "k": 6, "kind": "t", "n": 50}),
+        ("no-evidential", {"mechanism": "one_strong", "k": 6, "kind": "F", "n": 45})],
+    8: [("evidential", {"mechanism": "few_strong", "k": 12, "kind": "F", "n": 70}),
+        ("evidential", {"mechanism": "few_strong", "k": 9, "kind": "t", "n": 40}),
+        ("no-evidential", {"mechanism": "one_strong", "k": 5, "kind": "r", "n": 80}),
+        ("no-evidential", {"mechanism": "one_strong", "k": 6, "kind": "z", "n": 60})],
+    9: [("evidential", {"mechanism": "moderate_many", "k": 16, "kind": "z", "n": 60}),
+        ("evidential", {"mechanism": "moderate_many", "k": 20, "kind": "t", "n": 55}),
+        ("no-evidential", {"mechanism": "moderate_few", "k": 4, "kind": "t", "n": 40}),
+        ("no-evidential", {"mechanism": "one_strong", "k": 6, "kind": "chi2", "n": 70})],
+    10: [("evidential", {"mechanism": "moderate_many", "k": 18, "kind": "r", "n": 90}),
+         ("evidential", {"mechanism": "moderate_many", "k": 16, "kind": "chi2", "n": 65}),
+         ("no-evidential", {"mechanism": "moderate_few", "k": 5, "kind": "F", "n": 50}),
+         ("no-evidential", {"mechanism": "moderate_few", "k": 4, "kind": "r", "n": 75})],
+}
+
+#: Tiers 1-6 as in v1 (same presets; new draws because the seed includes the version).
+V2_BASE_TIERS = {
+    1: [("evidential", {"k": 5, "kind": "t", "true_d": 0.6, "n": 60}),
+        ("no-evidential", {"k": 5, "kind": "t", "true_d": 0.0, "n": 60, "mechanism": "null"})],
+    2: [("evidential", {"k": 12, "kind": "F", "true_d": 0.7, "n": 80}),
+        ("no-evidential", {"k": 12, "kind": "z", "true_d": 0.0, "n": 80, "mechanism": "null"})],
+    3: [("evidential", {"k": 15, "kind": "z", "true_d": 0.5, "n": 70}),
+        ("no-evidential", {"k": 15, "kind": "z", "true_d": 0.0, "n": 70, "mechanism": "phacked"})],
+    4: [("evidential", {"k": 20, "kind": "chi2", "true_d": 0.5, "n": 65}),
+        ("no-evidential", {"k": 20, "kind": "chi2", "true_d": 0.0, "n": 65, "mechanism": "null"})],
+    5: [("evidential", {"k": 25, "kind": "r", "true_d": 0.55, "n": 90}),
+        ("no-evidential", {"k": 25, "kind": "r", "true_d": 0.0, "n": 90, "mechanism": "phacked"})],
+    6: [("evidential", {"k": 30, "kind": "t", "true_d": 0.5, "n": 100}),
+        ("no-evidential", {"k": 30, "kind": "t", "true_d": 0.0, "n": 100, "mechanism": "null"})],
+}
+
+
+def _generate_v2(task_set_version: str, seed: int, split: str, visibility: str):
+    for tier, specs in {**V2_BASE_TIERS, **V2_HARD_TIERS}.items():
+        order = list(range(len(specs)))
+        random.Random(_seed_int(task_set_version, seed, tier, "order")).shuffle(order)
+        for idx, j in enumerate(order):
+            label, params = specs[j]
+            tid = f"pcurve-t{tier}-{idx}-s{seed}"
+            rng = random.Random(_seed_int(task_set_version, seed, tier, j, label, params.get("mechanism", "")))
+            env, gt = _assemble(tid, tier, label, params, rng, split, visibility, task_set_version)
+            env["difficulty"]["mechanism"] = params.get("mechanism", "real_effect")
+            _GROUND_TRUTH_CACHE[tid] = gt
+            yield env
 
 
 def ground_truth(task_id: str) -> dict:

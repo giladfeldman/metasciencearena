@@ -3,7 +3,6 @@
   "title": "power-reporting-v1 player output",
   "description": "The player's power-analysis field-map: detection, classification, and extracted structured fields.",
   "type": "object",
-  "additionalProperties": false,
   "required": ["has_power_analysis", "kind", "fields", "confidence"],
   "properties": {
     "has_power_analysis": {
@@ -17,7 +16,6 @@
     },
     "fields": {
       "type": "object",
-      "additionalProperties": false,
       "description": "Extracted structured fields. Omit a field entirely if the excerpt does not report it (do not invent values).",
       "properties": {
         "test": {"type": "string", "description": "The statistical test the analysis is for."},

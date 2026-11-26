@@ -180,6 +180,8 @@ def test_the_registry_entries_that_use_this_adapter_are_still_two():
     cover every user of the code path and the new one needs its own evidence.
     escimate-0-7-19 (2026-10-14) has it: all 72 of its stats-extraction-v1 v5
     records carry resolved_tool_version "0.7.19", read off the running service.
+    escimate-0-7-21 (2026-11-07) has it too: all 72 of its stats-extraction-v1 v6 records
+    (36 revealed, 36 private) carry resolved_tool_version "0.7.21".
     (The name says "two"; it is kept so the test's history stays searchable.)
     """
     from framework.paths import registry_path
@@ -187,4 +189,4 @@ def test_the_registry_entries_that_use_this_adapter_are_still_two():
 
     users = sorted(e["player_id"] for e in load_registry(registry_path())
                    if e.get("adapter_class") == "HttpAdapter")
-    assert users == ["escimate", "escimate-0-7-10", "escimate-0-7-19"], users
+    assert users == ["escimate", "escimate-0-7-10", "escimate-0-7-19", "escimate-0-7-21"], users

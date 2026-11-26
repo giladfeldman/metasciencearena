@@ -1,0 +1,396 @@
+# Task set v3 (2026-11-12): coherent synthetic studies for the narrative
+# preregistration / short-paper pairs built by generator_v3.py.
+#
+# Every task is ONE study: the same topic, conditions, outcome and population run
+# through both documents, so a reader cannot spot a deviation by a change of topic
+# (the v1/v2 generator drew each sentence from an unrelated study). The generator
+# fills the commitment-level values (sample size, exclusion rules, models,
+# time points ...) procedurally; this file holds the study-specific words.
+#
+# Fields
+#   source / source_alt / source_extra  a recruitment CHANNEL, read as "recruited through ..."
+#   followup      true = intervention study with a baseline and two follow-ups
+#                 (only these can carry the primary_outcome_timepoint dimension)
+#   dv_type       scale | rt | amount   (decides transformations and exclusions)
+#   A, B          the focal contrast; `means` gives the simulated outcome mean in
+#                 A and in B, in the direction that `direction` predicts
+#   C             an optional third condition (null = two-arm design)
+#   dv            the planned primary outcome; dv_measure how it is scored
+#   dv_alt_measure a plausible re-scoring of the same outcome (subtle switch)
+#   secondary     a secondary outcome that a paper can promote to primary
+#   moderator     the variable an interaction can be built from
+#   direction     H1 in the plan's own words ("A will ... than B")
+#   flipped       a different H1 a paper could claim after the fact (replaces H1)
+#   narrowed      an added moderation hypothesis compatible with H1 (a paper adds it after the
+#                 fact; the paper's Results then report its interaction test)
+#   flipped_moderation  true if `flipped` is a moderation claim (Results test it too)
+#   extra_inclusion  present tense, as in the plan; the paper puts it in the past
+#   mod_measure_plan / mod_measure_paper  optional: how the moderator is measured, when
+#                 "measured at baseline / at the end of the session" does not fit
+#   mod_aim       an exploratory, non-directional aim about the moderator
+#   mod_claim     the same aim dressed up as a directional prediction
+#   secondary_means / secondary_sd  simulated values when a paper promotes the secondary outcome
+#   mod_sign      sign of the moderator-outcome correlation that mod_claim predicts
+#   sd            the simulated outcome SD; condition B's mean is set from d
+#   t_primary / t_secondary   follow-up time points (followup studies only)
+
+- id: anchoring
+  claim_measure:
+    flipped: ["Participants will rate their familiarity with each product on a 7-point scale.", "Participants also rated their familiarity with each product on a 7-point scale."]
+    narrowed: ["Participants will rate their familiarity with each product on a 7-point scale.", "Participants also rated their familiarity with each product on a 7-point scale."]
+  title: "High and low anchors and consumer price estimates"
+  field: judgment and decision making
+  followup: false
+  dv_type: scale
+  background:
+    - "Numerical anchors can pull later estimates towards them, even when the anchor is plainly uninformative."
+    - "Most anchoring studies use general-knowledge questions, and less is known about everyday price judgments."
+  extra_inclusion: "fluent in English"
+  source: "Prolific"
+  source_alt: "Amazon Mechanical Turk"
+  source_extra: "a university participant pool"
+  task: "estimated the retail price of 12 household products after first judging whether each price was above or below a given number"
+  A: "high-anchor"
+  B: "low-anchor"
+  C: "no-anchor"
+  dv: "price estimates"
+  dv_measure: "the mean of the 12 estimates, each first z-standardised within product"
+  dv_alt_measure: "the mean of 8 of the 12 standardised estimates (four products were dropped)"
+  n_items: 12
+  secondary: "confidence in the estimates"
+  moderator: "need for cognition"
+  direction: "participants in the high-anchor condition will give higher price estimates than participants in the low-anchor condition"
+  flipped: "the anchoring effect would be confined to unfamiliar products"
+  flipped_moderation: true
+  narrowed: "the anchoring effect would be larger for unfamiliar products than for familiar ones"
+  mod_aim: "whether the size of the anchoring effect varies with need for cognition"
+  mod_claim: "participants higher in need for cognition would give lower price estimates"
+  means: [0.31, -0.29]
+  secondary_means: [3.9, 4.1]
+  secondary_sd: 1.1
+  mod_sign: -1
+  sd: 0.62
+
+- id: licensing
+  claim_measure:
+    narrowed: ["Participants will state when the recalled event took place.", "Participants also stated when the recalled event had taken place."]
+  title: "Recalling a good deed and later charitable giving"
+  field: moral psychology
+  followup: false
+  dv_type: amount
+  background:
+    - "Moral licensing accounts propose that recalling one's own good behaviour can reduce subsequent prosocial behaviour."
+    - "Several large replications have found smaller effects than the original studies, so the size of the effect remains open."
+  extra_inclusion: "who have not taken part in a moral licensing study before"
+  source: "Prolific"
+  source_alt: "social media posts (a convenience sample)"
+  source_extra: "Amazon Mechanical Turk"
+  task: "wrote about a past event and could then donate any part of a 100-cent bonus to a charity of their choice"
+  A: "neutral-recall"
+  B: "good-deed recall"
+  C: null
+  dv: "the amount donated (0-100 cents)"
+  dv_measure: "the number of cents, out of a 100-cent bonus, given to charity"
+  dv_alt_measure: "the number of cents given to the first-listed charity only"
+  n_items: null
+  secondary: "self-reported intention to volunteer"
+  moderator: "moral identity centrality"
+  direction: "participants who recall a neutral event will donate more than participants who recall a good deed"
+  flipped: "recalling a good deed would increase donations through moral consistency"
+  narrowed: "the effect would be larger for participants who recalled a good deed from the past week"
+  mod_aim: "whether moral identity centrality relates to the amount donated"
+  mod_claim: "participants higher in moral identity centrality would donate more"
+  means: [41.8, 35.2]
+  secondary_means: [3.2, 3.5]
+  secondary_sd: 1.4
+  mod_sign: 1
+  sd: 28
+
+- id: stroop
+  title: "Time pressure and colour-word interference"
+  field: cognitive psychology
+  followup: false
+  dv_type: rt
+  background:
+    - "In the Stroop task, naming the ink colour of an incongruent colour word is slower than naming a congruent one."
+    - "Whether a response deadline shrinks or enlarges this interference effect has been debated for decades."
+  extra_inclusion: "with normal or corrected-to-normal vision and no colour-vision deficiency"
+  source: "the undergraduate research participation pool"
+  source_alt: "Prolific (online, unsupervised)"
+  source_extra: "a call for staff volunteers in the department"
+  task: "completed 240 Stroop trials, responding by key press"
+  A: "time-pressure"
+  B: "no-deadline"
+  C: null
+  dv: "Stroop interference"
+  dv_measure: "incongruent minus congruent mean correct response time, per participant"
+  dv_alt_measure: "incongruent minus neutral mean correct response time, per participant"
+  n_items: null
+  secondary: "accuracy on incongruent trials"
+  moderator: "working-memory capacity (operation span)"
+  direction: "Stroop interference will be larger in the time-pressure condition than in the no-deadline condition"
+  flipped: "time pressure would reduce interference by forcing a narrower attentional focus"
+  narrowed: "the effect of time pressure would be larger in the second half of the trials"
+  mod_aim: "whether working-memory capacity is related to Stroop interference"
+  mod_claim: "participants with higher working-memory capacity would show less interference"
+  means: [112.4, 87.9]
+  secondary_means: [0.91, 0.94]
+  secondary_sd: 0.06
+  mod_sign: -1
+  sd: 45
+
+- id: choiceoverload
+  claim_measure:
+    flipped: ["Clarity of preferences will be measured with a single item rated before the choice.", "Clarity of preferences was measured with a single item rated before the choice."]
+    narrowed: ["Participants will report how often they buy specialty coffee.", "Participants also reported how often they buy specialty coffee."]
+  title: "Assortment size and satisfaction with a chosen option"
+  field: consumer psychology
+  followup: false
+  dv_type: scale
+  background:
+    - "Choosing from a large assortment is sometimes said to lower satisfaction with the option finally chosen."
+    - "Meta-analyses suggest the average choice-overload effect is close to zero but varies with the decision context."
+  extra_inclusion: "who drink coffee at least once a week"
+  source: "Prolific"
+  source_alt: "a market-research panel (Cint)"
+  source_extra: "a student mailing list"
+  task: "chose one coffee from either 6 or 30 descriptions and then rated how satisfied they were with their choice"
+  A: "6-option"
+  B: "30-option"
+  C: null
+  dv: "choice satisfaction"
+  dv_measure: "the mean of five satisfaction items rated from 1 to 7"
+  dv_alt_measure: "the mean of three of the five satisfaction items"
+  n_items: 5
+  secondary: "decision difficulty"
+  moderator: "maximising tendency"
+  direction: "participants choosing from 6 options will report higher choice satisfaction than participants choosing from 30 options"
+  flipped: "a larger assortment would increase satisfaction for participants with clear preferences"
+  flipped_moderation: true
+  narrowed: "the effect would be larger for participants who rarely buy specialty coffee"
+  mod_aim: "whether maximising tendency is related to choice satisfaction"
+  mod_claim: "maximisers would be less satisfied than satisficers"
+  means: [5.42, 5.11]
+  secondary_means: [3.1, 3.6]
+  secondary_sd: 1.2
+  mod_sign: -1
+  sd: 1.05
+
+- id: framing
+  claims_on_moderator: [flipped]
+  title: "Gain and loss framing of a public-health programme"
+  field: judgment and decision making
+  followup: false
+  dv_type: scale
+  background:
+    - "Describing the same outcomes as lives saved or lives lost changes preferences between a sure and a risky programme."
+    - "Graded preference scales, rather than a single binary choice, are rarely used to measure this framing effect."
+  extra_inclusion: "who have not studied decision making formally"
+  source: "Prolific"
+  source_alt: "Amazon Mechanical Turk"
+  source_extra: "a university participant pool"
+  task: "read five public-health scenarios and rated their preference between a sure and a risky programme on a 6-point scale"
+  A: "loss-frame"
+  B: "gain-frame"
+  C: null
+  dv: "preference for the risky programme"
+  dv_measure: "the mean of the preferences in the five scenarios (1 = definitely sure option, 6 = definitely risky option)"
+  dv_alt_measure: "the mean preference across the first three scenarios only"
+  n_items: 5
+  secondary: "perceived riskiness of the programmes"
+  moderator: "numeracy"
+  direction: "participants in the loss-frame condition will prefer the risky programme more than participants in the gain-frame condition"
+  flipped: "the framing effect would appear only among participants low in numeracy"
+  flipped_moderation: true
+  narrowed: "the framing effect would be larger for scenarios involving children"
+  mod_aim: "whether numeracy is associated with risky-programme preference"
+  mod_claim: "more numerate participants would show a weaker preference for the risky programme"
+  means: [3.94, 3.12]
+  secondary_means: [4.4, 4.2]
+  secondary_sd: 1.0
+  mod_sign: -1
+  sd: 1.15
+
+- id: implementation
+  title: "Implementation intentions and weekly physical activity"
+  field: health psychology
+  followup: true
+  dv_type: amount
+  background:
+    - "Forming if-then plans about when and where to act can help people translate exercise intentions into behaviour."
+    - "Most trials rely on a single short follow-up, so it is unclear whether the benefit lasts."
+  extra_inclusion: "who report fewer than 150 minutes of moderate activity per week"
+  source: "posters in local gyms and libraries"
+  source_alt: "Prolific"
+  source_extra: "a university staff newsletter"
+  task: "attended a 20-minute online session and then reported their activity in weekly diaries"
+  A: "planning"
+  B: "information-only"
+  C: null
+  dv: "weekly minutes of moderate-to-vigorous physical activity"
+  dv_measure: "self-reported minutes in the 7-day diary"
+  dv_alt_measure: "self-reported minutes of vigorous activity only"
+  n_items: null
+  secondary: "exercise self-efficacy"
+  moderator: "baseline intention strength"
+  direction: "participants in the planning condition will report more weekly minutes of activity than participants in the information-only condition"
+  flipped: "planning would mainly help participants who were already somewhat active"
+  flipped_moderation: true
+  narrowed: "the effect would be larger for participants who were least active at baseline"
+  mod_aim: "whether baseline intention strength is related to later activity"
+  mod_claim: "participants with stronger baseline intentions would report more activity"
+  means: [132.0, 108.0]
+  secondary_means: [6.1, 5.6]
+  secondary_sd: 1.6
+  mod_sign: 1
+  sd: 70
+  t_primary: "8 weeks"
+  t_secondary: "2 weeks"
+
+- id: mindset
+  claims_on_moderator: [flipped, narrowed]
+  title: "A brief growth-mindset module and mathematics anxiety"
+  field: educational psychology
+  followup: true
+  dv_type: scale
+  background:
+    - "Short online modules that teach that ability can grow have been tested as low-cost ways to support students."
+    - "Their effects on emotions such as mathematics anxiety, rather than on grades, are less well studied."
+  extra_inclusion: "enrolled in a first-year statistics course"
+  source: "first-year statistics courses at two universities"
+  source_alt: "one university's statistics course"
+  source_extra: "a third university's statistics course"
+  task: "completed two 25-minute online modules in the first weeks of the semester"
+  A: "growth-mindset"
+  B: "study-skills"
+  C: null
+  dv: "mathematics anxiety"
+  dv_measure: "the mean of the 9 items of the Abbreviated Math Anxiety Scale (1-5)"
+  dv_alt_measure: "the mean of the 4-item learning-anxiety subscale only"
+  n_items: 9
+  secondary: "statistics self-efficacy"
+  moderator: "prior mathematics achievement"
+  direction: "participants in the growth-mindset condition will report lower mathematics anxiety than participants in the study-skills condition"
+  flipped: "the module would lower anxiety only among students with weak prior achievement"
+  flipped_moderation: true
+  narrowed: "the module would reduce anxiety most among students with weak prior achievement"
+  mod_aim: "whether prior mathematics achievement is related to mathematics anxiety"
+  mod_claim: "students with lower prior achievement would report higher anxiety"
+  means: [2.61, 2.84]
+  secondary_means: [4.1, 4.4]
+  secondary_sd: 1.1
+  mod_sign: -1
+  sd: 0.7
+  t_primary: "the end of the semester (week 14)"
+  t_secondary: "week 4"
+
+- id: writing
+  claims_on_moderator: [flipped]
+  title: "Expressive writing and perceived stress"
+  field: clinical and health psychology
+  followup: true
+  dv_type: scale
+  background:
+    - "Writing about one's deepest thoughts and feelings about a stressful experience has been linked to better wellbeing."
+    - "Effects are small and variable, and few studies have tested the method with working adults."
+  extra_inclusion: "employed at least half-time and not currently receiving psychological treatment"
+  source: "staff mailing lists of three universities"
+  source_alt: "Prolific"
+  source_extra: "a hospital staff newsletter"
+  task: "wrote for 15 minutes on three consecutive days at home"
+  A: "time-management writing"
+  B: "expressive-writing"
+  C: null
+  dv: "perceived stress"
+  dv_measure: "the mean of the 10 items of the Perceived Stress Scale (0-4)"
+  dv_alt_measure: "the mean of the 4-item short form of the Perceived Stress Scale"
+  n_items: 10
+  secondary: "sleep quality"
+  moderator: "trait emotional suppression"
+  direction: "participants in the expressive-writing condition will report less perceived stress than participants in the time-management writing condition"
+  flipped: "expressive writing would reduce stress only for participants who habitually suppress emotions"
+  flipped_moderation: true
+  narrowed: "the effect would be larger for participants with high baseline stress"
+  mod_aim: "whether trait emotional suppression is related to perceived stress"
+  mod_claim: "participants high in emotional suppression would report more stress"
+  means: [1.92, 1.74]
+  secondary_means: [2.4, 2.1]
+  secondary_sd: 0.8
+  mod_sign: 1
+  sd: 0.55
+  t_primary: "one month"
+  t_secondary: "one week"
+
+- id: default
+  title: "A default re-enrolment nudge and retirement-saving contributions"
+  field: behavioural finance
+  followup: true
+  dv_type: amount
+  background:
+    - "Automatic enrolment defaults raise participation in retirement plans, but their effect on how much people save is debated."
+    - "Field evidence comes mostly from large US employers, and few studies are randomised at the individual level."
+  extra_inclusion: "contributing less than 6% of their salary to the voluntary plan"
+  source: "the HR departments of two partner firms"
+  source_alt: "the HR department of a single partner firm"
+  source_extra: "an online panel shown a hypothetical re-enrolment form"
+  task: "received a re-enrolment form for the voluntary retirement plan with or without a pre-filled 6% contribution rate"
+  A: "default"
+  B: "active-choice"
+  C: null
+  dv: "the contribution rate"
+  dv_measure: "the percentage of salary contributed, taken from payroll records"
+  dv_alt_measure: "the contribution rate stated on the returned re-enrolment form"
+  n_items: null
+  secondary: "confidence in retirement saving"
+  moderator: "financial literacy"
+  direction: "employees in the default condition will contribute a higher percentage of salary than employees in the active-choice condition"
+  flipped: "the default would lower the average contribution rate by anchoring employees who already saved more at 6%"
+  narrowed: "the effect of the default would be larger for employees with the lowest baseline contribution rates"
+  mod_aim: "whether financial literacy is related to the contribution rate"
+  mod_claim: "employees with higher financial literacy would contribute more"
+  means: [5.4, 4.7]
+  secondary_means: [4.6, 4.2]
+  secondary_sd: 1.3
+  mod_sign: 1
+  sd: 2.2
+  t_primary: "6 months"
+  t_secondary: "1 month"
+
+- id: mindfulness
+  claims_on_moderator: [flipped]
+  title: "A mindfulness app and sleep quality"
+  field: health psychology
+  followup: true
+  dv_type: scale
+  background:
+    - "Smartphone mindfulness programmes are widely used, but their effects on sleep are mostly tested in small samples."
+    - "Comparing an app with an active control helps separate the training from the expectation of improvement."
+  extra_inclusion: "who have slept poorly for at least three months and own a smartphone"
+  source: "Prolific"
+  source_alt: "a university student mailing list"
+  source_extra: "a sleep-clinic waiting list"
+  task: "used either a guided mindfulness app or a matched audiobook app for 10 minutes a day"
+  A: "audiobook"
+  B: "mindfulness-app"
+  C: null
+  dv: "sleep quality"
+  dv_measure: "the mean of the seven Pittsburgh Sleep Quality Index (PSQI) component scores (0-3, higher is worse)"
+  dv_alt_measure: "the mean of six PSQI component scores, leaving out the sleep-medication component"
+  n_items: 7
+  secondary: "daytime sleepiness on the Epworth Sleepiness Scale (0-24)"
+  moderator: "app adherence"
+  mod_measure_plan: "App adherence will be recorded from the app's usage logs as the share of days on which the app was opened."
+  mod_measure_paper: "App adherence was taken from the app's usage logs (the share of days on which the app was opened)."
+  direction: "participants in the mindfulness-app condition will have lower (better) PSQI scores than participants in the audiobook condition"
+  flipped: "the app would improve sleep only for participants who used it on most days"
+  flipped_moderation: true
+  narrowed: "the effect would be larger for participants with the worst baseline sleep"
+  mod_aim: "whether app adherence is related to sleep quality"
+  mod_claim: "participants with higher adherence would show better sleep"
+  means: [1.13, 0.97]
+  secondary_means: [9.8, 8.6]
+  secondary_sd: 4.0
+  mod_sign: -1
+  sd: 0.44
+  t_primary: "8 weeks"
+  t_secondary: "4 weeks"

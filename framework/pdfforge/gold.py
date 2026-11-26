@@ -108,7 +108,17 @@ _LABELS = {"Introduction": "introduction", "Method": "methods", "Methods": "meth
            "Conclusion": "conclusion", "Conclusions": "conclusion"}
 
 
-def sections_gold(paper: Paper) -> dict:
+def sections_gold(paper: Paper, *, top_level_only: bool = False) -> dict:
+    """Section key of one paper.
+
+    `top_level_only=False` is the key every published task set uses (v3): a level-2
+    heading with an IMRaD meaning ("Method" / "Results" inside "Study 1") opens its
+    own section. The prompt asks for TOP-LEVEL sections, so on a multi-study paper
+    that key counts sections a faithful player does not emit (d-e38d15; 130 of 342
+    revealed v3 tasks). `top_level_only=True` opens a section only at level 1; a
+    study's Method and Results stay inside the "Study N" section. Selected by
+    bridge for task-set versions after v3 only, so v3 gold never changes.
+    """
     chunks, sections = [], []
     abs_text = visible("".join(r.text for r in paper.abstract)).strip()
     sections.append({"label": "abstract", "heading_text": "Abstract"})
@@ -120,7 +130,7 @@ def sections_gold(paper: Paper) -> dict:
             canon = b.layout.get("canonical") or visible(b.text).strip()
             name = canon
             lab = _LABELS.get(canon)
-            if b.level == 1 or lab:
+            if b.level == 1 or (lab and not top_level_only):
                 cur = {"label": lab or "other", "heading_text": name, "_paras": []}
                 sections.append(cur)
                 chunks.append(None)
@@ -171,21 +181,62 @@ def tables_gold(paper: Paper, placement: dict) -> dict:
 
 
 # ------------------------------------------------------------ refs + citations
-def references_gold(paper: Paper) -> dict:
+def _printed_venue(r, raw: str):
+    """The venue as the entry prints it: full name, the style's abbreviation, or None."""
+    from .refstyle import _ABBREV
+    if r.venue and r.venue in raw:
+        return r.venue
+    ab = _ABBREV.get(r.venue)
+    return ab if ab and ab in raw else None
+
+
+def _printed_issue(r, raw: str):
+    if not r.issue:
+        return None
+    return r.issue if (f"({r.issue})" in raw or f"no. {r.issue}" in raw) else None
+
+
+def _printed_authors(r, raw: str) -> list:
+    """The leading authors whose surnames the entry prints before its title ("et al."
+    styles print only the first k)."""
+    head = raw.split(r.title)[0] if r.title and r.title in raw else raw
+    out = []
+    for s, g in r.authors:
+        if not re.search(rf"(?<!\w){re.escape(s)}(?!\w)", head):
+            break
+        out.append((s, g))
+    return out
+
+
+def references_gold(paper: Paper, *, printed_only: bool = False) -> dict:
+    """Reference key of one paper.
+
+    `printed_only=False` is the key of the published task sets (v3): venue, issue and
+    the full author list come from the reference record, although several styles print
+    an abbreviated venue (vancouver, ieee, nature), no issue (aom, nature) or "et al."
+    after k authors, while the prompt tells players to leave unprinted fields null
+    (d-2d6a62). `printed_only=True` states only what the entry prints, as the DOI
+    already did. Selected by bridge for task-set versions after v3 only.
+    """
     refs = []
     for r in paper.references:
+        raw = visible(r.raw_text)
+        authors = _printed_authors(r, raw) if printed_only else r.authors
         refs.append({"reference_id": r.ref_id,
-                     "authors": [{"surname": s, "given_names": g or None} for s, g in r.authors],
+                     "authors": [{"surname": s, "given_names": g or None} for s, g in authors],
                      "year": re.sub(r"[a-h]$", "", r.year) if r.year[:4].isdigit() else r.year,
-                     "title": r.title, "venue": r.venue, "volume": r.volume, "issue": r.issue,
+                     "title": r.title,
+                     "venue": _printed_venue(r, raw) if printed_only else r.venue,
+                     "volume": r.volume,
+                     "issue": _printed_issue(r, raw) if printed_only else r.issue,
                      "fpage": r.fpage, "lpage": r.lpage,
                      "doi": r.doi if r.doi and r.doi in r.raw_text else None,
-                     "pmid": None, "raw_text": visible(r.raw_text)})
+                     "pmid": None, "raw_text": raw})
     return {"scoring": "v2", "gold_references": refs, "reference_count": len(refs)}
 
 
-def citations_gold(paper: Paper) -> dict:
-    g = references_gold(paper)
+def citations_gold(paper: Paper, *, printed_only: bool = False) -> dict:
+    g = references_gold(paper, printed_only=printed_only)
     ref_ids = {r["reference_id"] for r in g["gold_references"]}
     markers = [{"marker_text": m["marker_text"], "reference_ids": list(m["reference_ids"])}
                for m in getattr(paper, "citation_markers", [])]

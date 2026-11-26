@@ -54,6 +54,10 @@ def _arena(tmp_path: Path, recs: list[dict], sub: str = "runs/v1") -> Path:
     "URLError: <urlopen error timed out>",
     "RuntimeError: subprocess exited 124",
     "RuntimeError: subprocess exited 137",
+    # framework/container.py re-raises a contained player's error behind one extra
+    # `RuntimeError: ` (2026-11-17); the inner type must still be read as the type.
+    "RuntimeError: ReadTimeout: HTTPSConnectionPool(host='x', port=443): Read timed out.",
+    "RuntimeError: TimeoutError: [WinError 10060] connection attempt failed",
 ])
 def test_every_known_timeout_wording_is_classified(msg):
     assert timeouts.is_transport_timeout(msg)
@@ -63,6 +67,8 @@ def test_every_known_timeout_wording_is_classified(msg):
     "output_schema_violation: 'timeout' is not one of ['a']",
     "RuntimeError: 429 Too Many Requests",
     "ValueError: no parseable JSON",
+    # the container unwrap must not widen the window into quoted model text
+    "RuntimeError: ValueError: no parseable JSON in CLI output (len=40): 'it timed out'",
     "",
     None,
 ])
@@ -208,3 +214,32 @@ def test_clock_is_sized_from_a_declared_claude_cli_ceiling():
     assert timeouts.timeout_for_entry(entry, 120) == timeouts.timeout_for_cap(200000) > 120
     assert timeouts.declared_max_tokens({}) is None
     assert timeouts.declared_max_tokens({"cli_max_output_tokens": True}) is None
+
+
+def test_a_model_player_with_no_declared_clock_is_refused_not_given_120s():
+    """d-1f1414: a model player that declares neither an output ceiling nor task_timeout_s got
+    a silent 120 s clock (Board R: Sol timed out on all 3 trials; 254 active model entries
+    measured 2026-11-12). With no --timeout it is refused by name; a tool keeps the fallback,
+    and an explicit --timeout is the operator's stated choice."""
+    model = {"player_id": "m", "adapter_class": "OpenAIChatCompletionsAdapter"}
+    capped = {**model, "player_id": "c", "openai_extra_body": {"max_tokens": 4096}}
+    agentic = {**model, "player_id": "a", "task_timeout_s": 900}
+    tool = {"player_id": "t", "adapter_class": "StubPassAdapter"}
+    assert timeouts.undeclared_clock_players([model, capped, agentic, tool], timeout_s=None) == ["m"]
+    assert timeouts.undeclared_clock_players([model], timeout_s=600) == []
+
+
+def test_the_runner_refuses_an_undeclared_model_clock(tmp_path):
+    from framework import runner
+    fake = REPO / "framework" / "tests" / "fixtures" / "fake_arena"
+    if not fake.is_dir():
+        pytest.skip("fake_arena fixture not present")
+    reg = tmp_path / "registry.yaml"
+    reg.write_text(
+        "- {player_id: nocap, player_type: ai-model, player_version: '1', adapter_class: OpenAIChatCompletionsAdapter,"
+        " confidence_strategy: implicit-1.0, deterministic: false, model: x, base_url: 'http://127.0.0.1:9'}\n",
+        encoding="utf-8")
+    with pytest.raises(ValueError, match="nocap"):
+        runner.run_tournament(arena_dir=fake, task_set_version="v1", registry_path=reg,
+                              player_ids=["nocap"], output_path=tmp_path / "o.jsonl",
+                              trials=1, timeout_s=None, max_tasks=1)

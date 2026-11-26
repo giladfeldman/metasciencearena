@@ -75,7 +75,7 @@ def _coverage(rev_cats, priv_cats, rev_kinds=None, priv_kinds=None):
 # --------------------------------------------------------------------------
 
 def test_an_excused_version_reports_PARTIAL_not_OK(tmp_path, monkeypatch):
-    monkeypatch.setenv("SCIENCEARENA_PRIVATE_SEED", "999")
+    monkeypatch.setenv("SCIENCEARENA_PRIVATE_SEED", "18446744073709552615")  # strong: parity holds env seeds to private_seed.check
     monkeypatch.setattr(parity, "_collect_coverage",
                         _coverage({"clean": 139, "wrong_df": 24},
                                   {"clean": 137, "wrong_df": 24}))
@@ -88,7 +88,7 @@ def test_an_excused_version_reports_PARTIAL_not_OK(tmp_path, monkeypatch):
 
 def test_a_clean_run_still_reports_OK(tmp_path, monkeypatch):
     """CONTROL -- PARTIAL must not become the universal answer."""
-    monkeypatch.setenv("SCIENCEARENA_PRIVATE_SEED", "999")
+    monkeypatch.setenv("SCIENCEARENA_PRIVATE_SEED", "18446744073709552615")  # strong: parity holds env seeds to private_seed.check
     monkeypatch.setattr(parity, "_collect_coverage",
                         _coverage({"clean": 139, "wrong_df": 24},
                                   {"clean": 139, "wrong_df": 24}))
@@ -106,7 +106,7 @@ def test_an_arena_with_NO_declaration_keeps_the_old_strict_residual_check(
     `count_tolerance` exactly as it did before -- otherwise a fix scoped to one
     arena would have quietly loosened the gate for every arena in the fleet.
     """
-    monkeypatch.setenv("SCIENCEARENA_PRIVATE_SEED", "999")
+    monkeypatch.setenv("SCIENCEARENA_PRIVATE_SEED", "18446744073709552615")  # strong: parity holds env seeds to private_seed.check
     monkeypatch.setattr(parity, "_collect_coverage",
                         _coverage({"clean": 139, "wrong_df": 24},
                                   {"clean": 137, "wrong_df": 24}))
@@ -128,7 +128,7 @@ def test_a_version_NOT_in_the_list_is_checked_STRICTLY(tmp_path, monkeypatch):
     the full exact-count rule to it -- with nobody editing arena.yaml and nobody
     having to REMEMBER that the defect was fixed.
     """
-    monkeypatch.setenv("SCIENCEARENA_PRIVATE_SEED", "999")
+    monkeypatch.setenv("SCIENCEARENA_PRIVATE_SEED", "18446744073709552615")  # strong: parity holds env seeds to private_seed.check
     monkeypatch.setattr(parity, "_collect_coverage",
                         _coverage({"clean": 139, "wrong_df": 24},
                                   {"clean": 137, "wrong_df": 24}))
@@ -144,7 +144,7 @@ def test_a_version_NOT_in_the_list_is_checked_STRICTLY(tmp_path, monkeypatch):
 
 def test_an_excused_version_still_fails_a_declared_kind_mismatch(tmp_path, monkeypatch):
     """The excuse covers COMPOSITION only. The eight declared kinds stay exact."""
-    monkeypatch.setenv("SCIENCEARENA_PRIVATE_SEED", "999")
+    monkeypatch.setenv("SCIENCEARENA_PRIVATE_SEED", "18446744073709552615")  # strong: parity holds env seeds to private_seed.check
     monkeypatch.setattr(parity, "_collect_coverage",
                         _coverage({"clean": 139, "wrong_df": 5},
                                   {"clean": 139, "wrong_df": 4}))
@@ -155,7 +155,7 @@ def test_an_excused_version_still_fails_a_declared_kind_mismatch(tmp_path, monke
 
 def test_an_excused_version_still_fails_a_difficulty_cell_mismatch(tmp_path, monkeypatch):
     """Per-cell TASK counts are exact on every seed and stay gated."""
-    monkeypatch.setenv("SCIENCEARENA_PRIVATE_SEED", "999")
+    monkeypatch.setenv("SCIENCEARENA_PRIVATE_SEED", "18446744073709552615")  # strong: parity holds env seeds to private_seed.check
 
     def fake(gen_mod, version, seed, split, axes):
         cats = Counter({"clean": 10})
@@ -174,7 +174,7 @@ def test_an_excused_version_still_fails_a_difficulty_cell_mismatch(tmp_path, mon
 
 def test_a_vacuous_declaration_announces_itself(tmp_path, monkeypatch):
     """A declaration covering no real difference trains readers to skim past it."""
-    monkeypatch.setenv("SCIENCEARENA_PRIVATE_SEED", "999")
+    monkeypatch.setenv("SCIENCEARENA_PRIVATE_SEED", "18446744073709552615")  # strong: parity holds env seeds to private_seed.check
     same = {(1,): Counter({"nhst_stat": 3})}
     monkeypatch.setattr(parity, "_collect_coverage",
                         _coverage({"clean": 139}, {"clean": 139}, same, dict(same)))
@@ -213,14 +213,24 @@ def test_the_old_false_green_tolerance_is_gone():
     assert '"clean_rate_tolerance"' not in schema
 
 
-def test_the_real_arena_reports_PARTIAL_on_the_served_version():
-    """End-to-end, against the real generator and the real seeds."""
-    from framework.discovery import resolve_task_set_version
-    manifest = yaml.safe_load((STATS_ARENA / "arena.yaml").read_text(encoding="utf-8"))
-    r = parity.check_parity(STATS_ARENA, resolve_task_set_version(manifest))
+def test_the_real_arena_reports_PARTIAL_on_v5():
+    """End-to-end, against the real generator and the real seeds. Pinned to v5, where the
+    asymmetry lives; v6 (served since 2026-11-07) draws composition-matched splits, see
+    the next test."""
+    r = parity.check_parity(STATS_ARENA, "v5")
     assert r.ok, r.summary()
     assert r.not_enforced, "v5 IS unmatched on composition; saying nothing is the bug"
     assert "PARITY PARTIAL" in r.summary()
     assert any("nhst_stat" in x for x in r.not_enforced), (
         "the per-cell composition table must be printed, not merely asserted"
     )
+
+
+def test_the_served_version_v6_is_matched_on_composition():
+    """Two-sided partner of the v5 test: v6 was minted with composition-matched splits, so
+    the gate must have nothing to step aside for on the version the site serves."""
+    from framework.discovery import resolve_task_set_version
+    manifest = yaml.safe_load((STATS_ARENA / "arena.yaml").read_text(encoding="utf-8"))
+    assert resolve_task_set_version(manifest) == "v6"
+    r = parity.check_parity(STATS_ARENA, "v6")
+    assert r.ok and not r.not_enforced, r.summary()

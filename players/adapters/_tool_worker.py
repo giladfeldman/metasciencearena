@@ -10,9 +10,10 @@ extractors run in their own pinned venvs. This side owns three guarantees:
   `_play_one`). The next task starts a fresh worker.
 * A HANG IS A TIMEOUT. The per-task ceiling the runner passes is meant to be
   enforced by killing the worker; the record says `TimeoutError`, which the run
-  summary counts as a timeout rather than as incapability. NOT YET RELIABLE: on
-  2026-10-08 a Docling task recorded 8541 s against an 1800 s ceiling before the
-  TimeoutError (debt d-2d727b) -- do not rely on the ceiling until that is fixed.
+  summary counts as a timeout rather than as incapability. A restart's start-up
+  is spent from the same per-task deadline, and the kill never blocks past it
+  (d-2d727b). The 2026-10-08 Docling record of 8541 s against an 1800 s ceiling
+  was replaced before it could be re-read, and its cause is not reproduced.
 * THE VERSION IS READ BACK, NOT ASSUMED. The worker reports its versions from
   its own installed distribution metadata in the ready line, and that is what
   `versions()` returns -- never the pin in requirements.lock.
@@ -69,11 +70,14 @@ class ToolWorker:
         self._lines: queue.Queue = queue.Queue()
         self._versions: dict | None = None
         self._log_path: Path | None = None
+        self._log_fh = None
+        self._started_once = False
         self.load_seconds: float | None = None
         self.restarts = 0
 
     # -- lifecycle ---------------------------------------------------------
-    def start(self) -> None:
+    def start(self, start_timeout_s: float | None = None) -> None:
+        self._discard_log()  # the previous worker's log: its crash tail was already read
         py = python_for(self.tool)
         script = TOOL_ENVS / self.tool / "worker.py"
         if not py.is_file():
@@ -86,18 +90,21 @@ class ToolWorker:
         self._log_path = LOG_DIR / f"{self.tool}-{os.getpid()}-{int(time.time())}.stderr.log"
         env = {**os.environ, **self.env_extra, "PYTHONIOENCODING": "utf-8"}
         self._lines = queue.Queue()
+        self._log_fh = self._log_path.open("wb")
         self._proc = subprocess.Popen(
             [str(py), str(script)],
             stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-            stderr=self._log_path.open("wb"),
+            stderr=self._log_fh,
             env=env, cwd=str(REPO_ROOT),
         )
         proc = self._proc
         threading.Thread(target=self._pump, args=(proc, self._lines), daemon=True).start()
-        ready = self._read(self.start_timeout_s, what="start-up")
+        ready = self._read(self.start_timeout_s if start_timeout_s is None else start_timeout_s,
+                           what="start-up")
         if not ready.get("ready"):
             raise RuntimeError(f"{self.tool} worker sent {ready!r} instead of a ready line")
         self._versions = ready.get("versions") or {}
+        self._started_once = True
         self.load_seconds = ready.get("load_seconds")
 
     @staticmethod
@@ -131,15 +138,39 @@ class ToolWorker:
             if raw is None:
                 rc = self._proc.wait() if self._proc else None
                 self._proc = None
+                tail = self._stderr_tail()
+                self._discard_log()
                 raise ToolWorkerCrashed(
                     f"{self.tool} worker exited with code {_exit_code_text(rc)} during {what}; "
-                    f"stderr tail: {self._stderr_tail()!r}"
+                    f"stderr tail: {tail!r}"
                 )
             line = raw.decode("utf-8", "replace").strip()
             if line.startswith("{"):
                 return json.loads(line)
 
+    def _discard_log(self) -> None:
+        """Close the stderr handle and delete its file (d-584525): the log can quote the
+        held-out paper being parsed, and one handle leaked per restart."""
+        fh, self._log_fh = self._log_fh, None
+        if fh is not None:
+            try:
+                fh.close()
+            except OSError:
+                pass
+        path, self._log_path = self._log_path, None
+        if path is not None:
+            try:
+                path.unlink(missing_ok=True)
+            except OSError:
+                pass
+
     def stop(self) -> None:
+        try:
+            self._stop_process()
+        finally:
+            self._discard_log()
+
+    def _stop_process(self) -> None:
         proc, self._proc = self._proc, None
         if proc is None:
             return
@@ -158,18 +189,28 @@ class ToolWorker:
                                capture_output=True)
             else:
                 proc.kill()
-            proc.wait(timeout=30)
+            try:
+                proc.wait(timeout=30)
+            except subprocess.TimeoutExpired:
+                pass  # never block the task past the kill; the OS reaps it
 
     # -- per task ----------------------------------------------------------
     def call(self, request: dict, timeout_s: int) -> dict:
+        # ONE deadline per task (d-2d727b): a restart's start-up is spent from the task's
+        # ceiling, not granted its own start_timeout_s on top of it.
+        deadline = time.monotonic() + timeout_s
         if self._proc is None or self._proc.poll() is not None:
-            if self._versions is not None:
+            if self._started_once:
                 self.restarts += 1
-            self.start()
+                self.start(start_timeout_s=max(1.0, deadline - time.monotonic()))
+            else:
+                self.start()
+                deadline = time.monotonic() + timeout_s  # first load: prepare()'s cost, not the task's
         assert self._proc is not None and self._proc.stdin is not None
         self._proc.stdin.write((json.dumps(request) + "\n").encode("utf-8"))
         self._proc.stdin.flush()
-        resp = self._read(timeout_s, what=f"task {request.get('task_id', '?')}")
+        resp = self._read(max(1.0, deadline - time.monotonic()),
+                          what=f"task {request.get('task_id', '?')}")
         if not resp.get("ok"):
             raise RuntimeError(f"{self.tool}: {resp.get('error')}")
         return resp["result"]

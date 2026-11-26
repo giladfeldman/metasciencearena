@@ -3,19 +3,16 @@
   "title": "reporting-completeness-v1 player output",
   "description": "The list of statistical-reporting completeness defects the player flags in the results-section text. A clean, complete report should yield an empty flags array.",
   "type": "object",
-  "additionalProperties": false,
   "required": ["flags"],
   "properties": {
     "flags": {
       "type": "array",
       "items": {
         "type": "object",
-        "additionalProperties": false,
         "required": ["span", "category", "confidence"],
         "properties": {
           "span": {
             "type": "object",
-            "additionalProperties": false,
             "required": ["text", "char_start", "char_end"],
             "description": "The location of the defect in the input text.",
             "properties": {

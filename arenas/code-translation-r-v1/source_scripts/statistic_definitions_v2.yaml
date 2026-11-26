@@ -1,0 +1,61 @@
+# Task set v2 (d-a94716): one definition per required statistic, handed to the player in
+# `input.statistic_definitions`. v1 gave only the statistic NAME, so a field such as
+# n_missing_after had no stated meaning (30 stored v1 records answered 0; gold is 21).
+#
+# Each definition names the QUANTITY, by reference to the source script, in words that
+# hold for both source languages. It never states which cross-language rule produces
+# the number: that is the translation skill under test.
+#
+# Keys: analysis id -> statistic -> definition. `_generic` serves the held-out cases,
+# whose meta.yaml may carry its own `statistic_definitions` (those win). A required
+# statistic with no definition is a generator error, never an empty string.
+descriptives:
+  mean_age: "Mean of age, as the script's descriptive statistics report it."
+  sd_age: "Standard deviation of age (n - 1 denominator), as the script reports it."
+  n_age: "The N the source program reports for age in that table."
+  mean_score: "Mean of score, as the script's descriptive statistics report it."
+  sd_score: "Standard deviation of score (n - 1 denominator), as the script reports it."
+  n_score: "The N the source program reports for score in that table."
+ttest_groups:
+  t_statistic: "The t statistic of the script's independent-samples t-test, as the source program reports it by default (its first, headline result)."
+  df: "The degrees of freedom of that t statistic."
+  p_value: "The two-sided p-value of that t statistic."
+  mean_diff: "Mean of score in group 1 minus mean of score in group 2."
+regression_multi:
+  coef_age: "Unstandardized coefficient of age in the script's regression."
+  coef_hours: "Unstandardized coefficient of hours in the script's regression."
+  coef_intercept: "The intercept (constant) of the script's regression."
+  r_squared: "R squared (not adjusted) of the script's regression."
+  resid_df: "Residual degrees of freedom of the script's regression."
+recode_transform:
+  n_recoded_high: "Number of cases whose item1_high equals 1 after the script's recode."
+  mean_index: "Mean of the script's computed index, over the cases where the index is not missing."
+  n_missing_after: "Number of cases whose item4 is missing after the script has handled the 99 code (count every case the source program would treat as missing on item4)."
+anova_factorial:
+  f_group: "F statistic for group in the script's ANOVA table, as the source program computes it by default."
+  f_condition: "F statistic for condition in that table."
+  f_interaction: "F statistic for the group by condition interaction in that table."
+  df_resid: "Error (residual) degrees of freedom of that ANOVA."
+pipeline_select_model:
+  n_analysed: "Number of cases the script's final regression is fitted on, as the source program would count them."
+  coef_age: "Unstandardized coefficient of age in that regression."
+  coef_group: "Unstandardized coefficient of group in that regression."
+  r_squared: "R squared (not adjusted) of that regression."
+correlations_pairwise:
+  r_pairwise_age_hours: "Pearson r of age with hours in the script's FIRST correlation run."
+  n_pairwise_age_hours: "The N the source program reports for that coefficient."
+  r_listwise_age_hours: "Pearson r of age with hours in the script's SECOND correlation run."
+  n_listwise_age_hours: "The N the source program reports for that coefficient."
+weighted_descriptives:
+  weighted_mean_score: "Mean of score as the script reports it, with the script's weighting in force."
+  weighted_n: "The N the source program reports for that mean."
+split_file_groups:
+  mean_score_group1: "Mean of score for the cases with group = 1, as the script reports it."
+  n_group1: "The N the source program reports for that mean."
+  mean_score_group2: "Mean of score for the cases with group = 2, as the script reports it."
+  n_group2: "The N the source program reports for that mean."
+_generic:
+  t_statistic: "The t statistic of the script's t-test, as the source program reports it by default."
+  df: "The degrees of freedom of that t statistic."
+  p_value: "The two-sided p-value of that t statistic."
+  mean_diff: "The mean difference that t-test is built on, in the order the source program reports it."

@@ -69,3 +69,9 @@
   description: "A meta-analysis's per-study effect table and its re-run pooled result: {studies: [{label, es, se, n}], pooled: {estimate, ci_lb, ci_ub, tau2, i2, k, model}}."
 - id: coded_item_answers
   description: "Answers to a coding sheet's items about one article: {answers: {item_id: code}}."
+- id: scimeto_internal_consistency_issues
+  description: "A list of internal-consistency issues found in a manuscript, each with its quoted evidence. Scored on the issues only (planted contradictions found, distractors left alone), never on a self-reported summary."
+- id: scimeto_reporting_completeness_issues
+  description: "A list of reporting-completeness issues, one judgement (present, partially present, absent) per reporting element, with quoted evidence. Scored per element: absent called absent, present not called absent."
+- id: list_of_reproducibility_audit_findings
+  description: "Reproducibility-audit findings about a replication package: {findings: [{where, claim, evidence, changes_conclusion}]}."

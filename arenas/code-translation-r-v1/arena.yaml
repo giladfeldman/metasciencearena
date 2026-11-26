@@ -15,7 +15,46 @@ task_set_versions:
   # different, revealed-only hash and will report DRIFT THAT IS NOT DRIFT.
   # `framework audit` says so in the DRIFT output too. Do not "fix" a mismatch
   # by rewriting this value until you have confirmed the seed is present.
-  - {version: v1, generator_fingerprint: "sha256:a1b8a4079fbcacd722153a49918e742f201e8308447ce0b88e65d1037ca32f12", n_tasks: 18, released_on: "2026-08-03"}
+  - version: v1
+    formula_compatibility:
+      - formula_ids: [unstamped, code-translation-r-EXECxSTAT-v1]
+        basis: "The 162 legacy records without an instrument block were scored by the scorer that now stamps code-translation-r-EXECxSTAT-v1."
+        evidence: "Re-scored in memory 2026-11-17 with the current scorer against the revealed-split gold (input hashes matched; debt-100 formula-size measurement): 162 of 162 unstamped and 281 of 281 scorable stamped records reproduce their stored primary exactly (7 errored records carry no answer); all 450 records are public."
+        decided: "2026-11-17"
+    prompt: "players/prompts/code_translation_r.txt"
+    generator_fingerprint: "sha256:a1b8a4079fbcacd722153a49918e742f201e8308447ce0b88e65d1037ca32f12"
+    n_tasks: 18
+    released_on: "2026-08-03"
+    status: "current"
+  # v2 is STAGED, not published: `frozen` makes the runner refuse records for it
+  # (framework/runner.py is_frozen) and the leaderboard builds a non-current version
+  # only when arenas/<id>/runs/v2 exists (leaderboard-app/scripts/build-data.mjs).
+  # The status enum has no draft value, so frozen is the closest honest one.
+  # To publish: the owner approves the pass_bars block below, then v2 -> current and
+  # v1 -> superseded (superseded_by: v2) in one commit, then v2 runs.
+  - version: v2
+    prompt: players/prompts/code_translation_r_v2.txt
+    generator_fingerprint: "sha256:825876aa83093f0b261338a078efad085979b01c2f2e795750bcfc6e17fe8100"
+    n_tasks: 18
+    released_on: "2026-11-12"
+    status: draft  # minted, fingerprinted, not yet played: never published (d-614c94)
+    supersedes: v1
+    comparable_with_previous: false
+    known_defects:
+      - id: d-0acf3e
+        summary: "Source-insensitive: one fixed R script that runs all nine reference analyses scores well without reading the task's source."
+        size: "0.9167 (16 of 18 tasks at 1.0), measured in R"
+        since: "2026-11-12"
+    rationale: >-
+      Staged, not yet run (d-a94716). v1 scored every Stata task against SPSS-semantics
+      gold, but Stata treats a missing number as larger than every number, so
+      `keep if hours >= 20` keeps the 4 rows with missing hours (Stata: N 165,
+      coef_group 6.047; v1 gold N 161, 6.035). v2 gold follows the source language:
+      Stata gold is executed in Stata 19 from the verbatim script. Every required
+      statistic is now defined in the task input (v1 left n_missing_after undefined),
+      and the harness enforces the package list the prompt states. Different
+      instrument: do not compare with v1.
+    rationale_path: CHANGELOG.md
 benchmark_splits:
   revealed: {seed: 0, published: true}
   private:
@@ -71,3 +110,110 @@ tier_pivot:
     - {value: 7, label: T7, sub: corr-pairwise-vs-listwise}
     - {value: 8, label: T8, sub: weight-by-state}
     - {value: 9, label: T9, sub: split-file-state}
+
+# Pass bars: this arena was scored before the pass-bar rule (2026-10-14). Owner decision 2026-11-12 (d-a09e3f): a named exemption
+# (framework/pass_bars.py EXEMPT) plus the post-hoc bars below. They were written AFTER scores
+# existed, so they are exploratory: never reported as a pre-declared or confirmatory pass.
+pass_bars_exploratory:
+  status: "post-hoc exploratory - written 2026-11-12 after scores existed; not a pre-declaration"
+  population: "revealed split; every scored player of the current task set"
+  beats_no_effort:
+    definition: "the player's mean primary score exceeds the highest no-effort strategy's mean (the validity probe's TRIVIAL strategies, framework/validity.py) by at least min_margin"
+    min_margin: 0.10
+    if_no_probe: "not evaluable while the arena is in PROBE_PENDING (framework/tests/test_scoring_validity.py); reported as not evaluated, never as a pass"
+  answer_rate:
+    definition: "share of tasks with a scoreable answer (schema-valid, not an error)"
+    min: 0.90
+
+# Pre-declared bars for task set v2, written before any player ran v2 (2026-11-12).
+# Proposed: framework/pass_bars.py refuses to score v2 until the owner approves them.
+pass_bars:
+  # Structured, machine-checkable bars (framework/pass_bars.py, d-76daed; consult
+  # docs/consults/2026-11-12-debt-bundle-29/bars r1+r2). An instrument bar missed stops the
+  # stage; a run bar missed invalidates that run; a player-reported bar is reported with its
+  # exact denominator and never stops anything. A reference_point is a descriptive
+  # comparison, never a significance threshold. A stratum of n <= 6 is reported as k/n.
+  # Evaluate: python -m framework.pass_bars <arena> <task set> [run files ...]
+  schema: pass-bars-v2
+  task_set_versions: [v2]
+  status: "approved 2026-11-13 by the owner (all five blocks approved as proposed; the source-blind instrument bar still FAILS, d-0acf3e, so this set cannot score until a v3 redesign)"
+  formula_id: code-translation-r-EXECxSTAT-v2
+  populations:
+    revealed: "18 tasks (9 analyses x SPSS, Stata); every eligible player: tools, Claude Max CLI models, local models, accessible free-pool models and the three grant-funded Cohere models (owner 2026-11-12: all, incl. Cohere)"
+    private: "the real held-out cases; tools and local models only: framework/runner.py refuses held-out tasks to third-party players. Systems are compared only on a population they share"
+  bars:
+    - id: reference_answer
+      unit: instrument
+      consequence: stop the stage
+      checker: "pytest:arenas/code-translation-r-v1/tests/test_v2_source_language_gold.py::test_reference_oracle_scores_full_on_every_v2_task"
+      denominator: "every revealed v2 task (18)"
+      rule: "the reference translation scores 1.0 on every task"
+    - id: source_blind_program_scores_low
+      unit: instrument
+      consequence: stop the stage
+      checker: "validity:trivial:all_reference_analyses"
+      denominator: "18 revealed tasks"
+      rule: "a fixed R program that never reads the source scores far below a real translation. FAILS today: it scores .9167 (16/18 tasks at 1.0), d-0acf3e"
+    - id: descriptives_only_scores_low
+      unit: instrument
+      consequence: stop the stage
+      checker: "validity:trivial:t1_descriptives_only"
+      denominator: "18 revealed tasks"
+      rule: "a fixed descriptives script scores far below a real translation (measured in R: .1111)"
+    - id: language_semantics_matter
+      unit: instrument
+      consequence: stop the stage
+      checker: "pytest:arenas/code-translation-r-v1/tests/test_v2_source_language_gold.py::test_spss_semantics_translation_loses_on_the_stata_task_only"
+      denominator: "the Stata language-trap task"
+      rule: "translating with SPSS semantics loses exactly where the languages diverge"
+    - id: printing_nothing_earns_nothing
+      unit: instrument
+      consequence: stop the stage
+      checker: "validity:wrong:print_nothing"
+      denominator: "18 revealed tasks"
+      rule: "an R program that prints no statistic earns no credit"
+    - id: package_gate
+      unit: instrument
+      consequence: stop the stage
+      checker: "pytest:arenas/code-translation-r-v1/tests/test_v2_source_language_gold.py::test_a_package_outside_the_prompts_list_fails_as_not_executing"
+      denominator: "the harness allowlist"
+      rule: "a package outside the prompt's list fails as not executing"
+    - id: run_completeness
+      unit: run
+      consequence: invalidate the run
+      checker: "run:completeness"
+      denominator: "tasks of the split x requested trials, per player and split"
+      rule: "one record per planned attempt; an errored attempt is a record, never dropped"
+    - id: run_provenance
+      unit: run
+      consequence: invalidate the run
+      checker: "run:provenance"
+      denominator: "records of the run file"
+      rule: "every record carries env_sha, this task_set_version and this block's formula_id (framework.runner writes them)"
+    - id: answer_coverage
+      unit: player-reported
+      consequence: report only
+      metric: {framework: answer_rate}
+      denominator: "attempts of the run file, failed ones included"
+      expected_n: {revealed: 18}
+      reference_point: {k_of_n: "17/18", note: "the first draft's .90, kept as an annotation"}
+      rule: "share of attempts that returned a schema-valid answer and were scored"
+    - id: execution
+      unit: player-reported
+      consequence: report only
+      metric: {share: "breakdown.execution_rate == 1"}
+      denominator: "attempts of the run file (18 revealed)"
+      expected_n: {revealed: 18}
+      reference_point: {k_of_n: "17/18", note: "the first draft's answer_rate bar, which measured execution"}
+      rule: "k/18 whose R executed under the v2 harness"
+    - id: primary
+      expected_n: {revealed: 18}
+      unit: player-reported
+      consequence: report only
+      metric: {mean: score.primary}
+      denominator: "attempts of the run file (an errored attempt scores 0)"
+      reference_point: {value: 0.9167, note: "the source-blind program (d-0acf3e); fixed descriptives .1111, both measured in R 2026-11-12"}
+      rule: "share of required statistics matched"
+  open_after_approval:  # still open when the owner approved these bars 2026-11-13
+    - "d-0acf3e: the v2 instrument does not measure translation (the source-blind bar fails); consult r2 asks for changed data and changed source instructions (a v3 redesign, owner decision)"
+    - "document the PSPP cross-check coverage behind the SPSS gold (consult r2)"

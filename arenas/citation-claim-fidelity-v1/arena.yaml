@@ -36,6 +36,13 @@ task_set_versions:
   # (three-seat consensus or a blind Opus xhigh decider; tools/build_mmc_tier.py;
   # docs/design/2026-10-citeclaim-stage-e-mmc-pilot.md). v3 tiers score identically on v4.
   - {version: v4, generator_fingerprint: "sha256:d0b8aafcfca4261dec2f3b91fc83482282f0a98dcb4224f119e80ad3bc3330b3", status: current, n_tasks: 5, released_on: "2026-10-18", comparable_with_previous: true, rationale: "Adds tier rd-mmc-pilot; every v3 task and its id are unchanged, so v3 per-tier scores stay comparable with v4 (they remain on the v3 board). Scored per data tier, never pooled."}
+# KNOWN DEFECT (dated 2026-11-16, d-3df722): the evidence-quote guard (scorer.quote_in_abstract,
+# citeclaim locateQuote) asks only whether the quote occurs in the abstract, not whether it bears
+# on the claim. On the 5 revealed v4 tasks a constant 'contradicts' quoting the abstract's first
+# sentence scores 0.60 (all-silent 0.333; tests/test_irrelevant_quote_probe.py, strict xfail).
+# Every record on these boards is held-out, so by the owner's 2026-11-16 decision the published
+# scores stand under this note; the fix changes the spec shared with citeclaim and gets a new
+# FORMULA_ID in both.
 benchmark_splits:
   # Revealed: hand-written FICTIONAL examples (catalogs/revealed_examples.yaml);
   # no real article text is ever in this repository. Private: real open-access

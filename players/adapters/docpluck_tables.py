@@ -18,9 +18,13 @@ Maps docpluck's `Table` records to the arena output schema:
     scores what a tool returns in its table list; a consumer of
     `extract_pdf_structured()["tables"]` receives these candidates too.
     Their count is stated in `player_strategy_notes`. Note the 15 extra
-    matches may partly be a matcher artefact: `_caption_sim(None, None)` is
-    1.0, so a caption-less candidate pairs with any caption-less gold table
-    (queued as d-24891c; affects every table player).
+    matches may partly be a matcher artefact of scoring formula v1:
+    `_caption_sim(None, None)` is 1.0 there, so a caption-less candidate pairs
+    with any caption-less gold table (d-24891c; formula v2, task set v3, pairs
+    caption-less tables only on shared content).
+  - `tables_status` (docpluck >= 2.4.160) decides whether an empty list is an
+    answer: see `_read_tables_status`. Absent on the pinned 2.4.158, where the
+    behaviour is unchanged and the record notes `tables_status=unknown`.
 """
 from __future__ import annotations
 
@@ -61,6 +65,37 @@ def _strip_caption_label(caption: str | None, label: str | None) -> str | None:
     return stripped.strip() if stripped.strip() else caption
 
 
+def _read_tables_status(raw, has_tables: bool) -> str:
+    """Classify docpluck's `tables_status` (>= 2.4.160) for this result.
+
+    Before 2.4.160 an empty `tables` list meant both "no table printed" and "the
+    table pass crashed" (docpluck letter 2026-11-16). Only `ok` confirms an empty
+    list is a real absence. Returns the status string to record; raises when the
+    list is not the tool's answer:
+
+    * absent or None -> "unknown": the pinned 2.4.158 (no key), or an older library
+      behind the service. Behaviour unchanged from before 2.4.160.
+    * "ok" -> the list is the answer, empty included.
+    * "failed:*" / "not_run:*" -> raise: the pass did not complete, so the record is
+      errored, never scored as a (possibly perfect) empty answer.
+    * "partial:*" -> the tables it did return are its answer; an EMPTY list from a
+      partial pass is not an answer and raises.
+    * anything else -> raise: an undocumented value is never read as "ok".
+    """
+    if raw is None:
+        return "unknown"
+    status = str(raw)
+    if status == "ok":
+        return status
+    if status.startswith("partial:") and has_tables:
+        return status
+    if status.startswith(("failed:", "not_run:", "partial:")):
+        raise RuntimeError(
+            f"docpluck table pass did not complete (tables_status={status!r}); "
+            f"its table list is not an answer")
+    raise RuntimeError(f"docpluck returned an undocumented tables_status={status!r}")
+
+
 class DocpluckTablesAdapter(PlayerAdapter):
     def prepare(self) -> None:
         self._dp = importlib.import_module("docpluck")
@@ -87,6 +122,7 @@ class DocpluckTablesAdapter(PlayerAdapter):
                 return obj.get(key, default)
             return getattr(obj, key, default)
         tables = _g(result, "tables", []) or []
+        status = _read_tables_status(_g(result, "tables_status", None), bool(tables))
         out_tables = []
         n_uncaptioned = 0
         for t in tables:
@@ -118,7 +154,8 @@ class DocpluckTablesAdapter(PlayerAdapter):
             "player_strategy_notes": (
                 f"docpluck.extract_pdf_structured (table_extraction_version="
                 f"{_g(result, 'table_extraction_version', '?')}; "
-                f"uncaptioned_candidates_emitted={n_uncaptioned})"),
+                f"uncaptioned_candidates_emitted={n_uncaptioned}; "
+                f"tables_status={status})"),
         }
 
 

@@ -1,0 +1,54 @@
+{
+  "arena_id": "reporting-completeness-v1",
+  "task_set": "v2",
+  "evaluated": "2026-11-22T10:26:41+00:00",
+  "attestation": "self-attested: written by the operator's own instrument run; the fingerprint shows the bars and the code it covers are unchanged since, not that the run took place. Re-run `python -m framework.pass_bars <arena> <task set> --instrument` to check it.",
+  "bars_sha256": "9994c1de437bd5af7abec6e8d178040e7feb08e5f38eb1886ef913c3f3ba9dc1",
+  "public_files": {
+    "arenas/reporting-completeness-v1/bar_metrics.py": "9b9c2bccd3f63783332906311bf70b9b7d07816d998ff7d7a0ffa72e671fab6d",
+    "arenas/reporting-completeness-v1/generator.py": "fcfe65d651c179e09b287125f13e84592a1efb75d24a1d6760b5726886e3bc52",
+    "arenas/reporting-completeness-v1/scorer.py": "9aab257fa9e7144dd37844fbc003f3b652f9ed174df00fbb7f677338fcc10a25",
+    "arenas/reporting-completeness-v1/task_sets/v2/manifest.yaml": "424737df9b39f6ac98d651f46ccf509f4d8b1cef621fe46992a3ad4349c806b4",
+    "arenas/reporting-completeness-v1/tests/test_v2_piece_still_present.py": "cc22062f02a5ecf21878745217afa62f7c8773d7a60bda35f2b4c610f53eb1a4",
+    "arenas/reporting-completeness-v1/validity_probe.py": "204bf2f527600690c5fbc1801f5a21c9c3ea44c544b394dc886292385535b1fb",
+    "framework/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "framework/audit.py": "786b7c01445b75f764fc8ee62ba516d76a9926ece005757ad058907d66d3742c",
+    "framework/discovery.py": "9633e42048583bd677aa5c614813c35cc028658811b75462285decda93e6de79",
+    "framework/export_kaggle.py": "09a163f3ce3b5223395a17ce36dbe638c0e6611455e2e52f52e93c49bc495a27",
+    "framework/holdout.py": "610ee3c20d4cf493be80e2fc1c050660807e733764cb90969f988b5bab8995b3",
+    "framework/kaggle_replay.py": "43cf529242a54bfd6725410dbce0552506ad0ad7b7221fdaaabadcbaedf0ff9d",
+    "framework/pass_bars.py": "851228da338b7f1398fc09e3d333738643e6869c7a535921c9a3a60049a889f6",
+    "framework/paths.py": "77e370de35b9572be0a8e827e69b251633bc35b77ee017d0e26f01e679439d02",
+    "framework/rescore.py": "7b34f775f141247e4101d543ce59d22eb4cf7ec47d68bebb0dfc7c71aa0721f6",
+    "framework/runner.py": "6592ca017f7c4bd8acc92c59099f3f5378bd8415f68453224a040db1dc2ab468",
+    "framework/tests/test_v2_reference_answers.py": "a1f2601097100fafb8cccbbaa1dadd91b9c37d06f6a38e0b6904e9e9295bcfcf",
+    "framework/validity.py": "3ef28e33d8b12fd94a5f9a0908da818f8a3537cffe5fa7f87f94fce8a11d19e5"
+  },
+  "withheld_file_count": 2,
+  "rows": [
+    {
+      "bar": "reference_answer",
+      "unit": "instrument",
+      "verdict": "PASS",
+      "detail": "framework/tests/test_v2_reference_answers.py::test_reference_answer_scores_one_on_every_v2_task[reporting-completeness-v1]"
+    },
+    {
+      "bar": "no_effect_size_miskey",
+      "unit": "instrument",
+      "verdict": "PASS",
+      "detail": "arenas/reporting-completeness-v1/tests/test_v2_piece_still_present.py::test_v2_tasks_never_key_missing_effect_size_beside_an_effect_size"
+    },
+    {
+      "bar": "missing_ci_anchor",
+      "unit": "instrument",
+      "verdict": "PASS",
+      "detail": "arenas/reporting-completeness-v1/tests/test_v2_piece_still_present.py::test_v2_missing_ci_anchor_covers_every_effect_size_in_its_sentence"
+    },
+    {
+      "bar": "prompt_key_agreement",
+      "unit": "instrument",
+      "verdict": "PASS",
+      "detail": "arenas/reporting-completeness-v1/tests/test_v2_piece_still_present.py::test_v2_prompt_does_not_ask_for_an_effect_size_beside_r_or_b"
+    }
+  ]
+}

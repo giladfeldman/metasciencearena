@@ -123,8 +123,20 @@ def _r_library_paths(binary: str) -> str:
     return os.pathsep.join(paths)
 
 
+#: Task set v2 (d-a94716): the packages the player's R may load beyond those that ship
+#: with R (priority base or recommended). The v1 prompt said "only base R plus jsonlite
+#: and car" while the harness attached dplyr and the converter runtimes and checked
+#: nothing. v2 states THIS list in its prompt (players/prompts/code_translation_r_v2.txt)
+#: and harvest.R refuses any other namespace the player's code loads. The converter
+#: runtimes are on it because deterministic translators emit calls into them.
+ALLOWED_PACKAGES_V2 = ("jsonlite", "car", "dplyr", "jmv", "stata2r", "restorepoint", "repboxUtils")
+
+DISALLOWED_PACKAGE_PREFIX = "disallowed_package:"
+
+
 def run_r(r_code: str, data_csv: Path, *, required: list[str] | None = None,
-          timeout_s: int = DEFAULT_TIMEOUT_S, rscript: str | None = None) -> RResult:
+          timeout_s: int = DEFAULT_TIMEOUT_S, rscript: str | None = None,
+          allowed_packages: tuple[str, ...] | list[str] | None = None) -> RResult:
     """Run `r_code` against `data_csv` and HARVEST the statistics it produced.
 
     The player's code is executed verbatim by ``harvest.R``, which then walks the
@@ -138,6 +150,11 @@ def run_r(r_code: str, data_csv: Path, *, required: list[str] | None = None,
     0.00 for emitting perfectly correct analyses in their own idiom.
 
     The dataset path travels in ARENA_DATA so no script hard-codes a path.
+
+    `allowed_packages` (task set v2): when given, the harvester reads the player's code
+    before running it and fails the run if the code names any package (library, require,
+    requireNamespace, pkg::) that neither ships with R nor is on this list, or calls
+    install.packages. None (v1) leaves the harvester exactly as it was.
     """
     binary = rscript or find_rscript()
     if binary is None:
@@ -160,6 +177,8 @@ def run_r(r_code: str, data_csv: Path, *, required: list[str] | None = None,
             # becomes a harness error.
             "R_LIBS": _r_library_paths(binary),
         })
+        if allowed_packages is not None:
+            env["ARENA_ALLOWED_PACKAGES"] = ",".join(allowed_packages)
         try:
             proc = subprocess.run(
                 [binary, "--vanilla", str(HARVESTER)],

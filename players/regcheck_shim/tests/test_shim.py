@@ -139,6 +139,9 @@ def test_codex_runs_contained_with_the_prompt_on_stdin(monkeypatch):
 
     monkeypatch.setattr(openai_shim.subprocess, "run", fake_run)
     monkeypatch.setattr(openai_shim, "CODEX_EFFORT", "low")
+    # Its own model: it passed only after another test file left one in the module global
+    # (exposed 2026-11-26 when the public-mirror suite first ran in shards).
+    monkeypatch.setattr(openai_shim, "CODEX_MODEL", "gpt-6-luna")
     prompt = "Compare the preregistration and the paper. " * 2000
     assert openai_shim.codex_complete(prompt, want_json=True) == '{"ok": true}'
     argv = seen["argv"]

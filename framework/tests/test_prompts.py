@@ -364,6 +364,18 @@ def _record_field(field: str) -> dict[tuple[str, str], dict[object, set[str]]]:
     return out
 
 
+#: Boards that mix trial counts BY DESIGN, each with its reason (owner decision 2026-11-07). The board
+#: collapses trials to one mean per task (framework/report.py collapse_trials), so a 3-trial player
+#: does not advertise 3x the sample; the arena README states which players ran once. An entry whose
+#: board no longer mixes fails the test below, so an exemption cannot outlive its reason.
+MIXED_TRIALS_EXEMPT = {
+    ("i4r-repro-audit-synthetic-v1", "v1"): "I4R pilot: the multi-stage pipelines ran once per task "
+        "(USD 4-20 per run on promotional API credit); single-call players ran 3 trials",
+    ("i4r-repro-audit-real-svoboda-v1", "v1"): "I4R pilot: the multi-stage pipelines ran once on the "
+        "held-out paper (USD 4-20 per run on promotional API credit); single-call players ran 3 trials",
+}
+
+
 @requires_run_records
 def test_one_arena_and_task_set_never_mixes_trial_counts():
     """The prompt is not the only part of the instrument that must be uniform.
@@ -380,8 +392,11 @@ def test_one_arena_and_task_set_never_mixes_trial_counts():
     not a control. This is the control.
     """
     mixed: list[str] = []
-    for (arena, version), by_trials in sorted(_record_field("trials").items()):
-        if len(by_trials) <= 1:
+    seen = _record_field("trials")
+    stale = [k for k in MIXED_TRIALS_EXEMPT if len(seen.get(k, {})) <= 1]
+    assert not stale, f"MIXED_TRIALS_EXEMPT names boards that no longer mix trial counts; delete: {stale}"
+    for (arena, version), by_trials in sorted(seen.items()):
+        if len(by_trials) <= 1 or (arena, version) in MIXED_TRIALS_EXEMPT:
             continue
         detail = "; ".join(
             f"trials={t}: {', '.join(sorted(players))}"

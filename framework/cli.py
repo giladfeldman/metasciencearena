@@ -115,14 +115,22 @@ def _resolve_seed(arena_dir, task_set_version, split, explicit_seed):
 
     Both callers (`_cmd_run`, `_cmd_retry_failed`) write records, so the gate lives
     here rather than in each of them. `--seed` still wins: an explicit seed is a
-    deliberate, recorded choice.
+    deliberate, recorded choice, and is held to the same strength rule (d-5092de).
     """
-    if explicit_seed is not None:
-        return explicit_seed
     try:
         manifest = load_arena(arena_dir)["manifest"]
-    except Exception:
-        return 0
+    except Exception as exc:
+        if split == "private":  # never seed 0 for a private run (consult 2026-11-12 #3)
+            raise SystemExit(f"REFUSING the private split of {arena_dir.name}: its arena.yaml "
+                             f"does not load ({exc}), so its secret seed cannot be resolved.")
+        return explicit_seed if explicit_seed is not None else 0
+    if explicit_seed is not None:
+        if split == "private" and manifest.get("benchmark_splits"):
+            # An explicit seed is a deliberate choice, but it is still the secret: a
+            # searchable one is refused like any other (consult 2026-11-12 #3).
+            from framework import private_seed
+            private_seed.check(Path(arena_dir).name, task_set_version, "site", explicit_seed)
+        return explicit_seed
     if not manifest.get("benchmark_splits"):
         return 0
     from framework.parity import resolve_seed
@@ -139,14 +147,34 @@ def _resolve_seed(arena_dir, task_set_version, split, explicit_seed):
         )
     if note:
         print(f"WARNING: {note}")
+    elif split == "private":
+        from framework import private_seed  # d-5092de: a searchable seed is no secret
+        private_seed.check(Path(arena_dir).name, task_set_version, "site", seed)
     return seed
+
+
+#: Longest player part of a run file name. Seven player ids joined with "_" exceeded
+#: Windows MAX_PATH (OSError 22 before any call, 2026-11-07; d-bd5012).
+RUN_FILE_STEM_MAX = 100
+
+
+def run_file_stem(players) -> str:
+    """The player part of a run file name: the ids joined by "_", or, when that is too long
+    for a Windows path, the first id plus a count and a hash of the full list (deterministic,
+    so a re-run with the same players lands in the same file)."""
+    import hashlib
+    joined = "_".join(players)
+    if len(joined) <= RUN_FILE_STEM_MAX:
+        return joined
+    digest = hashlib.sha256(joined.encode("utf-8")).hexdigest()[:10]
+    return f"{players[0][:60]}+{len(players) - 1}more-{digest}"
 
 
 def _cmd_run(args):
     arena_dir = arenas_root() / args.arena
     seed = _resolve_seed(arena_dir, args.task_set, args.split, args.seed)
     # Partition run records by split so revealed and private never share a file.
-    out = arena_dir / "runs" / args.task_set / f"{'_'.join(args.players)}__{args.split}__{args.tag}.jsonl"
+    out = arena_dir / "runs" / args.task_set / f"{run_file_stem(args.players)}__{args.split}__{args.tag}.jsonl"
 
     # SAFETY DEFAULT (2026-08-04): `--split revealed` implies --public-only.
     #
@@ -250,8 +278,8 @@ def _record_is_truncated(rec: dict) -> bool:
     that cannot do the task. Measured 2026-08-20: 3 of 36 stats-extraction records,
     against a comparison player in the same arena that ran with no cap at all.
     """
-    from framework.ceilings import is_truncated
-    return is_truncated(rec.get("response_meta"))
+    from framework.ceilings import record_is_truncated
+    return record_is_truncated(rec)
 
 
 def _record_is_ok(rec: dict, *, include_truncated: bool = False) -> bool:
@@ -363,10 +391,6 @@ def _cmd_retry_failed(args):
         # permanently-excluded tasks were re-played in all 14 rounds of one queue.
         settled = {t for t, r in existing.items()
                    if _record_is_ok(r, include_truncated=inc_tr) or _record_has_a_verdict(r)}
-        if inc_tr:
-            # A truncated answer carries no error breakdown, so it would count as
-            # settled here. The whole point of --include-truncated is to redo it.
-            settled -= {t for t, r in existing.items() if _record_is_truncated(r)}
         raw_ids = _raw_run_ids(target) if keep else set()
         if keep:
             # The model ANSWERED; the schema rejected the answer or the adapter could
@@ -374,6 +398,11 @@ def _cmd_retry_failed(args):
             # happens to parse, which flatters it (d-24a295). Only calls that got no
             # answer are retried.
             settled |= {t for t, r in existing.items() if _record_was_answered(r, raw_ids)}
+        if inc_tr:
+            # A truncated answer counts as settled above -- as a verdict when it parsed, as
+            # "answered" when the cut-off text did not (2026-11-16: Haiku max, 3 empty answers
+            # at 64000). The whole point of --include-truncated is to redo it, so this comes last.
+            settled -= {t for t, r in existing.items() if _record_is_truncated(r)}
         todo = sorted((universe - settled) - hopeless) if universe else sorted(
             t for t in existing if t not in settled and t not in hopeless)
         if not todo:
@@ -548,10 +577,13 @@ def _record_error_has_no_reason(rec: dict) -> bool:
 
 
 def _record_is_model_output_error(rec: dict) -> bool:
-    """The record's error is the arena's schema rejecting the MODEL'S OWN answer."""
-    from framework.timeouts import _MODEL_OUTPUT_PREFIX
+    """The record's error is the MODEL'S OWN answer being unusable: the arena's schema
+    rejected it, or the free gateway reported the model answered and the answer was
+    cut off / invalid (d-c378de). Either way a re-send re-samples the model."""
+    from framework.timeouts import _MODEL_OUTPUT_PREFIX, is_gateway_model_answered
     err = ((rec.get("score") or {}).get("breakdown") or {}).get("error")
-    return isinstance(err, str) and err.startswith(_MODEL_OUTPUT_PREFIX)
+    return isinstance(err, str) and (err.startswith(_MODEL_OUTPUT_PREFIX)
+                                     or is_gateway_model_answered(err))
 
 
 def _raw_sidecars(run_file: Path) -> list[Path]:
@@ -724,6 +756,16 @@ def _cmd_leaderboard(args):
     # where the published reports printed 1 — the policy renames 13 of them to
     # counted zeros — so a reader comparing the two surfaces saw a player fail
     # tasks the site said it merely got wrong.
+    # A tiered task set has no pooled board (d-61aac7): one table per data tier, each with the
+    # policy applied within the tier, as the published board does.
+    from framework.data_tiers import read_tier_index
+    tier_index = read_tier_index(arena_dir, args.task_set)
+    if tier_index is not None:
+        import yaml
+        manifest = yaml.safe_load((arena_dir / "arena.yaml").read_text(encoding="utf-8")) or {}
+        from framework.leaderboard import render_tiered_leaderboard
+        print(render_tiered_leaderboard(records, tier_index, manifest.get("data_tiers")))
+        return 0
     records, orphan_tasks = apply_unscoreable_policy(records)
     print(render_leaderboard(records, orphan_tasks=orphan_tasks))
     return 0
@@ -1234,16 +1276,15 @@ def _cmd_audit(args):
 def _cmd_export_kaggle(args):
     # Imported lazily: the exporter pulls in the runner's arena-module loader,
     # and `framework --help` should not pay for that.
-    from framework.export_kaggle import export_arena
-    n = export_arena(args.arena, args.task_set, args.out, prompt_template=args.prompt)
-    print(f"exported {n} public task(s) for {args.arena} to {args.out}")
-    return 0
+    from framework.export_kaggle import run_from_args
+    return run_from_args(args)
 
 
 def _cmd_export_inspect(args):
     # Lazily imported for the same reason as export-kaggle.
     from framework.export_inspect import export_arena
-    n = export_arena(args.arena, args.task_set, args.out, prompt_template=args.prompt)
+    from framework.export_kaggle import current_task_set
+    n = export_arena(args.arena, args.task_set or current_task_set(args.arena), args.out, prompt_template=args.prompt)
     print(f"exported {n} public task(s) for {args.arena} to {args.out}")
     return 0
 
@@ -1445,13 +1486,10 @@ def build_parser() -> argparse.ArgumentParser:
 
     p_kaggle = sub.add_parser(
         "export-kaggle",
-        help="Emit a Kaggle Benchmarks @kbench.task module for an arena's PUBLIC split.",
+        help="Write a self-contained Kaggle Benchmarks bundle for an arena (public split; --with-private adds the held-out split separately).",
     )
-    p_kaggle.add_argument("--arena", required=True)
-    p_kaggle.add_argument("--task-set", default="v1")
-    p_kaggle.add_argument("--out", type=Path, default=Path("build/kaggle"))
-    p_kaggle.add_argument("--prompt", type=Path, default=None,
-                          help="Prompt template containing {{INPUT_TEXT}}.")
+    from framework.export_kaggle import add_arguments as _kaggle_args
+    _kaggle_args(p_kaggle)
     p_kaggle.set_defaults(func=_cmd_export_kaggle)
 
     p_inspect = sub.add_parser(
@@ -1460,7 +1498,7 @@ def build_parser() -> argparse.ArgumentParser:
              "(the format OpenBench and Epoch AI ingest).",
     )
     p_inspect.add_argument("--arena", required=True)
-    p_inspect.add_argument("--task-set", default="v1")
+    p_inspect.add_argument("--task-set", default=None, help="Default: the arena's current task set.")
     p_inspect.add_argument("--out", type=Path, default=Path("build/inspect"))
     p_inspect.add_argument("--prompt", type=Path, default=None,
                            help="Prompt template containing {{INPUT_TEXT}}.")

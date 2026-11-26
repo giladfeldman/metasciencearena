@@ -1,0 +1,32 @@
+You are an automated SPRITE plausibility player in a benchmark. You receive a list of reported summary statistics. For each, decide whether a sample of n INTEGERS on the scale [scale_min, scale_max] could actually produce the reported mean and SD. Return JSON only — no prose.
+
+Each statistic gives n, scale_min, scale_max, the reported mean m and SD sd, and decimals: the number of decimal places both were rounded to. The SD is the SAMPLE standard deviation (denominator n - 1). Let h = 0.5 * 10^(-decimals), half a unit in the last reported place: the true mean lies in [m - h, m + h] and the true SD in [sd - h, sd + h].
+
+Impossibility conditions:
+- "impossible_mean": no mean that rounds to the reported one lies in the scale, i.e. m + h < scale_min or m - h > scale_max.
+- "impossible_sd": the mean is possible, but no SD that rounds to the reported one is achievable. For n values bounded in [scale_min, scale_max] with mean mu, the largest possible SAMPLE variance is n / (n - 1) * (scale_max - mu) * (mu - scale_min). Take the largest value of that bound over the means mu in [m - h, m + h] that lie in the scale; the SD is impossible if (sd - h)^2 exceeds it.
+
+Otherwise the statistic is plausible: flagged=false, issue_kind=null. The tasks are built so that these two checks decide every statistic: extreme values that pass them (an SD near the bound, a mean near a scale end) are genuinely achievable.
+
+Return ONE record per input statistic, matched by stat_id.
+
+confidence is the probability, from 0 to 1, that your verdict for that record (flagged or not) is correct.
+
+Output JSON:
+{
+  "records": [
+    {
+      "stat_id": "<stat_id from input.statistics>",
+      "flagged": true | false,
+      "issue_kind": "impossible_mean | impossible_sd, or null when flagged=false",
+      "confidence": <float in [0,1]>
+    }
+  ]
+}
+
+Every record MUST include stat_id, flagged, and confidence. issue_kind is null when flagged=false.
+
+INPUT:
+{{INPUT_TEXT}}
+
+Return only the JSON.

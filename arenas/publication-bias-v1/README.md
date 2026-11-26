@@ -119,7 +119,11 @@ RoBMA's bands come from its measured MCMC noise: refitting all 12 revealed sets 
 a second seed moved ln BF by at most 0.013 and mu by at most 0.0029
 (`task_sets/v2/robma_stability.json`). The reference player's seed-1 fits (run v2c7)
 sit at most 0.014 (ln BF) and 0.0031 (mu) from the gold. Full credit sits at about four
-times that noise.
+times that noise. The held-out sets were measured the same way and published as aggregates
+only (no task, no value): the site's private split, 12 refits under seed 2, at most 0.0105
+(ln BF) and 0.0009 (mu); the Kaggle-only private split, 24 refits under seeds 1 and 2, at most
+0.0154 and 0.0026; no refit outside the full-credit band
+(`task_sets/v2/robma_stability.private_*.aggregate.json`, 2026-11-08).
 
 The bands are sized for rounding, not approximation: a correct implementation
 matches to about 1e-5. Measured against a player that computes nothing (the pooled

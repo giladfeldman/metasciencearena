@@ -1,17 +1,21 @@
 """Scorer for p-curve-v1.
 
 Single verdict per task: the player emits one `evidential_value` boolean plus a
-`confidence` (and optionally `right_skew_p` / `flatness_p`). The scorer compares that
-boolean to the computed gold label and blends in a light calibration term on the
-confidence so a correct-but-unconfident (or wrong-but-overconfident) player is nudged.
+`confidence` (and optionally `right_skew_p` / `flatness_p`).
 
-primary = 0.85 * correct + 0.15 * calibration   (in [0,1])
-  correct      = 1.0 if evidential_value == gold else 0.0
-  calibration  = 1 - |confidence - correct|     (rewards confidence aligned with
-                 correctness: high confidence when right, low when wrong)
+primary = correct   (1.0 if evidential_value matches the computed gold, else 0.0)
 
-A perfectly-correct, fully-confident player scores 1.0; a deterministic tool that is
-always right with confidence 1.0 therefore scores 1.0 (the cross-validation oracle).
+Calibration is NOT part of `primary` (owner decision 2026-11-08, after the 2026-11-08
+scoring-validity consult: both seats found that folding stated confidence into the
+headline let confidence, not correctness, order players who were all right). The
+player's `confidence` is reported apart as a Brier score, (confidence - correct)^2,
+lower is better, read as the probability that the player's own verdict is correct.
+A missing or non-numeric confidence leaves the Brier score empty; it never changes
+`primary`.
+
+A verdict that is not a boolean (missing, null, a number) earns no credit: before v2 a
+missing `evidential_value` was read as false and scored 1.0 on every null set. The
+strings "true" / "false" are accepted as the booleans they spell.
 
 Findings categories (must match arena.yaml#error_categories):
   - evidential_missed      (major)  gold evidential, player said no-evidential (false negative)
@@ -26,34 +30,49 @@ from __future__ import annotations
 #: leaderboard row. Bump the suffix when the FORMULA changes; never when the code
 #: merely moves.
 #:
-#: primary = 0.85 * correct + 0.15 * calibration, on a single evidential_value
-#: boolean. calibration = 1 - |confidence - correct|.
-FORMULA_ID = "p-curve-ACC85-CAL15-v1"
-
-CORRECT_WEIGHT = 0.85
-CALIB_WEIGHT = 0.15
+#: v1 "p-curve-ACC85-CAL15-v1": 0.85 * correct + 0.15 * (1 - |confidence - correct|).
+#: v2: primary = correct alone; Brier reported apart; a non-boolean verdict scores 0.
+FORMULA_ID = "p-curve-ACC-v2"
 
 # Tolerance for the optional right_skew_p agreement diagnostic.
 RIGHT_SKEW_P_TOL = 0.05
 
 
+def _as_bool(v):
+    """A JSON boolean, or the string spelling of one; anything else is None."""
+    if isinstance(v, bool):
+        return v
+    if isinstance(v, str) and v.strip().lower() in ("true", "false"):
+        return v.strip().lower() == "true"
+    return None
+
+
+def _confidence(v):
+    """A stated probability in [0, 1], or None when absent or not a number."""
+    if isinstance(v, bool) or not isinstance(v, (int, float)):
+        return None
+    v = float(v)
+    return v if 0.0 <= v <= 1.0 else None
+
+
 def score(player_output: dict, ground_truth: dict) -> dict:
     gold = bool(ground_truth.get("evidential_value"))
-    predicted = bool(player_output.get("evidential_value"))
+    predicted = _as_bool(player_output.get("evidential_value"))
+    conf = _confidence(player_output.get("confidence"))
 
-    conf = player_output.get("confidence", 0.0)
-    try:
-        conf = float(conf)
-    except (TypeError, ValueError):
-        conf = 0.0
-    conf = min(max(conf, 0.0), 1.0)
-
-    correct = 1.0 if predicted == gold else 0.0
-    calibration = 1.0 - abs(conf - correct)
-    primary = CORRECT_WEIGHT * correct + CALIB_WEIGHT * calibration
+    correct = 1.0 if predicted is not None and predicted == gold else 0.0
+    primary = correct
+    brier = (conf - correct) ** 2 if conf is not None else None
 
     findings: list[dict] = []
-    if gold and not predicted:
+    if predicted is None:
+        findings.append({
+            "category": "evidential_missed" if gold else "evidential_false_alarm",
+            "anchor": {"task": "verdict"},
+            "correct_value": f"evidential_value={'true' if gold else 'false'}",
+            "evidence": "no boolean verdict",
+        })
+    elif gold and not predicted:
         findings.append({
             "category": "evidential_missed",
             "anchor": {"task": "verdict"},
@@ -70,7 +89,7 @@ def score(player_output: dict, ground_truth: dict) -> dict:
 
     breakdown = {
         "correct": correct,
-        "calibration": calibration,
+        "brier": brier,
         "predicted": predicted,
         "gold": gold,
         "confidence": conf,
@@ -79,10 +98,10 @@ def score(player_output: dict, ground_truth: dict) -> dict:
 
     # If the player reported its own right-skew p-value, record the absolute agreement
     # with the gold (computed) right_skew_p and whether it lands within tolerance
-    # (diagnostic only — does not affect primary).
+    # (diagnostic only -- does not affect primary; the prompt marks it optional).
     gold_p = ground_truth.get("right_skew_p")
     pred_p = player_output.get("right_skew_p")
-    if isinstance(gold_p, (int, float)) and isinstance(pred_p, (int, float)):
+    if isinstance(gold_p, (int, float)) and isinstance(pred_p, (int, float)) and not isinstance(pred_p, bool):
         abs_err = abs(float(pred_p) - float(gold_p))
         breakdown["right_skew_p_abs_err"] = abs_err
         breakdown["right_skew_p_agree"] = abs_err <= RIGHT_SKEW_P_TOL

@@ -45,3 +45,23 @@ nhst_with_es:
   - "The manipulation had an effect, {stat_str}, p {p_rel} {p}, {es_label} = {es}."
   - "As predicted, {stat_str}, p {p_rel} {p}, {es_label} = {es}, 95% CI [{ci_lo}, {ci_hi}]."
   - "This difference was reliable, {stat_str}, p {p_rel} {p}, {es_label} = {es}."
+
+# --- v7+ only (task set v7, 2026-11-12) --------------------------------------
+# NEUTRAL PROSE. Through v6 the prose around a truthful statistic asserted a
+# decision its own p could contradict ("Group differences were significant,
+# chi2(3) = 1.2, p = .75"), keyed "ok". Measured on v6 revealed: 9 such items.
+# v7 prose states no significance decision, so the key and the passage cannot
+# disagree. The v7 effect-size pools alternate (by running counter, never by
+# seed) between a form that prints its interval and one that does not.
+nhst_v7:
+  - "For the first comparison, t({df1}) = {value}, p {p_rel} {p}."
+  - "The omnibus test gave F({df1}, {df2}) = {value}, p {p_rel} {p}."
+  - "The correlation was r({df1}) = {value}, p {p_rel} {p}."
+  - "The association test gave chi2({df1}) = {value}, p {p_rel} {p}."
+effect_size_v7:
+  - "The effect was {es_label} = {es}, 95% CI [{ci_lo}, {ci_hi}]."
+  - "We report the effect as {es_label} = {es}."
+nhst_with_es_v7:
+  - "The test gave {stat_str}, p {p_rel} {p}, {es_label} = {es}."
+  - "We report {stat_str}, p {p_rel} {p}, {es_label} = {es}, 95% CI [{ci_lo}, {ci_hi}]."
+  - "For this comparison, {stat_str}, p {p_rel} {p}, {es_label} = {es}."

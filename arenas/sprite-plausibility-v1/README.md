@@ -46,16 +46,20 @@ whereas one just over the ceiling is impossible.
 
 ## Scoring
 
-`composite = detection_f1 × kind_accuracy × calibration`. Detection F1 is over
-flagged vs not-flagged across statistics; `kind_accuracy` is the fraction of
-correctly-flagged statistics given the right `issue_kind`; calibration is `1 - ECE`
-over confidences. Findings: `sprite_missed`, `sprite_false_alarm`, `kind_mislabel`.
+`composite = detection_f1 × kind_accuracy` (formula `sprite-plausibility-F1xKIND-v3`; v3, 2026-11-16: precision, recall and kind_accuracy are reported as n/a, not 1.0, when their denominator is empty, primary unchanged).
+Detection F1 is over flagged vs not-flagged across statistics; a flagged record for a
+stat_id the input does not contain counts as a false positive. `kind_accuracy` is the
+fraction of correctly-flagged statistics given the right `issue_kind`. An `issue_kind`
+on an unflagged record is not graded (the verdict is `flagged`). Stated confidence,
+read as the probability that the record's verdict is correct, is reported apart as a
+Brier score (lower is better) and never changes the composite. Findings:
+`sprite_missed`, `sprite_false_alarm`, `kind_mislabel`.
 
 ## Revealed vs private
 
 - **Revealed** (`--split revealed`, seed 0): published gold + full per-task results
   in the Open Benchmark, so developers can reproduce and audit scoring.
-- **Private** (`--split private`): secret seed (`task_sets/v1/.private_seed`) + any
+- **Private** (`--split private`): secret seed (`task_sets/<version>/.private_seed`; current task set v2) + any
   hand-curated real summary-stat tables under `_held_out/`; findings redacted, scores
   on the official leaderboard. Same tier matrix and impossibility-kind coverage as
   revealed — enforced by `python tools/check_parity.py sprite-plausibility-v1`.

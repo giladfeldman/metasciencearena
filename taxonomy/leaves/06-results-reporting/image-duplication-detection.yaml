@@ -13,12 +13,15 @@ description: |
   legitimately similar images (a loading control reused for the same experiment,
   a labelled zoom inset, technical replicates) are correctly left alone.
 
-  Every base image is procedurally generated — no image from any real article is
-  used — so each manipulation is injected on purpose with pixel-mask gold.
-  Scoring: pair-level precision/recall/F1, mask IoU on matched pairs, category
-  accuracy, clean-figure false-alarm rate, and a known-vs-new manipulation gap.
+  Two tracks. Synthetic: procedurally generated figures with each manipulation
+  injected on purpose. Real: figures from retracted PLOS ONE articles (CC BY,
+  credited, cropped and resized) with gold taken verbatim from the retraction
+  notice, plus no-known-issue controls.
+  Scoring: verdict accuracy, pair-level F1 and Bik-category accuracy per figure;
+  clean-figure false-alarm rate.
 
-  Design only. See docs/design/2026-09-arena-expansion/t7-image-duplication-design.md.
+  Draft: arenas/image-duplication-v1 (hackathon 4, 2026-11). Original design:
+  docs/design/2026-09-arena-expansion/t7-image-duplication-design.md.
 input_artifact: scientific_figure_set
 output_to_judge: list_of_image_integrity_records
 existing_solutions:
@@ -31,12 +34,13 @@ existing_solutions:
   - {id: biotampernet,           type: ai-model,       owner: third-party}
   - {id: human-image-sleuth,     type: human-baseline, owner: community}
 ground_truth_feasibility: high
-arena_status: design
+arena_status: draft
 scope_tier: B
 notes: |
-  Closes the TODO.md "Text / image integrity" gap ("image-duplication detection is
-  commercial-only (Imagetwin/Proofig) — open gap; document, don't build yet").
-  Gold feasibility is high only because inputs are synthetic; realism against real
-  figures is the open risk, measured without storing any article image (design §3.4).
+  Closes the TODO.md "Text / image integrity" gap (d-6c00ee note), now built as
+  arenas/image-duplication-v1. Gold is exact on the synthetic track; on the real
+  track it is only as complete as the retraction notice, and controls are
+  "no known issue" (PubPeer not checked). Real-track images are CC BY figures
+  committed with credit; article text and PDFs stay outside the repository.
   The two leading tools are cloud services, so private/sealed tasks cannot be sent
   to them without an agreement (design §8.3).

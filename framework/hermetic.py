@@ -56,12 +56,18 @@ subprocess inherits, while every test stayed green.
 WHAT IS VERIFIED AND WHAT IS NOT
 --------------------------------
 ``claude`` is verified end-to-end by nonce probe on claude-code 2.1.224
-(2026-08-19), in both directions. ``codex`` and ``cursor-agent`` profiles are
-built from their documented flags but their tool containment is **UNVERIFIED by
-nonce** — Codex was out of quota at the time. Each profile carries its own
-``verified`` field, ``framework audit`` reports it, and
-``player_instrument_label()`` marks an unverified profile in the published label
-rather than letting it read as hermetic.
+(2026-08-19), in both directions. ``codex`` was nonce-probed on codex-cli 0.162.1
+(2026-10-18, three arms; see the profile comment below). ``cursor-agent`` was
+MEASURED LEAKY (2026-08-19). Each profile carries its own ``verified`` field,
+``framework audit`` reports it, and ``player_instrument_label()`` marks an
+unverified profile in the published label rather than letting it read as hermetic.
+
+A probe verifies ONE CLI VERSION. The CLIs auto-update, so a record only says
+``verified`` when the version that ran is the version that was probed
+(``PROBED_CLI_VERSIONS``); a record of any other version carries
+``verified: false`` and a note "verified on <probed>; <ran> not re-verified"
+(d-cbcd0f, 2026-11-16: every power-review pretest record said verified on
+claude-code 2.1.224 while 2.1.316 ran).
 """
 from __future__ import annotations
 
@@ -90,6 +96,8 @@ __all__ = [
     "cli_version",
     "config_fingerprint",
     "player_instrument_label",
+    "PROBED_CLI_VERSIONS",
+    "verification_for",
     "takes_stdin_prompt",
     "needs_fresh_session",
     "prompt_goes_in_a_file",
@@ -314,6 +322,52 @@ HERMETIC_PROFILES: dict[str, HermeticProfile] = {
         verified_note="legacy route, superseded by agy; unverified",
     ),
 }
+
+#: The CLI version each ``verified=True`` profile was nonce-probed on. Kept OUTSIDE the
+#: dataclass on purpose: ``config_fingerprint`` hashes ``repr(profile)``, so a new field
+#: there would mint a new player version for every CLI player without any change to the
+#: containment itself. A re-probe on a new version updates this entry (and the profile's
+#: ``verified_note``) in the same commit as the probe result.
+PROBED_CLI_VERSIONS: dict[str, str] = {
+    "claude": "2.1.224",
+    "codex": "0.162.1",
+}
+
+_VERSION_RE = None
+
+
+def _version_number(text: str | None) -> str | None:
+    """``2.1.316 (Claude Code)`` / ``codex-cli 0.166.0`` -> ``2.1.316`` / ``0.166.0``."""
+    global _VERSION_RE
+    if not text:
+        return None
+    if _VERSION_RE is None:
+        import re
+        _VERSION_RE = re.compile(r"\d+\.\d+(?:\.\d+)*")
+    m = _VERSION_RE.search(str(text))
+    return m.group(0) if m else None
+
+
+def verification_for(binary: str, ran_version: str | None) -> tuple[bool, str]:
+    """``(verified, note)`` for one CLI at the version that actually ran.
+
+    ``verified`` is True only when the profile is verified AND the running version equals
+    the probed one. An unreadable running version is not a match: "we could not tell which
+    CLI ran" never reads as "the probed CLI ran".
+    """
+    name = normalise_binary(binary)
+    profile = HERMETIC_PROFILES.get(name)
+    if profile is None:
+        return False, "no profile"
+    if not profile.verified:
+        return False, profile.verified_note
+    probed = PROBED_CLI_VERSIONS.get(name)
+    ran = _version_number(ran_version)
+    if probed is not None and ran is not None and ran == probed:
+        return True, profile.verified_note
+    return False, (f"{profile.verified_note}; verified on {probed or 'an unrecorded version'}, "
+                   f"{ran or 'this unreadable version'} not re-verified")
+
 
 #: Binaries that are plain local tools, not agents: they take an input, produce
 #: an output, and have no capability to look around. They need no containment,
@@ -701,7 +755,7 @@ def player_instrument_label(model_id: str, binary: str, *,
         state = "UNCONTAINED"
     elif profile.flags_insufficient:
         state = "UNCONTAINED (flags measured insufficient)"
-    elif profile.verified:
+    elif verification_for(name, version if version != "unknown" else None)[0]:
         state = "hermetic"
     else:
         state = "hermetic-unverified"
@@ -740,6 +794,7 @@ CLI_ADAPTER_CLASSES: frozenset[str] = frozenset({
     "AntigravityCliAdapter",
     "AgenticContainerAdapter",
     "PowerReviewCliAdapter",  # SubprocessCliAdapter subclass (power-review players)
+    "ClaudeCliImageAdapter",  # SubprocessCliAdapter subclass (image-duplication players, Read-only)
 })
 
 
@@ -757,14 +812,18 @@ def record_containment(cli_command: Sequence[str] | None,
     if not is_agentic_cli(binary):
         return None
     profile = HERMETIC_PROFILES.get(binary)
+    ran = cli_version(binary)
+    verified, note = verification_for(binary, ran)
     return {
         "profile_version": PROFILE_VERSION,
         "cli": binary,
-        "cli_version": cli_version(binary),
+        "cli_version": ran,
         "allow_tools": list(allow_tools),
-        "verified": bool(profile and profile.verified),
+        # Bound to the version that ran (d-cbcd0f): a probe of 2.1.224 says nothing
+        # about 2.1.316.
+        "verified": verified,
         "flags_insufficient": bool(profile and profile.flags_insufficient),
-        "verified_note": profile.verified_note if profile else "no profile",
+        "verified_note": note,
         "fingerprint": config_fingerprint(binary, allow_tools=allow_tools),
     }
 

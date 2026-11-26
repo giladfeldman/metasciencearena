@@ -201,4 +201,34 @@ def test_all_error_categories_emittable():
     s = scorer.score(out, gt_present)
     emitted.update(f["category"] for f in s["findings"])
 
-    assert {"prereg_missed", "prereg_false_alarm", "platform_mislabel", "field_wrong"} <= emitted
+    # link_wrong: right everything but the link.
+    out = _oracle_output(gt_present)
+    out["link"] = "https://osf.io/zzzzz/"
+    emitted.update(f["category"] for f in scorer.score(out, gt_present)["findings"])
+
+    assert {"prereg_missed", "prereg_false_alarm", "platform_mislabel", "field_wrong", "link_wrong"} <= emitted
+
+
+def test_confidence_never_scales_a_correct_answer():
+    """v2 (d-054083): v1 scored a correct answer at its stated confidence."""
+    _, gt = _first_with(lambda g: g["prereg_found"] is True)
+    for conf in (1.0, 0.6, 0.0):
+        assert scorer.score(_oracle_output(gt, confidence=conf), gt)["primary"] == 1.0
+    assert scorer.score(_oracle_output(gt, confidence=0.6), gt)["breakdown"]["brier"] == (0.6 - 1.0) ** 2
+
+
+def test_the_canonical_link_is_graded():
+    """v2 (d-054083): the prompt demands the canonical URL with any view_only token dropped."""
+    t = next(t for t in generator.generate("v1", seed=0) if "view_only=" in t["input"]["text"])
+    gt = generator.ground_truth(t["task_id"])
+    import re
+    view_only = re.search(r"https://osf\.io/\w+/\?view_only=\w+", t["input"]["text"]).group(0)
+    out = _oracle_output(gt)
+    out["link"] = view_only
+    assert scorer.score(out, gt)["primary"] == 0.0
+    out["link"] = " " + gt["link"].upper().rstrip("/") + " "
+    assert scorer.score(out, gt)["primary"] == 1.0
+    _, gt_doi = _first_with(lambda g: "10.17605" in (g["link"] or ""))
+    out = _oracle_output(gt_doi)
+    out["link"] = "https://osf.io/" + gt_doi["link"].rsplit("/", 1)[1].lower() + "/"
+    assert scorer.score(out, gt_doi)["primary"] == 1.0

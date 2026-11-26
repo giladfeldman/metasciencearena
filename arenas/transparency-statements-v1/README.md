@@ -6,7 +6,7 @@ statements (present/absent + text), and open-practices availability for
 **data / code / materials / preregistration**, distinguishing a *real repository
 link* from an *"available on request"* non-statement and from a *placeholder/broken
 URL* presented as a repo. Mirrors
-[metacheck](https://github.com/quest-bih/metacheck)'s `coi_check`, `funding_check`,
+[metacheck](https://github.com/scienceverse/metacheck)'s `coi_check`, `funding_check`,
 `open_practices` and `all_urls` modules.
 
 This arena is built on Meta Science Arena's revealed/private dual-benchmark framework
@@ -46,13 +46,20 @@ statement or a fake/on-request link **is**.
 
 ## Scoring
 
-`composite = field_accuracy × url_judgement × calibration`.
-`field_accuracy` is macro accuracy over the present/absent (and on_request) flags
-across the six fields; `field_f1` is statement-present-vs-absent F1 (the T2 trap
-punishes false positives here); `url_judgement` is the fraction of URL
-availability claims judged correctly (real repo vs on-request/placeholder);
-calibration is `1 - ECE` over the player's confidence. Findings:
-`statement_missed`, `statement_false_positive`, `url_misjudged`.
+`composite = field_accuracy × url_judgement` (formula `transparency-statements-FIELDxURL-TXT-v3`; v3, 2026-11-16: precision, recall and url_judgement are reported as n/a, not 1.0, when their denominator is empty).
+`field_accuracy` is the fraction of the six fields answered right: the present/absent
+(and on_request) flags, and the text the prompt asks for. For coi/funding that is the
+copied statement (it must share a run of characters with the manuscript's statement
+at least half their union, whitespace and case ignored, so a fragment or a
+whole-paragraph quote is not a copy; an absent statement must be ""). For
+data/code/materials/prereg it is the quoted url (equal after trimming, case, scheme,
+a leading "www." and the "dx." of dx.doi.org; none quoted means null).
+`field_f1` is statement-present-vs-absent F1 (the T2 trap punishes false positives
+here); `url_judgement` is the fraction of URL availability claims judged correctly
+(real repo vs on-request/placeholder). Stated confidence is reported apart as a Brier
+score over the six fields (lower is better) and never changes the composite. Findings:
+`statement_missed`, `statement_false_positive`, `url_misjudged`, `statement_misquoted`,
+`url_misquoted`.
 
 ## Revealed vs private
 

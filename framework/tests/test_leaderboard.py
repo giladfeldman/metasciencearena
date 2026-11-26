@@ -130,3 +130,51 @@ def test_aggregate_symmetric_all_ranked():
     assert all(r["bucket"] == "ranked" for r in rows)
     assert all(r["n_missing"] == 0 for r in rows)
     assert all(r["n_common"] == 2 for r in rows)
+
+
+# d-224cd8 (class K7, third engine): a PARTIAL player is averaged over its own scored records.
+# This engine averaged it over the common set only, so a player disjoint from the field showed
+# 0.0 while players-index.json (player-means.mjs) and the arena page published its real mean.
+def test_partial_disjoint_player_keeps_its_own_records_mean():
+    records = [
+        _record("a", 1.0, "t0"), _record("a", 0.5, "t1"),
+        _record("b", 0.25, "t0"), _record("b", 0.25, "t1"),
+        _record("d", 0.9, "x1"), _record("d", 0.7, "x2"),
+    ]
+    d = next(r for r in aggregate(records) if r["player_id"] == "d")
+    assert d["bucket"] == "partial"
+    assert abs(d["primary_mean"] - 0.8) < 1e-9
+    assert d["primary_mean_basis"] == "own_records"
+    a = next(r for r in aggregate(records) if r["player_id"] == "a")
+    assert a["primary_mean_basis"] == "common_set"
+
+
+# d-61aac7: a tiered task set has no pooled board. The CLI pooled every tier into one mean.
+def test_tiered_leaderboard_renders_one_table_per_tier_and_never_a_pooled_mean():
+    from framework.leaderboard import render_tiered_leaderboard
+
+    tier_index = {"s1": {"tier": "synthetic", "split": "public"}, "s2": {"tier": "synthetic", "split": "public"},
+                  "r1": {"tier": "real", "split": "public"}, "q1": {"tier": "unscored", "split": "public"}}
+    decl = {"synthetic": {"label": "Synthetic", "score_label": "Accuracy"},
+            "real": {"label": "Real", "score_label": "Agreement"},
+            "unscored": {"label": "Unscored", "score_label": None, "note": "judged by bars"}}
+    records = [
+        _record("a", 1.0, "s1"), _record("a", 1.0, "s2"), _record("a", 0.0, "r1"), _record("a", 0.3, "q1"),
+        _record("b", 0.5, "s1"), _record("b", 0.5, "s2"), _record("b", 1.0, "r1"), _record("b", 0.3, "q1"),
+    ]
+    md = render_tiered_leaderboard(records, tier_index, decl)
+    assert "## Synthetic" in md and "## Real" in md and "## Unscored" in md
+    assert "| a |" in md
+    assert "1.000 ± 0.000" in md        # a on synthetic
+    assert "0.667" not in md            # the pooled mean of a over s1,s2,r1 never appears
+    assert "No score is shown" in md
+
+
+def test_tiered_leaderboard_refuses_a_record_outside_the_tier_index():
+    import pytest
+
+    from framework.leaderboard import render_tiered_leaderboard
+
+    with pytest.raises(ValueError, match="not in the tier index"):
+        render_tiered_leaderboard([_record("a", 1.0, "zz")], {"s1": {"tier": "t", "split": "public"}},
+                                  {"t": {"label": "T", "score_label": "S"}})

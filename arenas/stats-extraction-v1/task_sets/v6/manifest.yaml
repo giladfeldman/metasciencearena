@@ -1,0 +1,28 @@
+version: v6
+seed: 0
+released_on: "2026-11-07"
+n_tasks: 36       # 6 tiers x 3 densities x 2 = 36 (revealed, seed 0), same matrix as v1-v5.
+generator_signature: |
+  task_set_version=v6, seed=0, n_per_cell=2, densities=[1,2,3], tiers=[1..6]
+notes: |
+  v6 exists for two reasons, both measured.
+
+  1. A NEW SECRET. v2-v5 private task ids end in sha256(seed)[:8]. The private
+     seed is 9 digits, so every candidate can be hashed in about 38 minutes on
+     one core, and the v5 private ids are served by the live site (d-c7642f,
+     d-a13705). From v6 the private tag is the constant `private<version>`
+     (`generator._seed_tag`), and v6 has its own fresh seed in the gitignored
+     `.private_seed`. Checked: neither the seed nor its first six digits appears
+     anywhere in the generated tasks or gold of either split.
+
+  2. MATCHED SPLITS. Through v5 the item kind and the number of items per slot
+     were drawn from the seed, so the revealed and private splits were made of
+     different things. v6 plans slots by index (`generator._slot_plan_v6`).
+     NHST-only recall ceiling with the real seeds:
+       v5  revealed 0.6516  private 0.6901   (the recorded gap, reproduced)
+       v6  revealed 0.6508  private 0.6508
+     Per-tier nhst/all counts are identical on both v6 splits.
+
+  Unchanged: v5's printed-claim checks all pass on v6, the deception taxonomy is
+  24 items across 8 kinds with 15 `inconsistent`, and v1-v5 still reproduce
+  their committed gold. 162 gold items (v5: 163). Not comparable with v5.

@@ -19,7 +19,9 @@ from pathlib import Path
 
 ARENA_DIR = Path(__file__).resolve().parents[1]
 SA_ROOT = ARENA_DIR.parents[1]
-OUT_PATH = ARENA_DIR / "task_sets" / "v1" / "_ground_truth.json"
+#: Task set from argv[1] (default v1, the original behaviour).
+VERSION = sys.argv[1] if len(sys.argv) > 1 else "v1"
+OUT_PATH = ARENA_DIR / "task_sets" / VERSION / "_ground_truth.json"
 
 sys.path.insert(0, str(SA_ROOT))
 sys.path.insert(0, str(ARENA_DIR))
@@ -39,8 +41,11 @@ from framework.holdout import redact_ground_truth_entry  # noqa: E402
 
 def main() -> None:
     entries: dict[str, dict] = {}
-    for split, seed in (("revealed", 0), ("private", 1)):
-        for env in generator.generate("v1", seed, split):
+    # v2 dumps the revealed split only: a held-out task's id, inputs and dataset path
+    # never go into a tracked file (v1's dump is left as it was).
+    splits = (("revealed", 0), ("private", 1)) if VERSION == "v1" else (("revealed", 0),)
+    for split, seed in splits:
+        for env in generator.generate(VERSION, seed, split):
             gt = generator.ground_truth(env["task_id"])
             # `gold_statistics` is the answer key; holdout.py strips any field
             # whose name starts with "gold" for held-out tasks.

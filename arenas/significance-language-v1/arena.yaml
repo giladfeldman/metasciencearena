@@ -36,13 +36,13 @@ error_categories:
     description: A correctly-localised flag was given the wrong category (e.g. spin labelled as marginal_significance).
     severity: minor
 display_columns:
-  - {id: composite,          source: score.primary,                     label: Composite,    description: "The headline score (higher is better) for catching misleading interpretive language — calling a non-significant result 'marginally significant', or spinning a weak finding as strong. It multiplies how well it locates the offending phrases by whether its confidence is honest, so weakness in either drags it down (formula: span_f1 × calibration).", direction: higher, format: f3, primary: true}
+  - {id: composite,          source: score.primary,                     label: Composite,    description: "The headline score (higher is better) for catching misleading interpretive language — calling a non-significant result 'marginally significant', or spinning a weak finding as strong. It multiplies how well it locates the offending phrases (by the text it quotes) by whether it names the right problem category, so weakness in either drags it down (formula: span_f1 × category_accuracy). Stated confidence is reported apart, in the Brier column.", direction: higher, format: f3, primary: true}
   - {id: f1,                 source: score.breakdown.f1,                label: Span F1,      description: "How well the player pinpointed the problem phrases in the text — balancing catching the real ones against flagging legitimate, careful wording. Innocent hedging is designed to tempt false alarms here.", direction: higher, format: f2, primary: false}
   - {id: category_accuracy,  source: score.breakdown.category_accuracy, label: Category acc., description: "Of the phrases it correctly located, the fraction it labelled with the right kind of problem (e.g. marginal-significance vs spin).", direction: higher, format: f2, primary: false}
-  - {id: calibration,        source: score.breakdown.calibration,       label: Calibration,  description: "How honest the player's confidence is — a well-calibrated player that says it is 90% sure is right about 90% of the time. It punishes confidently-wrong calls.", direction: higher, format: f2, primary: false}
+  - {id: brier,         source: score.breakdown.brier,         label: Brier,         description: "How honest the player's confidence is, as a Brier score: the squared gap between its stated confidence (read as the probability that each verdict is right) and whether it was right. Lower is better: 0 is confident and always right, 0.25 is always saying 50%. Reported apart since 2026-11-11; it never changes the headline score.", direction: lower, format: f3, primary: false}
 tier_pivot:
   axis: tier
-  composite_formula: "span_f1 × calibration"
+  composite_formula: "span_f1 × category_accuracy"
   values:
     - {value: 1, label: T1, sub: clean-simple}
     - {value: 2, label: T2, sub: controls-only-trap}
@@ -50,3 +50,17 @@ tier_pivot:
     - {value: 4, label: T4, sub: subtle-lookalike}
     - {value: 5, label: T5, sub: multi-mistake}
     - {value: 6, label: T6, sub: full-composition}
+
+# Pass bars: this arena was scored before the pass-bar rule (2026-10-14). Owner decision 2026-11-12 (d-a09e3f): a named exemption
+# (framework/pass_bars.py EXEMPT) plus the post-hoc bars below. They were written AFTER scores
+# existed, so they are exploratory: never reported as a pre-declared or confirmatory pass.
+pass_bars_exploratory:
+  status: "post-hoc exploratory - written 2026-11-12 after scores existed; not a pre-declaration"
+  population: "revealed split; every scored player of the current task set"
+  beats_no_effort:
+    definition: "the player's mean primary score exceeds the highest no-effort strategy's mean (the validity probe's TRIVIAL strategies, framework/validity.py) by at least min_margin"
+    min_margin: 0.10
+    if_no_probe: "not evaluable while the arena is in PROBE_PENDING (framework/tests/test_scoring_validity.py); reported as not evaluated, never as a pass"
+  answer_rate:
+    definition: "share of tasks with a scoreable answer (schema-valid, not an error)"
+    min: 0.90

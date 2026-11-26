@@ -133,6 +133,22 @@ def inference_config(entry: dict) -> dict | None:
     return cfg or None
 
 
+#: Registry keys that set a reasoning effort OUTSIDE the openai_* request body (2026-11-07).
+#: They are part of rule B's shape -- two efforts of one model are two instruments, never a
+#: split -- but deliberately NOT of `inference_config`, whose digest is stamped on records:
+#: adding them there would give new runs of an existing instrument a digest its earlier
+#: records lack, which `audit_records` reports as one name covering two instruments.
+EFFORT_KEYS = ("anthropic_effort", "codex_effort")
+
+
+def declared_effort(entry: dict) -> str | None:
+    """The effort an entry sets through a non-openai key, or None."""
+    for k in EFFORT_KEYS:
+        if entry.get(k) is not None:
+            return f"{k}={entry[k]}"
+    return None
+
+
 def canonical_json(cfg: dict | None) -> str:
     """Stable text for a config, so two equal configs hash equal.
 
@@ -245,7 +261,8 @@ def audit_registry(entries: list[dict]) -> list[str]:
                 f"characters, over the {INSTRUMENT_MAX_LEN}-character bound.")
             continue
         by_instrument.setdefault(inst, []).append(e)
-        shape = (e.get("player_version"), _declared_settings(e), e.get("adapter_class"))
+        shape = (e.get("player_version"), _declared_settings(e),
+                 e.get("adapter_class"), declared_effort(e))
         by_shape.setdefault(shape, []).append(e)
 
     for inst, group in sorted(by_instrument.items()):

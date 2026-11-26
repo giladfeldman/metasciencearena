@@ -1,0 +1,19 @@
+version: v2
+seed: 0
+released_on: "2026-11-08"
+n_tasks: 15       # T1:3 + T2:3 + T3:2 + T4:2 + T5:3 + T6:2 (2 issue kinds), same matrix as v1
+generator_signature: |
+  task_set_version=v2, revealed_seed=0, issue_kinds=2, tiers=[1..6]
+notes: |
+  v2 pairs the same generator with a corrected prompt
+  (players/prompts/sprite_plausibility_v2.txt). v1's prompt stated the population
+  variance bound (hi - m)(m - lo), while the data report the SAMPLE SD and the key
+  uses the sample bound n/(n-1)(hi - m)(m - lo), so a player that followed v1's
+  prompt exactly was marked wrong on some achievable controls (d-052fb3). The v2
+  prompt states the sample bound, the rounding interval of the reported values, and
+  what confidence means. The datasets are new draws (the generator seeds on the task
+  set version), not v1's.
+
+  The private split uses a new secret seed in task_sets/v2/.private_seed
+  (gitignored, 18 digits, created by the owner 2026-11-08, backed up with the
+  others). Gold is regenerated from the seed, as in v1.

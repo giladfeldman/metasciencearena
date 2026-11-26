@@ -1,3 +1,16 @@
+## 2026-11-16 — debt-100 text stream
+- formula `open-practices-repro-F1xKIND-v3`: precision, recall and kind_accuracy: a component whose denominator is empty is reported as n/a (None), not 1.0; a clean task left unflagged is still a correct true negative, so primary is unchanged and no stored score moves (d-c011d5, d-e13da3). Test: `tests/test_zero_denominator_components.py`.
+
+## 2026-11-11 — formula open-practices-repro-F1xKIND-v2 (debt-radar; d-76d165, d-054083)
+- Calibration (1 - ECE) out of the composite; confidence reported apart as a Brier score.
+- A flag for a file the repository does not contain is a false positive. Tests: `test_overconfident_errors_show_in_brier_not_primary`, `test_phantom_flag_lowers_a_perfect_answer`.
+- Declared rescore (`scripts/rescore_formula.py`; run_ids kept, each record's `instrument.rescore` names the previous formula and score, previous files in `runs/v1/_archive/2026-11-11-replaced/`; public records only, held-out records keep their stored score). Consult: `docs/consults/2026-11-11-scoring-batch/` (tier 2, Sonnet). Task set v1: 240 records, 12 players (4 errored kept), mean of player means 0.6892 -> 0.7359; 4 players change rank.
+- Declared rescore (`scripts/rescore_formula.py`; run_ids kept, each record's `instrument.rescore` names the previous formula and score, previous files in `runs/v2/_archive/2026-11-11-replaced/`; public records only, held-out records keep their stored score). Consult: `docs/consults/2026-11-11-scoring-batch/` (tier 2, Sonnet). Task set v2: 540 records, 27 players (6 errored kept), mean of player means 0.8235 -> 0.8938; 19 players change rank.
+
+## 2026-11-08 — an unrequested extra key no longer voids an answer (d-123688)
+- The answer format no longer rejects an extra key on the answer object or on a record (`additionalProperties: false` removed at those two levels; maps whose keys the prompt lists stay strict). No prompt forbade extra keys, so a correct answer with a `note` scored 0 (Sonnet 5.5, tier-3 consult). Test: `framework/tests/test_scoring_validity.py::test_an_unrequested_extra_key_does_not_zero_a_correct_answer`.
+- Stored answers affected: 3 records were zeroed for extra keys; 2 (v2) also miss the required `records` and stay 0; 1 (v1, claude-opus-5-repro, or-t3-0-s0, a stray empty key) cannot be re-graded because neither its output nor its raw reply was kept (recorded 2026-09-01). It keeps its 0.
+
 ## Catalog custody (2026-09-27) — no new task set; v1's pool leaves the public catalog
 
 - **Why.** v2 stopped *generating* tasks around the real personal directory, but

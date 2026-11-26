@@ -3,7 +3,6 @@
   "title": "effect-size-conversion-v1 player output",
   "description": "The result of one effect-size conversion: the converted value in the target metric plus a confidence. Optional `formula`/`note` strings may document the identity used; omit them (do not send null) when unused.",
   "type": "object",
-  "additionalProperties": false,
   "required": ["converted", "confidence"],
   "properties": {
     "converted": {"type": "number", "description": "The value converted into the target metric."},

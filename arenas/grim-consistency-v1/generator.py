@@ -43,6 +43,7 @@ from __future__ import annotations
 import hashlib
 import random
 import statistics
+from decimal import ROUND_HALF_DOWN, ROUND_HALF_UP, Decimal
 from pathlib import Path
 
 import yaml
@@ -82,6 +83,22 @@ def _seed_int(*parts) -> int:
 # --------------------------------------------------------------------------- #
 # GRIM mathematics (the same check the gold is verified against).
 # --------------------------------------------------------------------------- #
+def _rounds_to(exact: Decimal, reported: float, decimals: int) -> bool:
+    """True iff the exact value, rounded to `decimals`, can be printed as `reported`.
+
+    An exact half may be rounded either way (scrutiny's default ``rounding =
+    "up_or_down"``): a value is impossible only if NO rounding convention prints it.
+    Before 2026-11-08 this compared Python floats with ``round()``, which rounds an
+    exactly representable half to even (26/32 = 81.25 -> 81.2) and an inexact one by
+    its binary error (167/40 = 4.175 -> 4.17), so the key called 81.3 % at n = 32 and
+    5.13 at n = 32 impossible although conventional rounding prints both (found by the
+    multi-seed literal-player check; scrutiny 0.6 grim() agrees they are consistent).
+    """
+    q = Decimal(1).scaleb(-decimals)
+    target = Decimal(repr(float(reported))).quantize(q, rounding=ROUND_HALF_UP)
+    return any(exact.quantize(q, rounding=r) == target for r in (ROUND_HALF_UP, ROUND_HALF_DOWN))
+
+
 def grim_consistent(mean: float, n: int, n_items: int, decimals: int,
                     scale_min: int, scale_max: int) -> bool:
     """True iff `mean` (reported to `decimals` dp) is GRIM-consistent.
@@ -91,7 +108,8 @@ def grim_consistent(mean: float, n: int, n_items: int, decimals: int,
     equals total/N for some integer `total` (the sum of all N responses) and sits on
     a 1/N granularity grid. The reported value is GRIM-consistent iff some integer
     total in the achievable range rounds (to the reported number of decimals) to the
-    reported mean — exactly what `scrutiny::grim()` checks.
+    reported mean — what `scrutiny::grim()` checks with its default
+    up-or-down rounding of exact halves (see `_rounds_to`).
 
     (n_items is kept in the signature for input-schema parity and is always 1 in
     this arena; it widens the per-response integer range but never the mean's
@@ -101,10 +119,7 @@ def grim_consistent(mean: float, n: int, n_items: int, decimals: int,
     b = n_items * scale_max  # max achievable response value
     lo = n * a               # total at the floor
     hi = n * b               # total at the ceiling
-    for total in range(lo, hi + 1):
-        if round(total / n, decimals) == round(mean, decimals):
-            return True
-    return False
+    return any(_rounds_to(Decimal(total) / Decimal(n), mean, decimals) for total in range(lo, hi + 1))
 
 
 def grim_percent_consistent(pct: float, n: int, decimals: int) -> bool:
@@ -115,10 +130,7 @@ def grim_percent_consistent(pct: float, n: int, decimals: int) -> bool:
     `scrutiny::grim(percent = TRUE)` checks. Verified against scrutiny 0.6.1
     (2026-08-04): at n=63, "42.9" is consistent (27/63=42.857) and "43.0" is not.
     """
-    for k in range(0, n + 1):
-        if round(k / n * 100.0, decimals) == round(pct, decimals):
-            return True
-    return False
+    return any(_rounds_to(Decimal(100 * k) / Decimal(n), pct, decimals) for k in range(0, n + 1))
 
 
 # --------------------------------------------------------------------------- #

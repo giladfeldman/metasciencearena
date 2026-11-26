@@ -37,15 +37,18 @@ error_categories:
   - id: field_wrong
     description: An extracted field (hypotheses / design / sample_size / analysis_plan) poorly matches the gold registration content.
     severity: minor
+  - id: link_wrong
+    description: The prereg was detected but the link reported is not the canonical registration URL — e.g. the anonymised view-only OSF link kept instead of osf.io/<id>, or a different registration.
+    severity: minor
 display_columns:
-  - {id: composite,     source: score.primary,                 label: Composite,     description: "The headline score (higher is better) for finding and reading a study's preregistration. It multiplies four skills — noticing a prereg is present, naming the right platform, extracting its details, and being honestly confident — so weakness in any one drags it down (formula: detection × platform_acc × field_f1 × calibration).", direction: higher, format: f3, primary: true}
+  - {id: composite,     source: score.primary,                 label: Composite,     description: "The headline score (higher is better) for finding and reading a study's preregistration. It multiplies four skills — noticing a prereg is present, naming the right platform, giving its canonical link, and extracting its details — so weakness in any one drags it down (formula: detection × platform_acc × link_acc × field_f1). Stated confidence is reported apart, in the Brier column.", direction: higher, format: f3, primary: true}
   - {id: detection,     source: score.breakdown.detection,     label: Detection,     description: "Whether the player correctly judged if the text actually has a preregistration (1.0 = right). Some excerpts merely discuss prereg as a concept, which tempts false alarms here.", direction: higher, format: f2, primary: false}
   - {id: platform_acc,  source: score.breakdown.platform_acc,  label: Platform acc., description: "When a prereg is present, whether the player named the right registry it lives on (OSF vs AsPredicted).", direction: higher, format: f2, primary: false}
   - {id: field_f1,      source: score.breakdown.field_f1,      label: Field F1,      description: "How well the player's extracted fields (hypotheses, design, sample size, analysis plan) overlap the real registration content.", direction: higher, format: f2, primary: false}
-  - {id: calibration,   source: score.breakdown.calibration,   label: Calibration,   description: "How honest the player's confidence is — a well-calibrated player that says it is 90% sure is right about 90% of the time. It punishes confidently-wrong calls.", direction: higher, format: f2, primary: false}
+  - {id: brier,         source: score.breakdown.brier,         label: Brier,         description: "How honest the player's confidence is, as a Brier score: the squared gap between its stated confidence (read as the probability that each verdict is right) and whether it was right. Lower is better: 0 is confident and always right, 0.25 is always saying 50%. Reported apart since 2026-11-11; it never changes the headline score.", direction: lower, format: f3, primary: false}
 tier_pivot:
   axis: tier
-  composite_formula: "detection × platform_acc × field_f1 × calibration"
+  composite_formula: "detection × platform_acc × link_acc × field_f1"
   values:
     - {value: 1, label: T1, sub: clean-structured}
     - {value: 2, label: T2, sub: decoy-trap}
@@ -53,3 +56,17 @@ tier_pivot:
     - {value: 4, label: T4, sub: plaintext-subtle}
     - {value: 5, label: T5, sub: multi-mistake}
     - {value: 6, label: T6, sub: full-composition}
+
+# Pass bars: this arena was scored before the pass-bar rule (2026-10-14). Owner decision 2026-11-12 (d-a09e3f): a named exemption
+# (framework/pass_bars.py EXEMPT) plus the post-hoc bars below. They were written AFTER scores
+# existed, so they are exploratory: never reported as a pre-declared or confirmatory pass.
+pass_bars_exploratory:
+  status: "post-hoc exploratory - written 2026-11-12 after scores existed; not a pre-declaration"
+  population: "revealed split; every scored player of the current task set"
+  beats_no_effort:
+    definition: "the player's mean primary score exceeds the highest no-effort strategy's mean (the validity probe's TRIVIAL strategies, framework/validity.py) by at least min_margin"
+    min_margin: 0.10
+    if_no_probe: "not evaluable while the arena is in PROBE_PENDING (framework/tests/test_scoring_validity.py); reported as not evaluated, never as a pass"
+  answer_rate:
+    definition: "share of tasks with a scoreable answer (schema-valid, not an error)"
+    min: 0.90

@@ -83,7 +83,7 @@ def _assemble(task_id, tier, dims_modes, rng, split, visibility,
 
 #: Task-set versions this generator knows. An unknown one is refused rather than
 #: silently generated under v1's rules.
-KNOWN_TASK_SET_VERSIONS = ("v1", "v2")
+KNOWN_TASK_SET_VERSIONS = ("v1", "v2", "v3")
 
 
 def _task_id(task_set_version: str, tier: int, idx: int, seed: int, split: str) -> str:
@@ -103,6 +103,9 @@ def generate(task_set_version: str, seed: int, split: str = "revealed"):
         raise ValueError(f"prereg-deviation-v1 has no task set {task_set_version!r}; "
                          f"known: {KNOWN_TASK_SET_VERSIONS}")
     visibility = "public" if split == "revealed" else "held_out"
+    if task_set_version == "v3":
+        yield from _generate_v3(seed, split, visibility)
+        return
     dims = _load_dimensions()
     n = len(dims)
 
@@ -143,6 +146,28 @@ def generate(task_set_version: str, seed: int, split: str = "revealed"):
     for k in range(2):
         modes = [(d, _T6_MODE_CYCLE[(j + k) % len(_T6_MODE_CYCLE)]) for j, d in enumerate(dims)]
         yield emit(6, k, modes)
+
+
+def _generate_v3(seed: int, split: str, visibility: str):
+    """Task set v3: narrative preregistration / short-paper pairs (generator_v3.py)."""
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("pd_generator_v3", ARENA_DIR / "generator_v3.py")
+    g3 = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(g3)
+    studies = g3.load_studies()
+    for i in range(g3.N_TASKS):
+        inp, gold, difficulty = g3.build_task(i, seed, studies)
+        tid = _task_id("v3", difficulty["tier"], i, seed, split)
+        _GROUND_TRUTH_CACHE[tid] = gold
+        yield {
+            "task_id": tid,
+            "arena_id": "prereg-deviation-v1",
+            "task_set_version": "v3",
+            "split": split,
+            "visibility": visibility,
+            "difficulty": difficulty,
+            "input": inp,
+        }
 
 
 def ground_truth(task_id: str) -> dict:

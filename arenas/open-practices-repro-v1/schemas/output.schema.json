@@ -3,14 +3,12 @@
   "title": "open-practices-repro-v1 player output",
   "description": "Per-target reproducibility judgements over the mocked repository.",
   "type": "object",
-  "additionalProperties": false,
   "required": ["records"],
   "properties": {
     "records": {
       "type": "array",
       "items": {
         "type": "object",
-        "additionalProperties": false,
         "required": ["target", "flagged", "confidence"],
         "properties": {
           "target": {"type": "string", "description": "A file name (one of input.files[].name) or the repo_url (for a broken_link defect)."},

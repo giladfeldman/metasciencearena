@@ -1,0 +1,91 @@
+{
+  "arena_id": "stats-extraction-v1",
+  "task_set": "v7",
+  "evaluated": "2026-11-22T10:44:43+00:00",
+  "attestation": "self-attested: written by the operator's own instrument run; the fingerprint shows the bars and the code it covers are unchanged since, not that the run took place. Re-run `python -m framework.pass_bars <arena> <task set> --instrument` to check it.",
+  "bars_sha256": "63cf19b6643adb0faaa37256a6b499add9d38c72f39974158e217a6c2464ca7b",
+  "public_files": {
+    "arenas/stats-extraction-v1/generator.py": "7d514797c4d1f7fcae0546a4474c19afcfdfe0385764e75a0f4849a77f270ce5",
+    "arenas/stats-extraction-v1/scorer.py": "4491a887326199ce62423a88c39a8984c9fd3fb2d89d88370d62d2e40a86a7c5",
+    "arenas/stats-extraction-v1/task_sets/v7/manifest.yaml": "9c3f4bd6af1569973b1c61a99979c44b53a928d24cd6fbdd9cb9471aaf41dea2",
+    "arenas/stats-extraction-v1/tests/test_task_set_v7.py": "233e4401a80a434f6a05214d2ff1c1bbeaea17be7d7dcd072b0c16f876a7f3d4",
+    "arenas/stats-extraction-v1/tests/test_v7_empty_denominator.py": "3fc0601f2d7176fc872144374c2deb63965103fa2b153ac4f2785648c6c5c806",
+    "arenas/stats-extraction-v1/validity_probe.py": "f528fcbcba4e0c8b68f3bbe7a48d62ab575e0082d9538404ef3ebe0aaa2fa1ff",
+    "framework/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "framework/audit.py": "786b7c01445b75f764fc8ee62ba516d76a9926ece005757ad058907d66d3742c",
+    "framework/discovery.py": "9633e42048583bd677aa5c614813c35cc028658811b75462285decda93e6de79",
+    "framework/export_kaggle.py": "09a163f3ce3b5223395a17ce36dbe638c0e6611455e2e52f52e93c49bc495a27",
+    "framework/holdout.py": "610ee3c20d4cf493be80e2fc1c050660807e733764cb90969f988b5bab8995b3",
+    "framework/kaggle_replay.py": "43cf529242a54bfd6725410dbce0552506ad0ad7b7221fdaaabadcbaedf0ff9d",
+    "framework/pass_bars.py": "851228da338b7f1398fc09e3d333738643e6869c7a535921c9a3a60049a889f6",
+    "framework/paths.py": "77e370de35b9572be0a8e827e69b251633bc35b77ee017d0e26f01e679439d02",
+    "framework/rescore.py": "7b34f775f141247e4101d543ce59d22eb4cf7ec47d68bebb0dfc7c71aa0721f6",
+    "framework/runner.py": "6592ca017f7c4bd8acc92c59099f3f5378bd8415f68453224a040db1dc2ab468",
+    "framework/scoring/dispatch.py": "169acf632bcc96f5a5d8a44dddcebd13aaf7035c5539ab4070d2428ae2c9ab5e",
+    "framework/tests/test_scoring_validity.py": "08434970e7fd9de97ad6854b767b786924a046dd52a7c885098659ce6003fbca",
+    "framework/validity.py": "3ef28e33d8b12fd94a5f9a0908da818f8a3537cffe5fa7f87f94fce8a11d19e5"
+  },
+  "withheld_file_count": 3,
+  "rows": [
+    {
+      "bar": "reference_answer",
+      "unit": "instrument",
+      "verdict": "PASS",
+      "detail": "framework/tests/test_scoring_validity.py::test_oracle_scores_one_on_every_task[stats-extraction-v1]"
+    },
+    {
+      "bar": "prompt_rule_intervals",
+      "unit": "instrument",
+      "verdict": "PASS",
+      "detail": "arenas/stats-extraction-v1/tests/test_task_set_v7.py::test_every_interval_verdict_follows_the_v2_prompt_rule"
+    },
+    {
+      "bar": "prompt_rule_missing_df",
+      "unit": "instrument",
+      "verdict": "PASS",
+      "detail": "arenas/stats-extraction-v1/tests/test_task_set_v7.py::test_missing_df_is_unverifiable_in_the_prompt_and_the_key"
+    },
+    {
+      "bar": "every_printed_statistic_keyed",
+      "unit": "instrument",
+      "verdict": "PASS",
+      "detail": "arenas/stats-extraction-v1/tests/test_task_set_v7.py::test_every_printed_statistic_has_a_gold_item"
+    },
+    {
+      "bar": "no_vacuous_verification",
+      "unit": "instrument",
+      "verdict": "PASS",
+      "detail": "arenas/stats-extraction-v1/tests/test_v7_empty_denominator.py::test_one_character_unverifiable_answer_is_not_evaluated_on_verification"
+    },
+    {
+      "bar": "no_selective_verification",
+      "unit": "instrument",
+      "verdict": "PASS",
+      "detail": "arenas/stats-extraction-v1/tests/test_v7_empty_denominator.py::test_coverage_counts_gold_checkable_items_the_player_skipped"
+    },
+    {
+      "bar": "one_character_answer_earns_nothing",
+      "unit": "instrument",
+      "verdict": "PASS",
+      "detail": "framework/tests/test_scoring_validity.py::test_wrong_answer_earns_no_credit[stats-extraction-v1-one_char_unverifiable]"
+    },
+    {
+      "bar": "whole_input_quote_earns_nothing",
+      "unit": "instrument",
+      "verdict": "PASS",
+      "detail": "framework/tests/test_scoring_validity.py::test_wrong_answer_earns_no_credit[stats-extraction-v1-quote_the_whole_input]"
+    },
+    {
+      "bar": "empty_answer_floor",
+      "unit": "instrument",
+      "verdict": "PASS",
+      "detail": "framework/tests/test_scoring_validity.py::test_a_trivial_strategy_scores_far_below_a_real_answer[stats-extraction-v1-extract_nothing]"
+    },
+    {
+      "bar": "no_identifier_shortcut",
+      "unit": "instrument",
+      "verdict": "PASS",
+      "detail": "framework/tests/test_scoring_validity.py::test_input_identifiers_do_not_predict_the_answer[stats-extraction-v1]"
+    }
+  ]
+}

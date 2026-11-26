@@ -11,7 +11,10 @@ string, then fills `rec.verdict` by checking those PRINTED numbers with
   R03 p printed as ".000"
   R04 p halved with no one-tailed statement
   R05a statistic rounded to one decimal (correct, looks off)
-  R05c one-tailed test declared in the text, p halved (correct)
+  R05c one-tailed test declared in the text, p halved. Correct only for t/b, r, z/OR:
+       the verdict (and the stats-from-pdf prompt) halve those alone, so for F, chi2
+       and H the halved p is keyed INCONSISTENT (32 of the 90 R05c results in
+       stats-from-pdf v1; d-706563). Restrict R05c to t/r/z in the next universe.
   R06a CI bounds reversed
   R06b estimate outside its own CI
   R07a bounded effect size out of range (eta2p > 1 / V > 1 / r CI beyond 1)

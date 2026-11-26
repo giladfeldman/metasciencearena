@@ -33,6 +33,7 @@ import yaml
 from jsonschema import Draft202012Validator
 
 from framework import provenance
+from framework.discovery import FROZEN_STATUSES
 from framework.paths import arenas_root
 
 REPORT_VERSION = 1
@@ -307,13 +308,16 @@ def check_self_consistency(adir: Path, cases: list[dict], golds: list[Any]) -> t
     scores: list[float | None] = []
     bad = []
 
-    def primary(out: Any, g: Any) -> float:
-        return float(scorer.score(out, g)["primary"])
+    from framework.scoring.dispatch import score_task
+
+    def primary(out: Any, g: Any, env: dict) -> float:
+        return float(score_task(scorer, out, g, env)["primary"])
 
     for i, (c, g) in enumerate(zip(cases, golds), 1):
         exp = c["expected_output"]
+        env = {"input": c.get("input")}
         try:
-            s = primary(exp, g)
+            s = primary(exp, g, env)
         except Exception as exc:  # the scorer rejecting the gold IS the finding
             scores.append(None)
             bad.append(f"case {i}: scorer raised {type(exc).__name__}: {exc}"[:300])
@@ -328,7 +332,7 @@ def check_self_consistency(adir: Path, cases: list[dict], golds: list[Any]) -> t
         worse = []
         for v in contrasts:
             try:
-                worse.append(primary(v, g) < s)
+                worse.append(primary(v, g, env) < s)
             except Exception:
                 worse.append(True)  # an answer the scorer cannot score is not a max-scoring one
         if not any(worse):
@@ -541,7 +545,8 @@ def favouring(adir: Path, cases: list[dict], golds: list[Any], declared: list[di
                         "visibility": HELD_OUT if private else "public", "difficulty": {}, "input": c["input"]}
             try:
                 out = play(entry, envelope, timeout_s)
-                scores.append(float(scorer.score(out, g)["primary"]))
+                from framework.scoring.dispatch import score_task
+                scores.append(float(score_task(scorer, out, g, envelope)["primary"]))
             except Exception as exc:
                 scores.append(None)
                 errors.append(f"{type(exc).__name__}: {exc}"[:200])
@@ -897,7 +902,7 @@ def merge_contributed(adir: Path, version: str, *, dry_run: bool = False) -> dic
     entry = next((v for v in manifest.get("task_set_versions") or [] if v.get("version") == version), None)
     if entry is None:
         raise MergeRefused(f"{version} is not in {adir.name}/arena.yaml task_set_versions — mint it with the generator first")
-    if entry.get("status") in ("frozen", "superseded"):
+    if entry.get("status") in FROZEN_STATUSES:  # frozen, superseded, draft
         raise MergeRefused(f"{adir.name} {version} is {entry['status']}: contributed tasks enter only a new version")
     vdir = adir / "task_sets" / version
     gt_path = vdir / "_ground_truth.json"

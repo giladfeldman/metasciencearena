@@ -3,19 +3,16 @@
   "title": "significance-language-v1 player output",
   "description": "Flagged spans of interpretive-language problems in the excerpt. Each flag localises the offending phrase by character range, names its category, and carries a confidence. A correctly-written passage yields an empty flags list.",
   "type": "object",
-  "additionalProperties": false,
   "required": ["flags"],
   "properties": {
     "flags": {
       "type": "array",
       "items": {
         "type": "object",
-        "additionalProperties": false,
         "required": ["span", "category", "confidence"],
         "properties": {
           "span": {
             "type": "object",
-            "additionalProperties": false,
             "required": ["text", "char_start", "char_end"],
             "properties": {
               "text": {"type": "string", "description": "The flagged phrase, verbatim from the excerpt."},

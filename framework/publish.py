@@ -74,6 +74,7 @@ __all__ = [
     "code_only",
     "MIRROR_RENAMES",
     "MIRROR_WITHHELD_ARENAS",
+    "withheld_arena_ids",
     "held_out_shingles",
     "PUBLISHED_ARENAS_FILE",
     "public_manifest",
@@ -150,6 +151,9 @@ PUBLIC_TOP_LEVEL = (
     # The public repo's .gitignore, managed here since 2026-10-01 so it carries
     # `players/local_paths.yaml` (test_local_paths_file_is_gitignored runs in the mirror).
     "publish_templates/public.gitignore",
+    # The public root conftest (d-e8a4cd): a per-test run_env / call-ledger store, so the
+    # mirrored suite never writes into the checkout and no test reads another's store.
+    "publish_templates/public_conftest.py",
     "contract/published_arenas.json",
     # THE INSTRUMENT (added 2026-08-15, user directive: "our prompts and
     # everything about the way we call the models/tools should be shared").
@@ -199,6 +203,7 @@ MIRROR_RENAMES = {
     "publish_templates/publish-pypi.yml": ".github/workflows/publish-pypi.yml",
     "publish_templates/public-ci.yml": ".github/workflows/ci.yml",
     "publish_templates/public.gitignore": ".gitignore",
+    "publish_templates/public_conftest.py": "conftest.py",
 }
 
 #: Per-arena paths mirrored for a PUBLISHABLE arena. Generators and scorers,
@@ -230,6 +235,10 @@ PUBLIC_ARENA_GLOBS = (
     # published registry points at them via prompt_template_path, and the
     # instrument is public by directive (see players/prompts/ below).
     "prompts/*.md",
+    # The PUBLIC half of the pass-bar instrument evidence (d-8bb2e8): per-file digests of
+    # published files only, so an approved structured block can score in the mirror. The
+    # private `<set>.json` is never matched: its fingerprint covers the private seed.
+    "pass_bars_evidence/*.public.json",
     "tools/**/*.py",
     # R is a first-class player language here (harvest.R, tools/*.R). Shipping
     # only the .py half of an arena's harness ships half a harness.
@@ -251,6 +260,16 @@ PUBLIC_ARENA_GLOBS = (
     # Revealed tasks are public by design; the private half lives in `_held_out/prose/`,
     # which this single-segment pattern does not match and NEVER_PUBLISH blocks.
     "task_sets/*/prose/*.json",
+    # publication-bias-v1 v2's REVEALED gold, cached because building it runs R (RoBMA,
+    # metafor), plus the revealed RoBMA stability fits its tests read. Without the gold file
+    # the mirror's generator raised FileNotFoundError on the arena's CURRENT set, so neither
+    # its tests nor its Kaggle export ran there (found 2026-11-16 by a staged-mirror run).
+    # Same reasoning as code-translation-r-v1's cached gold below: the Kaggle bundle already
+    # ships these exact gold_stats as revealed answers. Each file must declare
+    # `_meta.split: revealed` or it is dropped (`_is_revealed_cache`); the private halves sit
+    # under `_held_out/` (NEVER_PUBLISH) and the `*.private_*.aggregate.json` names never match.
+    "task_sets/*/_r_gold.json",
+    "task_sets/*/robma_stability.json",
     # code-translation-r-v1's revealed half: the SPSS/Stata inputs, the fixed
     # dataset, the catalog, and the executed-R gold cached under
     # `source_scripts/gold/`.
@@ -328,6 +347,13 @@ PRIVATE_ARENA_PATHS = ("tools/build_gold.py", "catalogs/abs_dirs_v1_as_published
 #: checks the actual property this rule was a proxy for.
 PRIVATE_PACKAGES: frozenset[str] = frozenset()
 
+#: True only inside the public mirror. `scripts/` is never mirrored (0 manifest entries), so
+#: its build script marks the private repo. Tests that need a private asset skip ONLY when this
+#: is True: in the private repo a missing asset must fail loudly, never skip silently
+#: (/ship review + Sonnet consult 2026-11-25, docs/consults/2026-11-25-mirror-test-list/).
+IN_PUBLIC_MIRROR = not (Path(__file__).resolve().parents[1] / "scripts" / "build_public_mirror.py").is_file()
+
+
 #: Test files that are bound to PRIVATE data and cannot run in the mirror.
 #:
 #: Determined empirically by running the mirrored suite (not guessed), then
@@ -359,6 +385,11 @@ PRIVATE_TEST_FILES = frozenset({
     # distinction is the source of the answer, not the word "ground_truth".
     "players/adapters/tests/test_metacheck_adapter_smoke.py",
     "players/adapters/tests/test_transparency_tools_smoke.py",
+    # Reads a private arena's prompt (i4r-repro-audit-synthetic-v1/prompts/v1.md) and the
+    # registry's board entries (2026-11-07).
+    "players/adapters/tests/test_i4r_board_adapters.py",
+    # Pins the arena to the I4R pilot's private artefacts (pilots/i4r/board_s.py, custody answers).
+    "arenas/i4r-repro-audit-synthetic-v1/tests/test_arena.py",
     # Read private arenas, or run the private side of the publish boundary
     # (whose answer differs by construction inside the mirror).
     "framework/tests/test_publish.py",
@@ -539,6 +570,18 @@ PRIVATE_TEST_FILES = frozenset({
     "framework/tests/test_custody_gate.py",
     "framework/tests/test_run_health_standing.py",
     "framework/tests/test_qa_c1_per_tier_sample.py",
+    #   * ADDED 2026-11-08 (measured: `sync_public_mirror.sh` dry run, 2 collection
+    #     errors). Both load a script the mirror never ships: `scripts/qa_coverage_checks.py`
+    #     (C1 provisional exemption) and `scripts/kaggle_release_check.py` (Kaggle release
+    #     checks, which read the private splits).
+    "framework/tests/test_qa_c1_provisional_exemption.py",
+    "framework/tests/test_kaggle_release_check.py",
+    #     Same dry run, second pass (22 failed, 53 errors): `scripts/verify_records.py` and
+    #     `scripts/rescore_formula.py` are not shipped and both tests read stored run files;
+    #     the Kaggle server-compare fixture exports both splits, which needs the private seed.
+    "framework/tests/test_verify_records_declared_rescore.py",
+    "framework/tests/test_rescore_formula_all_or_nothing.py",
+    "framework/tests/test_kaggle_server_compare.py",
     "arenas/citation-claim-fidelity-v1/tests/test_board_agrees_with_guard.py",
     "players/adapters/tests/test_stats_pipeline_mapping.py",
     #   * ADDED 2026-11-02 (measured: `sync_public_mirror.sh` dry run, 1 collection error
@@ -558,6 +601,21 @@ PRIVATE_TEST_FILES = frozenset({
     #     SOME tests need a private file skip those tests by name instead (see each).
     "framework/tests/test_dump_revealed_gold_public_only.py",
     "arenas/citation-claim-fidelity-v1/tests/test_published_runs_are_complete.py",
+    #   * ADDED 2026-11-24 (measured: `sync_public_mirror.sh` refused at --verify-tests on
+    #     ac6c43d4: 31 failed, 29 errors across the mirrored suite). Each file below loads
+    #     a `scripts/` tool the mirror never ships, or (prompt_binding) also binds prompts
+    #     of private arenas and private player-generating scripts, so every test in it is
+    #     private-bound. Files where only SOME tests needed a private asset got a per-test
+    #     "not in the public mirror -- NOT verified here" skip instead, keeping the rest public.
+    "framework/tests/test_distinct_output_screen.py",       # scripts/distinct_output_screen.py
+    "framework/tests/test_rescore_formula_revealed_only.py",  # scripts/rescore_formula.py
+    "framework/tests/test_verify_records_no_splits.py",      # scripts/verify_records.py
+    "framework/tests/test_verify_records_retired_error.py",  # scripts/verify_records.py
+    "framework/tests/test_rescore_plan.py",                  # scripts/rescore_plan.py
+    "framework/tests/test_rescore_formula_no_splits.py",     # scripts/rescore_formula.py
+    #     Its fixture mutates real, currently-consistent run records; `runs/` is never
+    #     mirrored, so every test errors at setup there (20 errors, measured 2026-11-24).
+    "framework/tests/test_rescore_checks.py",
 })
 
 #: Files that contain the marker strings as VOCABULARY rather than as a
@@ -583,6 +641,19 @@ MARKER_VOCABULARY_FILES = frozenset({
 #: that *reads* gold, not gold text, so there was nothing to match. An allowlist
 #: that is too broad and a content scan that only sees copied text leave exactly
 #: this gap between them.
+#: Cached gold that is published only when the file itself says it is the REVEALED split.
+REVEALED_CACHE_NAMES = frozenset({"_r_gold.json", "robma_stability.json"})
+
+
+def _is_revealed_cache(path: Path) -> bool:
+    """True only for a JSON object whose `_meta.split` is exactly "revealed" (fail closed)."""
+    try:
+        meta = json.loads(path.read_text(encoding="utf-8")).get("_meta") or {}
+    except (OSError, ValueError, AttributeError):
+        return False
+    return isinstance(meta, dict) and meta.get("split") == "revealed"
+
+
 NEVER_PUBLISH = re.compile(
     r"(^|/)(_held_out|runs|node_modules|__pycache__|\.venv|\.git)(/|$)"
     r"|(^|/)\.private_seed$"
@@ -643,6 +714,22 @@ ACKNOWLEDGED_FILE_OVERLAPS: dict[str, tuple[str, str, str, int, str]] = {
     # here after an audit and three consult rounds, but the owner withheld that arena from the
     # mirror instead (MIRROR_WITHHELD_ARENAS, d-6dd964). If it is un-withheld, re-run
     # tools/audit_fullpaper_overlap.py and re-pin each file with file_overlap_acknowledgement().
+    #
+    # 2026-11-17 (debt-100 /ship QA): publication-bias-v1 v2's REVEALED gold cache, newly mirrored
+    # by 19b9f4f3. All 7 shared windows lie in ONE region of its `_meta` block, measured against
+    # both held-out files (_held_out/_r_gold.json: 102 stride-1 windows, 1 region;
+    # _r_gold.kaggle.json: 87, 1 region): the R script path, the R/JAGS/RoBMA/metafor versions
+    # and the RoBMA MCMC seed (20260930), which is the same constant for both splits and is not
+    # the private task seed. No gold statistic is shared except values that small-k arithmetic
+    # forces to coincide across splits (checked 2026-11-17 by a parsed-leaf comparison: one Begg p,
+    # the held-out and public tau have the same magnitude, 0.1333; it names no private task).
+    "arenas/publication-bias-v1/task_sets/v2/_r_gold.json": (
+        "f5b29448cde5253192d61a502b43a9e7b729ec2d0e8e69b66f8c7e1fc7156cfd",
+        "4dfea758ff0fb2bea5a5120a89dde8dce2ba14136e5c551a65130d98c86a1515",
+        "4006f133a6c2ade7e5d7d06c9df2cfbb544da687117866400d6abe24931c3dcb",
+        7,
+        "shared run metadata only (script path, R package versions, RoBMA MCMC seed); no gold value",
+    ),
 }
 
 #: Length of the verbatim run `scan_for_leaks` detects. Long enough that normal
@@ -666,10 +753,14 @@ class ArenaPublishability:
     root: Path
     has_private_seed: bool
     gold_markers: list[str] = field(default_factory=list)
+    #: arena.yaml `revealed_only: <reason>` (2026-11-07): the arena has NO held-out split by
+    #: declaration, so there is no secret seed to keep. Honoured only when the arena also
+    #: declares no private split (benchmark_splits.private) -- see classify_arenas.
+    revealed_only: str | None = None
 
     @property
     def seed_says_public(self) -> bool:
-        return self.has_private_seed
+        return self.has_private_seed or bool(self.revealed_only)
 
     @property
     def gold_says_public(self) -> bool:
@@ -685,9 +776,11 @@ class ArenaPublishability:
 
     def why(self) -> str:
         if self.publishable:
+            if self.revealed_only and not self.has_private_seed:
+                return "revealed-only by declaration, no real-paper gold dependency"
             return "seeded, no real-paper gold dependency"
         bits = []
-        if not self.has_private_seed:
+        if not self.seed_says_public:
             bits.append("no .private_seed (tasks are not seed-reproducible)")
         if self.gold_markers:
             bits.append(f"depends on real-paper gold via {sorted(set(self.gold_markers))}")
@@ -788,7 +881,8 @@ def classify_arenas(arenas_root: Path) -> list[ArenaPublishability]:
             markers.extend(
                 m for m in PRIVATE_GOLD_MARKERS + ARENA_EXTRA_GOLD_MARKERS if m in code
             )
-        out.append(ArenaPublishability(arena.name, arena, has_seed, markers))
+        out.append(ArenaPublishability(arena.name, arena, has_seed, markers,
+                                       revealed_only=_declared_revealed_only(arena)))
     return out
 
 
@@ -815,6 +909,46 @@ MIRROR_WITHHELD_ARENAS = {
 }
 
 
+def withheld_arena_ids(arenas_root: Path) -> dict[str, str]:
+    """Listed arenas kept out of the mirror, with the reason: MIRROR_WITHHELD_ARENAS plus every
+    arena whose manifest says `answer_key_public: false`.
+
+    The second rule (2026-11-16): image-duplication-v1 keeps its answer key on the server so a
+    student sees feedback only after answering, yet it has a `.private_seed` and no real-paper
+    gold marker, so the seed rule alone classified it publishable. Mirroring it would publish
+    its generator and `tools/real_sources.json`, i.e. the very key the site withholds. A rule
+    rather than a list entry, so the next private-key arena is withheld without anyone
+    remembering to add it.
+    """
+    import yaml
+
+    out = dict(MIRROR_WITHHELD_ARENAS)
+    for manifest_path in sorted(arenas_root.glob("*/arena.yaml")):
+        manifest = yaml.safe_load(manifest_path.read_text(encoding="utf-8")) or {}
+        if manifest.get("answer_key_public") is False:
+            out.setdefault(manifest_path.parent.name,
+                           "answer_key_public: false (the answer key stays on the server)")
+    return out
+
+
+def _declared_revealed_only(arena: Path) -> str | None:
+    """The arena's `revealed_only` reason, or None.
+
+    A declaration is honoured only if it can be true: an arena that also declares a private
+    split (benchmark_splits.private) is NOT revealed-only, and saying so would let its secret
+    seed's tasks be mirrored as if there were none. A contradictory manifest raises.
+    """
+    import yaml
+
+    manifest = yaml.safe_load((arena / "arena.yaml").read_text(encoding="utf-8")) or {}
+    reason = manifest.get("revealed_only")
+    if not reason:
+        return None
+    if ((manifest.get("benchmark_splits") or {}).get("private")) or any(arena.glob("task_sets/*/.private_seed")):
+        raise ValueError(f"{arena.name}: declares revealed_only but also a private split or a .private_seed")
+    return str(reason)
+
+
 #: Committed list of arenas that exist in the public mirror.
 #:
 #: The Next.js app needs this and CANNOT compute it: publishability turns on
@@ -828,7 +962,7 @@ PUBLISHED_ARENAS_FILE = "contract/published_arenas.json"
 
 def published_arena_ids(arenas_root: Path) -> list[str]:
     """Sorted ids of arenas that appear in the public mirror (never an unlisted one)."""
-    unlisted = set(unlisted_arena_ids(arenas_root.parent)) | set(MIRROR_WITHHELD_ARENAS)
+    unlisted = set(unlisted_arena_ids(arenas_root.parent)) | set(withheld_arena_ids(arenas_root))
     return sorted(a.arena_id for a in classify_arenas(arenas_root)
                   if a.publishable and a.arena_id not in unlisted)
 
@@ -933,7 +1067,7 @@ def public_manifest(repo_root: Path) -> list[Path]:
     if arenas_root.is_dir():
         # An unlisted (owner-gated) arena stays out whole, not only the files that
         # happen to name it: its scorer and schemas never do (2026-10-30).
-        gated = set(unlisted_arena_ids(repo_root)) | set(MIRROR_WITHHELD_ARENAS)
+        gated = set(unlisted_arena_ids(repo_root)) | set(withheld_arena_ids(arenas_root))
         for arena in classify_arenas(arenas_root):
             if not arena.publishable or arena.arena_id in gated:
                 continue
@@ -955,6 +1089,7 @@ def public_manifest(repo_root: Path) -> list[Path]:
         # A file that cannot import in the published package must not ship.
         and not (p.suffix == ".py" and imports_a_private_package(repo_root / p))
         and p.as_posix() not in PRIVATE_TEST_FILES
+        and (p.name not in REVEALED_CACHE_NAMES or _is_revealed_cache(repo_root / p))
     ]
     # A file that names an UNLISTED arena (e.g. its taxonomy leaf) waits for the arena
     # to be listed; the registry is the exception, mirrored through its public copy.
@@ -1072,6 +1207,33 @@ def _decoded_text(text: str, suffix: str) -> str:
     return ""
 
 
+#: A line's leading quote / comment / bullet marker: markdown "> ", "#" comments and
+#: headings, "* " / "- " / "+ " bullets, "//" and ";" comments, R/LaTeX "%".
+#: Also "--" comments (SQL, Lua, Haskell), numbered items ("1. ", "2) ") and table pipes
+#: ("| "), all added after the Sonnet consult of 2026-11-08 reproduced them unflagged.
+_LINE_PREFIX = re.compile(r"^[ \t]*(?:(?:>|#+|//|--|;+|%+|\||\d{1,3}[.)](?=\s)|[*+-](?=\s))[ \t]*)+",
+                          re.MULTILINE)
+#: Adjacent string literals split across lines ("abc "\n    "def"), also joined by a comma
+#: or a "+" ("abc ",\n "def" / "abc " +\n "def"), or continued with a trailing backslash.
+_ADJACENT_LITERALS = re.compile(r"""(["'])[ \t]*[,+]?[ \t]*\\?\r?\n[ \t]*[+]?[ \t]*\1""")
+
+
+#: A markdown table row's closing pipe.
+_LINE_SUFFIX = re.compile(r"[ \t]*\|[ \t]*$", re.MULTILINE)
+
+
+def _unprefixed_text(text: str) -> str:
+    """The text with per-line prefixes and literal splits removed; "" when that changes nothing.
+
+    d-4577ae (measured 2026-11-01): a ~430-character held-out passage wrapped at 70
+    characters and pasted as a blockquote, as # comments, as bullets, or as adjacent
+    string literals shared no window with the held-out text, because a marker every
+    70 characters is closer together than MIN_DETECTED_RUN.
+    """
+    out = _ADJACENT_LITERALS.sub("", _LINE_SUFFIX.sub("", _LINE_PREFIX.sub("", text)))
+    return out if out != text else ""
+
+
 def _text_shingles(text: str, suffix: str, stride: int) -> set[str]:
     """Windows of a file's text as stored and, for JSON and XML, as a reader sees it.
 
@@ -1089,10 +1251,74 @@ def _text_shingles(text: str, suffix: str, stride: int) -> set[str]:
     decoded = _decoded_text(text, suffix.lower())
     if decoded:
         windows |= _shingles(decoded, stride)
+    if stride == 1:  # the candidate side only: held-out text is matched as stored
+        unprefixed = _unprefixed_text(text)
+        if unprefixed:
+            windows |= _shingles(unprefixed, stride)
     return windows
 
 
-def held_out_shingles(repo_root: Path) -> tuple[set[str], int]:
+#: Every held-out corpus the leak scan must compare against (d-e70d05). The scan used
+#: to refuse only when it found ZERO held-out files, so a checkout missing one arena's
+#: corpus passed, and a WORKTREE (where every session ships from) held none of them:
+#: its pre-push scan compared the mirror against seeds only. Gitignored, so they live
+#: only in the main checkout's working tree; `held_out_dirs` reads them from there
+#: when this checkout lacks them, and `scan_for_leaks` refuses when neither has one.
+#: A new corpus is added here when it is minted (test_every_held_out_corpus_on_disk_is_declared).
+REQUIRED_HELD_OUT_CORPORA = (
+    "arenas/code-translation-r-v1/task_sets/v1/_held_out",
+    "arenas/pdf-section-structure-v1/task_sets/v1/_held_out",
+    "arenas/pdf-text-fidelity-v1/task_sets/v1/_held_out",
+    "arenas/prereg-deviation-fullpaper-v1/task_sets/v1/_held_out",
+    "arenas/publication-bias-v1/task_sets/v2/_held_out",
+)
+
+
+def main_checkout_root(repo_root: Path) -> Path | None:
+    """The main working tree of the repository `repo_root` belongs to; None if not a git worktree."""
+    import subprocess
+    try:
+        out = subprocess.run(["git", "rev-parse", "--path-format=absolute", "--git-common-dir"],
+                             cwd=str(repo_root), capture_output=True, text=True, timeout=10)
+    except Exception:
+        return None
+    common = (out.stdout or "").strip()
+    if out.returncode != 0 or not common:
+        return None
+    root = Path(common).parent
+    return root if root.resolve() != Path(repo_root).resolve() else None
+
+
+def held_out_dirs(repo_root: Path, *, main_root: Path | None | bool = True) -> tuple[list[Path], list[str]]:
+    """(held-out directories to fingerprint, required corpora found nowhere).
+
+    Every `_held_out` directory with at least one file under `repo_root`, then, for each
+    REQUIRED corpus absent here, the same path in the main checkout (pass `main_root` to
+    name it, or False to look only here). A directory that exists but holds no file counts
+    as absent: an emptied corpus is the accident this guards against.
+    """
+    def _populated(d: Path) -> bool:
+        return d.is_dir() and any(p.is_file() for p in d.rglob("*"))
+
+    if main_root is True:
+        main_root = main_checkout_root(repo_root)
+    roots = [repo_root] + ([Path(main_root)] if main_root else [])
+    # BOTH checkouts, always (Sonnet consult 2026-11-08): a partial or stale local copy of a
+    # corpus must not hide the main checkout's complete one, and a corpus minted after
+    # REQUIRED_HELD_OUT_CORPORA was last edited is still scanned from a worktree.
+    dirs = [d for r in roots for d in sorted(r.glob("arenas/*/task_sets/*/_held_out")) if _populated(d)]
+    missing = []
+    for rel in REQUIRED_HELD_OUT_CORPORA:
+        if not any((r / Path(rel).parents[2] / "arena.yaml").is_file() for r in roots):
+            continue  # neither checkout carries the arena (a fixture repo)
+        if any(_populated(r / rel) for r in roots):
+            continue
+        missing.append(rel)
+    return dirs, missing
+
+
+def held_out_shingles(repo_root: Path, *, found: tuple[list[Path], list[str]] | None = None
+                       ) -> tuple[set[str], int]:
     """Fingerprints of every held-out artifact, plus how many files fed them.
 
     The count is returned so callers can refuse a VACUOUS scan: matching zero
@@ -1101,7 +1327,8 @@ def held_out_shingles(repo_root: Path) -> tuple[set[str], int]:
     """
     shingles: set[str] = set()
     n_files = 0
-    for held_out_dir in repo_root.glob("arenas/*/task_sets/*/_held_out"):
+    ho_dirs, _missing = found if found is not None else held_out_dirs(repo_root)
+    for held_out_dir in ho_dirs:
         for p in held_out_dir.rglob("*"):
             if not p.is_file():
                 continue
@@ -1132,7 +1359,7 @@ def held_out_shingles(repo_root: Path) -> tuple[set[str], int]:
     # held-out corpora, and the build already refuses there.
     from framework.article_custody import SOURCE_RECORD, held_out_pdf_bytes
 
-    for held_out_dir in repo_root.glob("arenas/*/task_sets/*/_held_out"):
+    for held_out_dir in ho_dirs:
         for record in held_out_dir.rglob(SOURCE_RECORD):
             data = held_out_pdf_bytes(record.parent)
             if data is None:
@@ -1272,7 +1499,9 @@ def scan_for_leaks(repo_root: Path, files: list[Path], *, gates: str = "all") ->
     # mirror would WRITE, so the filtered registry passes and the raw one would not.
     reasons += unlisted_leaks(repo_root, files)
     seeds = private_seed_values(repo_root)
-    ho_shingles, ho_files = held_out_shingles(repo_root)
+    # One look at the corpora per scan: each call runs git and walks every corpus (review 2026-11-08).
+    ho_found = held_out_dirs(repo_root)
+    ho_shingles, ho_files = held_out_shingles(repo_root, found=ho_found)
     ho_by_file: dict[str, tuple[str, set[str]]] | None = None  # built only if a file acknowledgement is met
 
     # A module that REACHES the gold path is as dangerous as gold itself, and
@@ -1336,6 +1565,17 @@ def scan_for_leaks(repo_root: Path, files: list[Path], *, gates: str = "all") ->
             "a scan with nothing to compare cannot clear anything."
         )
         return reasons
+    # Partial vacuity (d-e70d05): one missing corpus is one arena's private text the scan
+    # cannot see, and the count-of-zero guard above walks past it.
+    _dirs, missing_corpora = ho_found
+    if missing_corpora:
+        reasons.append(
+            f"REFUSING TO CERTIFY: {len(missing_corpora)} required held-out corpus/corpora "
+            f"found neither in this checkout nor in the main checkout: {', '.join(missing_corpora)}. "
+            "The verbatim scan cannot clear text it has nothing to compare against. Restore "
+            "the corpus, or remove it from framework/publish.py REQUIRED_HELD_OUT_CORPORA if "
+            "the arena no longer has one."
+        )
 
     for rel in files:
         p = repo_root / rel
@@ -1357,7 +1597,7 @@ def scan_for_leaks(repo_root: Path, files: list[Path], *, gates: str = "all") ->
             if (overlap and ack and ack[:2] == (_normalised_sha256(text), _window_set_sha256(overlap))
                     and ack[3] == len(overlap)):
                 if ho_by_file is None:
-                    ho_by_file = _held_out_file_shingles(repo_root)
+                    ho_by_file = _held_out_file_shingles(repo_root, found=ho_found)
                 if ack[2] == _sources_sha256(overlap, ho_by_file):
                     continue
             if overlap:
@@ -1381,10 +1621,14 @@ def _window_set_sha256(windows: set[str]) -> str:
     return hashlib.sha256("\n".join(sorted(windows)).encode("utf-8")).hexdigest()
 
 
-def _held_out_file_shingles(repo_root: Path) -> dict[str, tuple[str, set[str]]]:
+def _held_out_file_shingles(repo_root: Path, *, found: tuple[list[Path], list[str]] | None = None
+                            ) -> dict[str, tuple[str, set[str]]]:
     """``posix path -> (normalised text sha256, coarse-stride windows)`` for every local held-out file."""
     out: dict[str, tuple[str, set[str]]] = {}
-    for held_out_dir in repo_root.glob("arenas/*/task_sets/*/_held_out"):
+    for held_out_dir in (found if found is not None else held_out_dirs(repo_root))[0]:
+        # Keyed relative to the checkout that holds the corpus, so a key is the same
+        # path whether the scan runs in the main checkout or a worktree.
+        base = held_out_dir.parents[4]  # <root>/arenas/<arena>/task_sets/<v>/_held_out
         for p in held_out_dir.rglob("*"):
             if not p.is_file():
                 continue
@@ -1392,7 +1636,7 @@ def _held_out_file_shingles(repo_root: Path) -> dict[str, tuple[str, set[str]]]:
                 text = p.read_text(encoding="utf-8", errors="replace")
             except OSError:
                 continue
-            out[p.relative_to(repo_root).as_posix()] = (_normalised_sha256(text),
+            out[p.relative_to(base).as_posix()] = (_normalised_sha256(text),
                                                          _text_shingles(text, p.suffix, SHINGLE_STRIDE))
     return out
 
@@ -1422,11 +1666,12 @@ def file_overlap_acknowledgement(repo_root: Path, rel: Path) -> tuple[str, str, 
     Run only after the file's overlap has been reviewed; the entry then holds until the file,
     what it shares, or a held-out file it shares with changes.
     """
-    ho_shingles, _ = held_out_shingles(repo_root)
+    ho_found = held_out_dirs(repo_root)
+    ho_shingles, _ = held_out_shingles(repo_root, found=ho_found)
     text = (repo_root / rel).read_text(encoding="utf-8", errors="replace")
     overlap = (_text_shingles(text, rel.suffix, 1) & ho_shingles) - set(ACKNOWLEDGED_OVERLAPS)
     return (_normalised_sha256(text), _window_set_sha256(overlap),
-            _sources_sha256(overlap, _held_out_file_shingles(repo_root)), len(overlap))
+            _sources_sha256(overlap, _held_out_file_shingles(repo_root, found=ho_found)), len(overlap))
 
 
 scan_for_leaks.__doc__ = (scan_for_leaks.__doc__ or "").replace("{MINRUN}", str(MIN_DETECTED_RUN))

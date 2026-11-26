@@ -61,6 +61,20 @@ TRUNCATED_FINISH_REASONS = frozenset({"length", "max_tokens"})
 def is_truncated(meta: dict | None) -> bool:
     return (meta or {}).get("finish_reason") in TRUNCATED_FINISH_REASONS
 
+
+def record_is_truncated(rec: dict) -> bool:
+    """Was this RECORD's answer cut off at an output ceiling?
+
+    Reads `response_meta` and, for a free-gateway call the adapter turned into an
+    error, the gateway's own "truncated (finish_reason=length" text (d-c378de). Every
+    record-level caller uses this, so a gateway truncation is seen by all of them.
+    """
+    from framework.timeouts import is_gateway_truncation
+    if is_truncated(rec.get("response_meta")):
+        return True
+    err = ((rec.get("score") or {}).get("breakdown") or {}).get("error")
+    return is_gateway_truncation(err)
+
 #: A truncation whose ceiling matched the provider's measured maximum. The model
 #: ran to the most it is allowed to emit and still did not finish: a real property
 #: of the model, not of our configuration.

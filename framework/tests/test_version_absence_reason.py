@@ -146,14 +146,24 @@ def test_the_kinds_actually_discriminate():
     If every adapter returned one kind, this file would be green while conveying
     exactly as much as the single sentence it replaced. Assert the split is real.
     """
-    kinds = Counter(a.version_absence_reason().kind for _, a in _unresolved())
+    unresolved = _unresolved()
+    kinds = Counter(a.version_absence_reason().kind for _, a in unresolved)
     assert len(kinds) >= 3, (
         f"the reason channel collapsed to {dict(kinds)} -- fewer than three "
         f"distinct kinds means it is not discriminating anything"
     )
-    total = sum(kinds.values())
-    assert kinds[VERSION_ABSENT_BY_DESIGN] / total >= 0.4, (
-        f"expected CLI-driven models to dominate by_design, got {dict(kinds)}"
+    # Local GGUF players compute their version (the weights' sha256) in prepare(), so
+    # every one must say needs_prepare. They are measured as a class, not as a share:
+    # the 2026-11-18 desktop landing made them 547 of 717 unresolved players, which
+    # would otherwise swamp the share below without anything having gone wrong.
+    gguf = [(pid, a) for pid, a in unresolved if type(a).__name__ == "LocalGgufAdapter"]
+    wrong = [pid for pid, a in gguf if a.version_absence_reason().kind != VERSION_ABSENT_NEEDS_PREPARE]
+    assert not wrong, f"local GGUF players not reporting needs_prepare: {wrong[:5]}"
+    rest = Counter(a.version_absence_reason().kind for _, a in unresolved
+                   if type(a).__name__ != "LocalGgufAdapter")
+    total = sum(rest.values())
+    assert total and rest[VERSION_ABSENT_BY_DESIGN] / total >= 0.4, (
+        f"expected CLI-driven models to dominate by_design, got {dict(rest)}"
     )
 
 

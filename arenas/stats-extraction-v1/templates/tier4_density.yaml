@@ -11,3 +11,14 @@ effect_size:
 # variant (df2 != N - k) is suspicious.
 clean_anova:
   - "With N = {n_total} participants across {k_groups} groups, F({df1}, {df2}) = {value}, p {p_rel} {p}."
+
+# --- v7+ only (task set v7, 2026-11-12) --------------------------------------
+# EVERY v7 tier-4 template prints TWO statistics, and both are keyed. Through v6
+# the second statistic had no gold item (an extractor that found it was charged a
+# false positive) and was printed with the first statistic's df beside a p
+# computed from its own. All-two-stat keeps gold cardinality a function of the
+# task index, not of a template draw (d-19cdb4). Prose asserts no decision.
+nhst_v7:
+  - "Two contrasts were tested: t({df1}) = {value}, p {p_rel} {p}, and t({df1}) = {value2}, p {p2_rel} {p2}."
+  - "Section 2.31 reported two tests, F({df1}, {df2}) = {value}, p {p_rel} {p}, and F({df1}, {df2}) = {value2}, p {p2_rel} {p2}."
+  - "The cost was about $20; the two tests gave chi2({df1}) = {value}, p {p_rel} {p}, and chi2({df1}) = {value2}, p {p2_rel} {p2}."

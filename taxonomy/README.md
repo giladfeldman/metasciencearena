@@ -79,6 +79,7 @@ _What's cited, how, and whether correctly._
 |---|---|---|---|
 | `reference-integrity-checks` | Reference integrity checks (retraction, accuracy, consistency) | live | A |
 | `reference-existence-verification` | Reference existence verification (fabricated or hallucinated citations) | design | A |
+| `citation-claim-fidelity` | Citation claim fidelity (does the citing sentence match the cited abstract?) | draft | A |
 
 ## 09 — Submission & artifact handling
 
@@ -88,9 +89,9 @@ _Manuscript + supplements + data packaged for venue._
 |---|---|---|---|
 | `pdf-text-fidelity` | PDF text fidelity (Layer 1) | live | A |
 | `pdf-section-structure` | PDF section structure recognition (Layer 3) | live | A |
-| `pdf-reference-parsing` | PDF reference list parsing (Layer 5) | design | A |
+| `pdf-reference-parsing` | PDF reference list parsing (Layer 5) | live | A |
 | `pdf-table-extraction` | PDF table extraction (Layer 4a) | live | A |
-| `pdf-citation-matching` | PDF in-text citation matching (Layer 6) | design | A |
+| `pdf-citation-matching` | PDF in-text citation matching (Layer 6) | live | A |
 | `paper-mill-signal-detection` | Paper-mill signal detection across a batch of manuscripts | design | B |
 
 ## 10 — Peer review
@@ -133,6 +134,7 @@ _Direct + conceptual replications, multiverse, robustness checks._
 | `zcurve-evidential-value` | Z-curve evidential value of a findings set | live | A |
 | `p-curve-evidential-value` | P-curve evidential value of a findings set | live | A |
 | `meta-analysis-publication-bias` | Meta-analysis small-study / publication bias | live | A |
+| `replication-package-reproducibility-audit` | Replication-package reproducibility audit | draft | A |
 
 ## 15 — Synthesis
 
@@ -141,4 +143,7 @@ _Meta-analysis, systematic review, living reviews._
 | Leaf id | Name | Status | Scope |
 |---|---|---|---|
 | `rct-trustworthiness-composite` | Randomised-trial trustworthiness assessment (full INSPECT-SR) | design | B |
+| `meta-analysis-effect-reproduction` | Reproduce a meta-analysis's primary-study effect size | draft | B |
+| `meta-analysis-table-reanalysis` | Extract a meta-analysis's effect table and re-run its pooled analysis | draft | B |
+| `meta-analysis-reporting-audit` | Code a meta-analysis article's reporting and transparency items | draft | B |
 

@@ -16,7 +16,10 @@ Required environment (see players/regcheck_shim/run_regcheck.md):
                    (minimal) CLI-path deps installed
 
 Optional:
-  REGCHECK_SHIM_CODEX_MODEL   model passed to `codex exec --model` (default: codex default)
+  REGCHECK_SHIM_CODEX_MODEL   model passed to `codex exec --model` when the registry gives no
+                              regcheck_model; with neither set, an openai-mode player refuses
+                              to start (no codex default, so one player's model never carries
+                              over to the next)
   REGCHECK_PARSER_CHOICE      pymupdf (default) | dpt2  — grobid is unavailable (no Java)
 
 On play_task the adapter:
@@ -173,9 +176,17 @@ class RegcheckShimAdapter(PlayerAdapter):
         # natively (fast), but regcheck still builds an OpenAI client for
         # EMBEDDINGS (Groq has no embeddings API) — those calls are routed to the
         # shim's local /v1/embeddings, so no real OpenAI key is ever needed.
-        if self._client == "openai" and self._registry_model:
+        if self._client == "openai":
             # The shim answers through `codex exec --model <this>` (ChatGPT subscription).
-            openai_shim.CODEX_MODEL = self._registry_model
+            # Set fresh for every player, like the effort below (d-72f88f follow-up,
+            # 2026-11-26): it used to be set only when the registry named a model, so a
+            # player without one silently ran the PREVIOUS player's model.
+            openai_shim.CODEX_MODEL = (self._registry_model
+                                       or os.environ.get("REGCHECK_SHIM_CODEX_MODEL", "").strip())
+            if not openai_shim.CODEX_MODEL:
+                raise RuntimeError("regcheck via the codex shim needs regcheck_model in the registry "
+                                   "(or REGCHECK_SHIM_CODEX_MODEL): Codex's own default is not "
+                                   "recordable")
         if self._client == "openai":
             # Set fresh for every player: never inherit the previous player's level from the module.
             openai_shim.CODEX_EFFORT = (self.cli_effort

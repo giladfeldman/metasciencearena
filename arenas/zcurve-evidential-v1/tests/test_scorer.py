@@ -32,7 +32,7 @@ def test_correct_verdict_scores_one():
     s = scorer.score(out, gt)
     assert s["primary"] == 1.0
     assert s["breakdown"]["correct"] == 1
-    assert s["breakdown"]["calibration"] == 1.0
+    assert s["breakdown"]["brier"] == 0.0
     assert s["findings"] == []
 
 
@@ -54,11 +54,21 @@ def test_wrong_on_non_evidential_emits_misclassified_non_evidential():
     assert "misclassified_non_evidential" in cats
 
 
-def test_calibration_punishes_confident_wrong():
+def test_brier_punishes_confident_wrong():
     _, gt = _first_regime("non_evidential")
     out = {"has_evidential_value": True, "confidence": 1.0}
     s = scorer.score(out, gt)
-    assert s["breakdown"]["calibration"] == 0.0
+    assert s["primary"] == 0.0
+    assert s["breakdown"]["brier"] == 1.0
+
+
+def test_a_missing_verdict_earns_nothing_even_on_a_non_evidential_set():
+    """v1 read a missing has_evidential_value as false: 1.0 on every non-evidential set."""
+    _, gt = _first_regime("non_evidential")
+    assert scorer.score({"confidence": 0.9}, gt)["primary"] == 0.0
+    assert scorer.score({"has_evidential_value": "false"}, gt)["primary"] == 1.0
+    s = scorer.score({"has_evidential_value": False}, gt)
+    assert s["primary"] == 1.0 and s["breakdown"]["brier"] is None
 
 
 def test_findings_use_object_anchors():

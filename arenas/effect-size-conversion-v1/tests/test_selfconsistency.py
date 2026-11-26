@@ -236,7 +236,7 @@ def test_perfect_confident_player_scores_one():
 
 def test_within_tolerance_passes():
     g = _gt(1, "d", "r")
-    out = {"converted": g["converted"] + 0.005, "confidence": 1.0}  # inside 0.01 floor
+    out = {"converted": g["converted"] + 0.005, "confidence": 1.0}  # inside the 0.005 floor (to within float noise)
     s = scorer.score(out, g)
     assert s["breakdown"]["within_tol"] is True
     assert s["primary"] == 1.0
@@ -248,21 +248,40 @@ def test_conversion_error_finding_and_decay():
     s = scorer.score(out, g)
     assert s["breakdown"]["within_tol"] is False
     assert any(f["category"] == "conversion_error" for f in s["findings"])
-    assert s["breakdown"]["agreement"] < 1.0
+    assert s["primary"] == 0.0
 
 
-def test_missing_converted_scores_low():
+def test_no_partial_credit_just_outside_the_tolerance():
+    """v2 (2026-11-08): v1's decay band paid 0.5-0.74 for half or double the answer."""
+    g = _gt(1, "d", "r")
+    tol = scorer._tolerance(g["converted"])
+    assert scorer.score({"converted": g["converted"] + 0.99 * tol}, g)["primary"] == 1.0
+    assert scorer.score({"converted": g["converted"] + 1.5 * tol}, g)["primary"] == 0.0
+    assert scorer.score({"converted": g["converted"] / 2}, g)["primary"] == 0.0
+
+
+def test_missing_converted_scores_zero():
     g = _gt(1, "d", "r")
     s = scorer.score({"confidence": 0.5}, g)
     assert s["breakdown"]["within_tol"] is False
-    assert s["breakdown"]["agreement"] == 0.0
+    assert s["primary"] == 0.0
 
 
-def test_calibration_penalises_overconfident_wrong():
+def test_a_numeric_string_counts_as_its_number():
+    g = _gt(1, "d", "r")
+    assert scorer.score({"converted": str(g["converted"])}, g)["primary"] == 1.0
+    assert scorer.score({"converted": "about half"}, g)["primary"] == 0.0
+
+
+def test_confidence_is_a_brier_column_not_part_of_primary():
     g = _gt(1, "d", "r")
     confident_wrong = scorer.score({"converted": g["converted"] + 5.0, "confidence": 1.0}, g)
     humble_wrong = scorer.score({"converted": g["converted"] + 5.0, "confidence": 0.0}, g)
-    assert humble_wrong["primary"] > confident_wrong["primary"]
+    assert confident_wrong["primary"] == humble_wrong["primary"] == 0.0
+    assert confident_wrong["breakdown"]["brier"] == 1.0
+    assert humble_wrong["breakdown"]["brier"] == 0.0
+    no_conf = scorer.score({"converted": g["converted"]}, g)
+    assert no_conf["primary"] == 1.0 and no_conf["breakdown"]["brier"] is None
 
 
 def test_relative_tolerance_for_large_targets():
@@ -282,3 +301,44 @@ def test_primary_in_unit_interval_for_random_outputs():
         for c in (0.0, 0.3, 0.7, 1.0):
             s = scorer.score({"converted": cv, "confidence": c}, g)
             assert 0.0 <= s["primary"] <= 1.0
+
+
+# --------------------------------------------------------------------------- #
+# Tier-3 consult 2026-11-08 (Sonnet 5.5, Sol 6.1): two scoring gaps, watched failing
+# before scorer v3.
+# --------------------------------------------------------------------------- #
+def _borenstein(value, frm, ctx):
+    n1, n2 = float(ctx["n1"]), float(ctx["n2"])
+    a = (n1 + n2) ** 2 / (n1 * n2)
+    if frm == "d":
+        return value / math.sqrt(value * value + a)
+    return math.sqrt(a) * value / math.sqrt(1.0 - value * value)
+
+
+def test_borenstein_group_size_form_is_accepted_for_d_r_with_group_sizes():
+    """Borenstein et al. (2009) use a = (n1+n2)^2/(n1 n2); our key uses (N-2)(1/n1+1/n2).
+    Both are published; the prompt names neither, so either answer is right (d-f66e26)."""
+    gold = {"converted": generator.convert(0.9, "d", "r", {"n1": 8, "n2": 5}),
+            "from": "d", "to": "r", "value": 0.9, "context": {"n1": 8, "n2": 5}}
+    alt = _borenstein(0.9, "d", {"n1": 8, "n2": 5})
+    assert abs(alt - gold["converted"]) > scorer._tolerance(gold["converted"]), "test needs a case the band alone misses"
+    assert scorer.score({"converted": alt, "confidence": 0.9}, gold)["primary"] == 1.0
+    gold_rd = {"converted": generator.convert(0.45, "r", "d", {"n1": 6, "n2": 9}),
+               "from": "r", "to": "d", "value": 0.45, "context": {"n1": 6, "n2": 9}}
+    assert scorer.score({"converted": _borenstein(0.45, "r", {"n1": 6, "n2": 9}), "confidence": 0.9}, gold_rd)["primary"] == 1.0
+    # The alternative is accepted only where it applies: not without group sizes, not off-formula.
+    plain = {"converted": generator.convert(0.9, "d", "r", None), "from": "d", "to": "r", "value": 0.9, "context": None}
+    assert scorer.score({"converted": alt, "confidence": 0.9}, plain)["primary"] == 0.0
+    assert scorer.score({"converted": alt * 1.1, "confidence": 0.9}, gold)["primary"] == 0.0
+
+
+def test_half_or_double_a_small_gold_never_passes():
+    """Sol 6.1: seed 792 esconv-t6-2 (d=0.02 -> f, gold 0.01) accepted half the answer under the
+    0.005 absolute floor (d-5bcec4)."""
+    gold = {"converted": 0.01, "from": "d", "to": "f", "value": 0.02, "context": None}
+    assert scorer.score({"converted": 0.005, "confidence": 1}, gold)["primary"] == 0.0
+    assert scorer.score({"converted": 0.02, "confidence": 1}, gold)["primary"] == 0.0
+    assert scorer.score({"converted": 0.01, "confidence": 1}, gold)["primary"] == 1.0
+    # A two-decimal rounding still passes wherever the gold is large enough to carry it.
+    g2 = {"converted": 0.0153, "from": "d", "to": "f", "value": 0.0306, "context": None}
+    assert scorer.score({"converted": 0.02, "confidence": 1}, g2)["primary"] == 1.0

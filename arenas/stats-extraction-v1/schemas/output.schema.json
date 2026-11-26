@@ -1,14 +1,12 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "type": "object",
-  "additionalProperties": false,
   "required": ["extractions", "player_strategy_notes"],
   "properties": {
     "extractions": {
       "type": "array",
       "items": {
         "type": "object",
-        "additionalProperties": false,
         "required": ["span", "kind", "fields", "confidence"],
         "anyOf": [
           {"required": ["verdict"]},

@@ -17,8 +17,8 @@ authors:
 repository-code: "https://github.com/giladfeldman/metasciencearena"
 url: "https://metasciencearena.app"
 license: AGPL-3.0-only
-version: 0.4.0
-date-released: "2026-08-19"
+version: 0.7.0
+date-released: "2026-11-18"
 keywords:
   - meta-science
   - benchmark

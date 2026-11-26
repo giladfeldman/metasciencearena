@@ -60,12 +60,16 @@ is *not* the same as a usable one — and view-only/DOI links vs a wrong platfor
 
 ## Scoring
 
-`composite = detection × platform_acc × field_f1 × calibration`. `detection` is
-1.0 when `prereg_found` matches gold; `platform_acc` is the osf-vs-aspredicted
-label accuracy when a reg is present; `field_f1` is the mean token-overlap F1 of
-the four extracted fields; calibration is `1 - ECE` over the detection
-confidence. Findings: `prereg_missed`, `prereg_false_alarm`, `platform_mislabel`,
-`field_wrong`.
+`composite = detection × platform_acc × link_acc × field_f1` (formula
+`prereg-extraction-DETxPLATxLINKxFIELD-v2`). `detection` is 1.0 when `prereg_found`
+matches gold; `platform_acc` is the osf-vs-aspredicted label accuracy when a reg is
+present; `link_acc` is 1.0 when the reported link is the canonical registration URL
+(case, scheme, "www." and a trailing "/" ignored; an OSF registration DOI equals
+osf.io/<id>; a kept `?view_only=` token is wrong, as the prompt says); `field_f1` is
+the mean token-overlap F1 of the four extracted fields. Stated confidence in the
+detection call is reported apart as a Brier score (lower is better) and never changes
+the composite. Findings: `prereg_missed`, `prereg_false_alarm`, `platform_mislabel`,
+`link_wrong`, `field_wrong`.
 
 ## Revealed vs private
 

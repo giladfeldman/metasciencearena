@@ -535,3 +535,17 @@ def test_containment_describes_the_focal_player_not_the_arena(tmp_path):
                              player_id="cliplayer", player_version="0.1.0")
     report = json.loads((bundle / "tool_report.json").read_text(encoding="utf-8"))
     assert report["summary"]["containment"]["worst"] == "uncontrolled"
+
+
+def test_difficulty_breakdown_publishes_its_coverage():
+    """d-a3a8c7: a breakdown over the public key must say how many scored records it covers."""
+    from framework.report import _difficulty_breakdown
+
+    def r(tid, p):
+        return {"task_id": tid, "player_id": "a", "score": {"primary": p, "breakdown": {}}}
+
+    envs = {"t1": {"difficulty": {"tier": 1}}, "t2": {"difficulty": {"tier": 2}}}
+    out = _difficulty_breakdown([r("t1", 1.0), r("t2", 0.5), r("h1", 0.0)], envs)
+    assert out["n_scored_records"] == 3
+    assert out["n_scored_with_difficulty"] == 2
+    assert _difficulty_breakdown([r("t1", 1.0)], {}) == {"by_axis": {}}

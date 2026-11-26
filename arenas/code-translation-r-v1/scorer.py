@@ -29,6 +29,25 @@ from __future__ import annotations
 #: player for an arena defect.
 FORMULA_ID = "code-translation-r-EXECxSTAT-v1"
 
+#: Task set v2 (d-a94716). Same composite; what changed is what counts as running: the
+#: player's R must load no package outside the list its prompt names
+#: (r_runner.ALLOWED_PACKAGES_V2), and gold follows the source language. A record
+#: scored under v2 rules is not comparable with a v1 one, hence its own id.
+FORMULA_ID_V2 = "code-translation-r-EXECxSTAT-v2"
+
+
+def _is_v2(ground_truth: dict) -> bool:
+    return (ground_truth or {}).get("scoring_rules") == "v2"
+
+
+#: Every formula this scorer can stamp (framework/tests/test_formula_id.py).
+FORMULA_IDS = (FORMULA_ID, FORMULA_ID_V2)
+
+
+def formula_id_for(ground_truth: dict) -> str:
+    """The formula a gold row is scored under (framework/runner.py asks this first)."""
+    return FORMULA_ID_V2 if _is_v2(ground_truth) else FORMULA_ID
+
 import importlib.util
 import math
 import sys
@@ -129,7 +148,11 @@ def score(player_output: dict, ground_truth: dict) -> dict:
                      "(unsupported construct, or the converter returned empty).")
 
     data_csv = _generator.dataset_csv(ground_truth["dataset"])
-    res = _r_runner.run_r(r_code, data_csv, required=required)
+    if _is_v2(ground_truth):
+        res = _r_runner.run_r(r_code, data_csv, required=required,
+                              allowed_packages=_r_runner.ALLOWED_PACKAGES_V2)
+    else:
+        res = _r_runner.run_r(r_code, data_csv, required=required)
 
     if not res.ok:
         detail = f"R execution failed: {res.error}"

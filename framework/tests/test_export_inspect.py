@@ -74,7 +74,7 @@ def test_the_generated_module_delegates_scoring(exported):
     """
     module, _ = exported
     src = module.read_text(encoding="utf-8")
-    assert "_import_arena_module" in src and "_SCORER.score(" in src, (
+    assert "_import_arena_module" in src and "score_task(_SCORER," in src, (
         "the exported module does not delegate to the arena scorer"
     )
 
@@ -222,3 +222,18 @@ def test_gold_never_appears_in_the_module_source(exported):
     assert "ground_truth" not in src.split('"""', 2)[-1] or "_TASKS[task_id]" in src, (
         "the module appears to inline ground truth rather than read the sidecar"
     )
+
+
+def test_the_default_task_set_is_the_arenas_current_one(tmp_path):
+    """d-c0183f: export-inspect defaulted --task-set to v1 (the same defect export-kaggle had
+    until 2026-11-07). SPRITE's current task set is v2 since 2026-11-08."""
+    from framework import cli
+    from framework.export_inspect import main
+
+    assert main(["--arena", "sprite-plausibility-v1", "--out", str(tmp_path / "a")]) == 0
+    args = cli.build_parser().parse_args(["export-inspect", "--arena", "sprite-plausibility-v1",
+                                          "--out", str(tmp_path / "b")])
+    assert args.func(args) == 0
+    for d in ("a", "b"):
+        src = "".join(p.read_text(encoding="utf-8") for p in (tmp_path / d).rglob("*.py"))
+        assert "TASK_SET = 'v2'" in src, d

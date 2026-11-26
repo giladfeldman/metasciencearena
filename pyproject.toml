@@ -5,7 +5,7 @@
 # $ids, the `SCIENCEARENA_*` env vars, the NCBI User-Agent and
 # .vercel/project.json, so renaming it would invalidate published artifacts.
 name = "metasciencearena"
-version = "0.4.0"
+version = "0.7.0"
 description = "Reproducible benchmark arenas for meta-science tools: task generation, scoring, contamination control, and leaderboards"
 readme = "PACKAGE_README.md"
 license = {text = "AGPL-3.0-only"}

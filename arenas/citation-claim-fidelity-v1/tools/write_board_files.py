@@ -31,7 +31,8 @@ TIERED_VERSIONS = ("v3", "v4")
 
 
 def private_seed(version: str) -> int:
-    return int((ARENA / "task_sets" / version / ".private_seed").read_text(encoding="utf-8").strip())
+    from framework.private_seed import read_seed_file  # d-ccbf87: the runner's strength rule
+    return read_seed_file(ARENA / "task_sets" / version / ".private_seed", ARENA.name, version)
 
 
 def revealed_ground_truth(version: str) -> dict:

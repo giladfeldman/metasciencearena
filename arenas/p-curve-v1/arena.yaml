@@ -15,7 +15,7 @@ task_set_versions:
   # different, revealed-only hash and will report DRIFT THAT IS NOT DRIFT.
   # `framework audit` says so in the DRIFT output too. Do not "fix" a mismatch
   # by rewriting this value until you have confirmed the seed is present.
-  - {version: v1, generator_fingerprint: "sha256:cd7205ab984839453fba973284e214b88d1058ee30ebd7a8b60964e6d1f792c9", n_tasks: 12, released_on: "2026-06-08"}
+  - {version: v1, prompt: players/prompts/pcurve_evidential.txt, generator_fingerprint: "sha256:cd7205ab984839453fba973284e214b88d1058ee30ebd7a8b60964e6d1f792c9", n_tasks: 12, released_on: "2026-06-08"}
 benchmark_splits:
   revealed: {seed: 0, published: true}
   private:
@@ -33,12 +33,12 @@ error_categories:
     description: A set with NO evidential value (a flat true-null curve or a left-skewed p-hacked curve) was claimed to show evidential value (false positive).
     severity: major
 display_columns:
-  - {id: primary,     source: score.primary,             label: Score,        description: "The headline score (higher is better) for judging whether a set of significant findings has EVIDENTIAL VALUE by the p-curve method — whether the significant p-values are right-skewed (clustering near 0, the signature of real well-powered effects) rather than flat (false positives) or left-skewed (p-hacked). It is mostly about getting the verdict right (85%) plus a bit for honest confidence (15%); a correct, confident player scores 1.0.", direction: higher, format: f3, primary: true}
+  - {id: primary,     source: score.primary,             label: Score,        description: "The headline score (higher is better) for judging whether a set of significant findings has EVIDENTIAL VALUE by the p-curve method — whether the significant p-values are right-skewed (clustering near 0, the signature of real well-powered effects) rather than flat (false positives) or left-skewed (p-hacked). Scored 1 for the right verdict and 0 for a wrong or missing one; stated confidence is reported apart, in the Brier column.", direction: higher, format: f3, primary: true}
   - {id: correct,     source: score.breakdown.correct,   label: Correct,      description: "Whether the player's evidential-value verdict matched the true label for the set (1.0 = right, 0.0 = wrong).", direction: higher, format: f2, primary: false}
-  - {id: calibration, source: score.breakdown.calibration, label: Calibration, description: "How honest the player's confidence is — how closely its stated certainty matches whether it was actually right. It rewards confidence aligned with being correct.", direction: higher, format: f2, primary: false}
+  - {id: brier,       source: score.breakdown.brier,       label: Brier,        description: "How honest the player's confidence is, as a Brier score: the squared gap between its stated confidence (read as the probability that its verdict is right) and whether it was right. Lower is better: 0 is confident and always right, 0.25 is always saying 50%. Reported apart since 2026-11-08; it never changes the headline score.", direction: lower, format: f3, primary: false}
 tier_pivot:
   axis: tier
-  composite_formula: "0.85 × correct + 0.15 × calibration"
+  composite_formula: "1 if correct else 0"
   values:
     - {value: 1, label: T1, sub: smallk-evidential-vs-null}
     - {value: 2, label: T2, sub: controls}
@@ -46,3 +46,31 @@ tier_pivot:
     - {value: 4, label: T4, sub: chi2-evidential-vs-null}
     - {value: 5, label: T5, sub: correlations-evidential-vs-phacked}
     - {value: 6, label: T6, sub: largest-k}
+
+# Pass bars: this arena was scored before the pass-bar rule (2026-10-14). Owner decision 2026-11-12 (d-a09e3f): a named exemption
+# (framework/pass_bars.py EXEMPT) plus the post-hoc bars below. They were written AFTER scores
+# existed, so they are exploratory: never reported as a pre-declared or confirmatory pass.
+pass_bars_exploratory:
+  status: "post-hoc exploratory - written 2026-11-12 after scores existed; not a pre-declaration"
+  population: "revealed split; every scored player of the current task set"
+  beats_no_effort:
+    definition: "the player's mean primary score exceeds the highest no-effort strategy's mean (the validity probe's TRIVIAL strategies, framework/validity.py) by at least min_margin"
+    min_margin: 0.10
+    if_no_probe: "not evaluable while the arena is in PROBE_PENDING (framework/tests/test_scoring_validity.py); reported as not evaluated, never as a pass"
+  answer_rate:
+    definition: "share of tasks with a scoreable answer (schema-valid, not an error)"
+    min: 0.90
+
+# Dated known-defect notes, published beside the board (d-614c94 stream, plan section 9:
+# boards keep their scores with a dated note). Sizes re-measured 2026-11-16 from runs/v1
+# (players scoring 1.000 on every task) unless stated.
+known_defects:
+- id: d-183a87
+  summary: Frontier models tie at a perfect score, so this task set cannot separate them; harder tiers
+    are planned.
+  size: 15 of 24 players score 1.000 on every task
+  since: '2026-11-08'
+- id: d-d7d8a2
+  summary: A single cue (mean significant p < .025) matches the key on most tasks without doing a p-curve.
+  size: matches the key on 91% of public seeds 1-25
+  since: '2026-11-08'

@@ -17,6 +17,7 @@ from typing import Sequence
 import requests
 
 from framework import hermetic, model_call
+from framework.answer_parse import extract_json_value
 
 
 #: Machine-local values for `${NAME}` placeholders in a player's
@@ -122,91 +123,9 @@ def _cli_envelope_error(stdout: str) -> str:
     return " ".join(parts)
 
 
-def _extract_json_value(raw: str):
-    """Parse the JSON value a CLI emitted, tolerating chatty model output.
-
-    Text-CLI players (notably Opus, which sometimes wraps its answer in prose or
-    emits a trailing sentence) do not always return *exactly* one bare JSON value
-    on stdout. This permissively recovers the intended object/array:
-
-      1. Strip a leading ```json … ``` fence, then try a strict ``json.loads``.
-      2. Else scan for the first balanced ``{...}`` or ``[...]`` block anywhere in
-         the text and parse that (handles leading prose, a fence mid-text, and the
-         ``Extra data`` case where a sentence trails the JSON).
-
-    Raises ``ValueError`` when there is genuinely no JSON to parse (an empty
-    response or a pure-prose refusal) so the runner records it as an honest error
-    rather than a fabricated empty object.
-    """
-    text = raw.strip()
-    # 0. Reasoning models wrap a rehearsed draft answer in <think>...</think>; only
-    # what follows the LAST closing tag is the answer. Parsing the first balanced
-    # block would score the draft (a rehearsed answer once PASSED that way).
-    if "</think>" in text:
-        text = text.rsplit("</think>", 1)[1].strip()
-    # 1. Whole-output parse, after stripping a leading fence.
-    candidate = text
-    if candidate.startswith("```"):
-        candidate = candidate.split("\n", 1)[-1]
-        candidate = candidate.rsplit("```", 1)[0]
-    candidate = candidate.strip()
-    if candidate:
-        try:
-            return json.loads(candidate)
-        except json.JSONDecodeError:
-            pass
-    # 2. First *parseable* balanced {...} or [...] block anywhere in the text.
-    # Try every candidate opening bracket, not just the first — a non-JSON brace
-    # like "{ignored}" earlier in the prose must not abort the search.
-    # A balanced block that does not parse (e.g. an outer {"records": [...]} with
-    # `//` comments) is malformed AS A WHOLE: its inner records must not be returned
-    # as if they were the answer, by either bracket pass.
-    dead_spans: list[tuple[int, int]] = []
-
-    def _first_balanced(open_ch: str, close_ch: str):
-        search_from = 0
-        while True:
-            start = text.find(open_ch, search_from)
-            if start == -1:
-                return None
-            inside = next((end for lo, end in dead_spans if lo <= start < end), None)
-            if inside is not None:
-                search_from = inside
-                continue
-            depth = 0
-            in_str = False
-            escape = False
-            for i in range(start, len(text)):
-                ch = text[i]
-                if in_str:
-                    if escape:
-                        escape = False
-                    elif ch == "\\":
-                        escape = True
-                    elif ch == '"':
-                        in_str = False
-                    continue
-                if ch == '"':
-                    in_str = True
-                elif ch == open_ch:
-                    depth += 1
-                elif ch == close_ch:
-                    depth -= 1
-                    if depth == 0:
-                        try:
-                            return json.loads(text[start : i + 1])
-                        except json.JSONDecodeError:
-                            dead_spans.append((start, i + 1))
-                            break  # this block is malformed; skip all of it
-            search_from = start + 1
-
-    for open_ch, close_ch in (("{", "}"), ("[", "]")):
-        result = _first_balanced(open_ch, close_ch)
-        if result is not None:
-            return result
-    raise ValueError(
-        f"no parseable JSON in CLI output (len={len(raw)}): {raw.strip()[:200]!r}"
-    )
+#: Kept under its historical name; the code lives in framework/answer_parse.py so the
+#: Kaggle export can ship the identical file (debt d-d7dde8).
+_extract_json_value = extract_json_value
 
 
 #: Why an adapter reports no installed version. FOUR DIFFERENT FACTS that used to
@@ -596,6 +515,21 @@ def _escimate_verdict(entry: dict) -> str:
 #: ``HttpAdapter._probe_health_version`` for why it is not ``_is_up``'s 2s.
 HEALTH_VERSION_TIMEOUT_S = 10
 
+#: Attempts for one task when the service answers 503 (the first call included).
+HTTP_503_MAX_ATTEMPTS = 3
+#: Ceiling and default for a Retry-After wait, seconds.
+HTTP_503_MAX_WAIT_S = 60
+HTTP_503_DEFAULT_WAIT_S = 15
+
+
+def _retry_after_seconds(value) -> float:
+    """Retry-After in seconds (the delta form; an HTTP-date or garbage gets the default), capped."""
+    try:
+        wait = float(value)
+    except (TypeError, ValueError):
+        wait = HTTP_503_DEFAULT_WAIT_S
+    return max(0.0, min(wait, HTTP_503_MAX_WAIT_S))
+
 
 class HttpAdapter(PlayerAdapter):
     """POSTs the task input text to an HTTP endpoint, parses JSON response into output schema."""
@@ -753,7 +687,15 @@ class HttpAdapter(PlayerAdapter):
 
     def play_task(self, envelope: dict, *, timeout_s: int) -> dict:
         text = envelope["input"]["text"]
-        r = requests.post(self.endpoint, json={"text": text}, timeout=timeout_s)
+        # ESCImate (0.7.15) answers a worker crash or a >300 s job with a code-less 503 and
+        # `Retry-After: 15`: the service's failure, which used to become an errored record on
+        # the first try. Retried a bounded number of times, honouring Retry-After (capped);
+        # every other status is answered at once (d-4113a1).
+        for attempt in range(HTTP_503_MAX_ATTEMPTS):
+            r = requests.post(self.endpoint, json={"text": text}, timeout=timeout_s)
+            if r.status_code != 503 or attempt == HTTP_503_MAX_ATTEMPTS - 1:
+                break
+            time.sleep(_retry_after_seconds(r.headers.get("Retry-After")))
         r.raise_for_status()
         data = r.json()
         self._capture_provenance(data)
@@ -956,6 +898,9 @@ ADAPTER_EXTRA_KWARGS = {
     # models (NVIDIA Nemotron 3.x default it ON, which cost 254s vs 3.7s per task).
     "openai_extra_body",
     "allow_rotating_model",
+    # Static non-secret headers (a gateway's model-policy header) and the
+    # served-model check for a gateway that can answer with another entry (2026-11-06).
+    "openai_extra_headers", "openai_require_served_model",
     # How an arena-owned prompt is filled ("replace" | "str.format"), schema v12.
     "prompt_format",
     # Gemini native generateContent adapter (players/adapters/gemini_native.py).
@@ -969,7 +914,7 @@ ADAPTER_EXTRA_KWARGS = {
     # one approved API exception (owner, 2026-10-23), CLOSED 2026-10-29 (replay
     # only). Effort is required there.
     "anthropic_model", "anthropic_effort", "anthropic_max_tokens",
-    "anthropic_thinking", "anthropic_output_coercer", "anthropic_document_to_text",
+    "anthropic_thinking", "anthropic_output_coercer", "anthropic_document_to_text", "anthropic_stream",
     "agy_model", "agy_effort", "agy_agent", "agy_print_timeout",
     "agy_json_schema", "agy_json_schema_path",
     # Local GGUF player served by llama.cpp llama-server on loopback
@@ -979,6 +924,16 @@ ADAPTER_EXTRA_KWARGS = {
     # is taken from; `gguf_quant` is the escape hatch for a file whose name does
     # not carry a recognisable quant token.
     "gguf_path", "gguf_quant",
+    # Codex CLI at a stated model + reasoning effort (players/adapters/codex_cli.py).
+    "codex_model", "codex_effort",
+    # Image-input switches (image-duplication-v1, 2026-11-15; players/adapters/_image_input.py):
+    # OpenAI-compatible image_url, Gemini inline_data, Codex --image.
+    "image_input", "gemini_image_input", "codex_image_input",
+    # I4R audit pipeline launcher (players/adapters/i4r_pipeline.py).
+    "i4r_route", "i4r_models", "i4r_effort", "i4r_cap_usd", "i4r_skill_dir", "i4r_image",
+    "i4r_launcher",
+    # R adapter script inside a pinned R image (players/adapters/r_docker.py).
+    "r_docker_image", "r_required_packages",
     # code-translation-r-v1 vendored-tool adapter: the SPSS/Stata->R converters
     # are R packages, so their outputs are captured once and committed as
     # version-pinned fixtures rather than invoked live (user decision 2026-08-03).

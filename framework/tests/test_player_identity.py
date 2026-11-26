@@ -368,3 +368,54 @@ def test_the_cli_audit_really_reads_the_records(tmp_path, monkeypatch, capsys):
          {"player_id": "p-grim", "player_identity": high}], entries)
     assert "two instruments" in out, out
     assert code == 1, f"a real record disagreement did not gate\n{out}"
+
+
+# d-a291f2: effort is part of rule B's shape key (declared_effort; mirror effortShapeKey in
+# leaderboard-app/scripts/lib/identity.mjs). Watched failing with declared_effort removed
+# from the shape tuple: the two-arm case reported a split.
+@pytest.mark.parametrize("key", ["codex_effort", "anthropic_effort"])
+def test_effort_is_in_the_rule_b_shape(key):
+    from framework.identity import audit_registry, declared_effort
+
+    arm = {"player_type": "ai-model", "player_version": "m-1", "adapter_class": "SubprocessCliAdapter"}
+    two_arms = [
+        {**arm, "player_id": "m-low", "instrument": "m-1-elow", key: "low"},
+        {**arm, "player_id": "m-high", "instrument": "m-1-ehigh", key: "high"},
+    ]
+    assert audit_registry(two_arms) == []
+    split = [
+        {**arm, "player_id": "m-a", "instrument": "m-1-a", key: "high"},
+        {**arm, "player_id": "m-b", "instrument": "m-1-b", key: "high"},
+    ]
+    assert "different instruments" in " ".join(audit_registry(split))
+    assert declared_effort({key: "high"}) == f"{key}=high"
+    assert declared_effort({}) is None
+
+
+# d-a291f2: framework/publish.py honours `revealed_only` only when it can be true.
+def test_revealed_only_is_honoured_when_true(tmp_path):
+    from framework.publish import _declared_revealed_only
+
+    a = tmp_path / "x-v1"
+    a.mkdir()
+    (a / "arena.yaml").write_text("arena_id: x-v1\nrevealed_only: every task is public\n", encoding="utf-8")
+    assert _declared_revealed_only(a) == "every task is public"
+    (a / "arena.yaml").write_text("arena_id: x-v1\n", encoding="utf-8")
+    assert _declared_revealed_only(a) is None
+
+
+@pytest.mark.parametrize("contradiction", ["private_split", "seed_file"])
+def test_revealed_only_contradicted_by_a_private_split_raises(tmp_path, contradiction):
+    from framework.publish import _declared_revealed_only
+
+    a = tmp_path / "x-v1"
+    a.mkdir()
+    text = "arena_id: x-v1\nrevealed_only: every task is public\n"
+    if contradiction == "private_split":
+        text += "benchmark_splits:\n  private: {seed_source: secret_file}\n"
+    else:
+        (a / "task_sets" / "v1").mkdir(parents=True)
+        (a / "task_sets" / "v1" / ".private_seed").write_text("1", encoding="utf-8")
+    (a / "arena.yaml").write_text(text, encoding="utf-8")
+    with pytest.raises(ValueError, match="revealed_only"):
+        _declared_revealed_only(a)

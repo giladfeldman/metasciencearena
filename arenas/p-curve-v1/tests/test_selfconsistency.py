@@ -219,11 +219,27 @@ def test_evidential_false_alarm_finding():
     assert any(f["category"] == "evidential_false_alarm" for f in s["findings"])
 
 
-def test_calibration_penalises_overconfident_wrong():
+def test_confidence_is_a_brier_column_not_part_of_primary():
+    """v2 (2026-11-08): a wrong verdict scores 0 whatever its confidence; Brier differs."""
     g = _gt(1, "evidential")
     confident_wrong = scorer.score({"evidential_value": False, "confidence": 1.0}, g)
     humble_wrong = scorer.score({"evidential_value": False, "confidence": 0.0}, g)
-    assert humble_wrong["primary"] > confident_wrong["primary"]
+    assert confident_wrong["primary"] == humble_wrong["primary"] == 0.0
+    assert confident_wrong["breakdown"]["brier"] == 1.0
+    assert humble_wrong["breakdown"]["brier"] == 0.0
+    right_unsure = scorer.score({"evidential_value": True, "confidence": 0.6}, g)
+    right_no_conf = scorer.score({"evidential_value": True}, g)
+    assert right_unsure["primary"] == right_no_conf["primary"] == 1.0
+    assert right_no_conf["breakdown"]["brier"] is None
+
+
+def test_a_missing_verdict_earns_nothing_even_on_a_null_set():
+    """v1 read a missing evidential_value as false: 1.0 on every no-evidential set."""
+    g = _gt(1, "no-evidential")
+    assert scorer.score({"confidence": 0.9}, g)["primary"] == 0.0
+    assert scorer.score({"evidential_value": None}, g)["primary"] == 0.0
+    assert scorer.score({"evidential_value": "false"}, g)["primary"] == 1.0
+    assert scorer.score({"evidential_value": "true"}, g)["primary"] == 0.0
 
 
 def test_right_skew_p_abs_err_recorded_when_present():

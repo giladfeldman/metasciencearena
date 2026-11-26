@@ -12,6 +12,8 @@ from pathlib import Path
 
 import pytest
 
+from framework.publish import IN_PUBLIC_MIRROR
+
 from framework import publication_contract as pc
 
 REPO = Path(__file__).resolve().parents[2]
@@ -120,3 +122,29 @@ def test_the_site_build_gives_the_same_verdicts():
     js = json.loads(out)
     for name, (rec, _want) in CASES.items():
         assert js[name] == pc.record_problem(rec, frozen_utc=FROZEN, call_config_of=CONFIGS.get), name
+
+
+def test_cited_evidence_that_is_not_tracked_fails_the_local_gate():
+    """d-a60f23: C12 read run_env/ from the working tree, so a call_config that existed only as an
+    UNTRACKED file (2026-11-08 retry-failed wrote 0eefbb98) passed locally while a fresh clone - the
+    Vercel build - would refuse the record. The env_sha file is the same mechanism. With `is_tracked`
+    given (the QA path), both must be in git."""
+    rec = {"schema_version": 13, "env_sha": "e" * 64, "player_type": "ai-model",
+           "call_config_sha256": "c" * 64}
+    cfgs = {"c" * 64: {"api_type": "openai-chat"}}
+    everything = lambda rel: True
+    assert pc.record_problem(rec, frozen_utc=FROZEN, call_config_of=cfgs.get, is_tracked=everything) is None
+    no_cfg = lambda rel: not rel.startswith("run_env/call_configs/")
+    assert "not tracked" in pc.record_problem(rec, frozen_utc=FROZEN, call_config_of=cfgs.get, is_tracked=no_cfg)
+    no_env = lambda rel: not rel.startswith("run_env/envs/")
+    assert "not tracked" in pc.record_problem(rec, frozen_utc=FROZEN, call_config_of=cfgs.get, is_tracked=no_env)
+    tool = {"schema_version": 13, "env_sha": "e" * 64, "player_type": "tool"}
+    assert "not tracked" in pc.record_problem(tool, frozen_utc=FROZEN, is_tracked=no_env)
+
+
+@pytest.mark.skipif(IN_PUBLIC_MIRROR and not (REPO / "run_env" / "envs").is_dir(),
+                    reason="run_env/ is not in the public mirror -- NOT verified here")
+def test_tracked_run_env_lists_the_real_store():
+    tracked = pc.tracked_run_env()
+    assert tracked is not None and any(p.startswith("run_env/call_configs/") for p in tracked) \
+        and any(p.startswith("run_env/envs/") for p in tracked)

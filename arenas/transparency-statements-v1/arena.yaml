@@ -35,15 +35,21 @@ error_categories:
   - id: url_misjudged
     description: A repository URL was misjudged — a real link treated as absent/on-request, or a placeholder/broken/on-request claim treated as a real available repository.
     severity: minor
+  - id: statement_misquoted
+    description: A COI or funding statement was correctly judged present or absent, but the statement text the player copied is not the one in the manuscript (fabricated, from another field, or text given for an absent statement).
+    severity: major
+  - id: url_misquoted
+    description: An open-practices or preregistration field was judged correctly, but the URL the player gave is not the one the manuscript quotes (or a URL was given where none is quoted).
+    severity: major
 display_columns:
-  - {id: composite,     source: score.primary,                 label: Composite,     description: "The headline score (higher is better) for reading a paper's transparency statements — conflicts of interest, funding, and whether data/code/materials/preregistration are available. It multiplies how accurately it reads each field, whether it judges shared-link claims correctly, and whether its confidence is honest, so weakness in any one drags it down (formula: field_accuracy × url_judgement × calibration).", direction: higher, format: f3, primary: true}
-  - {id: field_accuracy, source: score.breakdown.field_accuracy, label: Field acc.,    description: "Across the six transparency fields (COI, funding, data, code, materials, prereg), the average rate at which the player correctly read each one as present, absent, or available-on-request.", direction: higher, format: f2, primary: false}
+  - {id: composite,     source: score.primary,                 label: Composite,     description: "The headline score (higher is better) for reading a paper's transparency statements — conflicts of interest, funding, and whether data/code/materials/preregistration are available. It multiplies how accurately it reads each field (the yes/no flags plus the statement text or link it copies) by whether it judges shared-link claims correctly, so weakness in either drags it down (formula: field_accuracy × url_judgement). Stated confidence is reported apart, in the Brier column.", direction: higher, format: f3, primary: true}
+  - {id: field_accuracy, source: score.breakdown.field_accuracy, label: Field acc.,    description: "Across the six transparency fields (COI, funding, data, code, materials, prereg), the fraction the player read correctly: present, absent or available-on-request, and (since 2026-11-11) the statement text it copied or the link it quoted.", direction: higher, format: f2, primary: false}
   - {id: field_f1,      source: score.breakdown.field_f1,      label: Statement F1, description: "How well the player told present statements from absent ones across the six fields — balancing catching real statements against inventing ones. Reworded-but-real statements are designed to tempt false positives here.", direction: higher, format: f2, primary: false}
   - {id: url_judgement, source: score.breakdown.url_judgement, label: URL judge.,   description: "Of the availability claims, the fraction the player judged correctly — recognising a real working repository link versus a placeholder, broken link, or 'available on request' hedge.", direction: higher, format: f2, primary: false}
-  - {id: calibration,   source: score.breakdown.calibration,   label: Calibration,   description: "How honest the player's confidence is — a well-calibrated player that says it is 90% sure is right about 90% of the time. It punishes confidently-wrong calls.", direction: higher, format: f2, primary: false}
+  - {id: brier,         source: score.breakdown.brier,         label: Brier,         description: "How honest the player's confidence is, as a Brier score: the squared gap between its stated confidence (read as the probability that each verdict is right) and whether it was right. Lower is better: 0 is confident and always right, 0.25 is always saying 50%. Reported apart since 2026-11-11; it never changes the headline score.", direction: lower, format: f3, primary: false}
 tier_pivot:
   axis: tier
-  composite_formula: "field_accuracy × url_judgement × calibration"
+  composite_formula: "field_accuracy × url_judgement"
   values:
     - {value: 1, label: T1, sub: clean-simple}
     - {value: 2, label: T2, sub: paraphrase-trap}
@@ -51,3 +57,17 @@ tier_pivot:
     - {value: 4, label: T4, sub: subtle-mistake}
     - {value: 5, label: T5, sub: multi-mistake}
     - {value: 6, label: T6, sub: full-composition}
+
+# Pass bars: this arena was scored before the pass-bar rule (2026-10-14). Owner decision 2026-11-12 (d-a09e3f): a named exemption
+# (framework/pass_bars.py EXEMPT) plus the post-hoc bars below. They were written AFTER scores
+# existed, so they are exploratory: never reported as a pre-declared or confirmatory pass.
+pass_bars_exploratory:
+  status: "post-hoc exploratory - written 2026-11-12 after scores existed; not a pre-declaration"
+  population: "revealed split; every scored player of the current task set"
+  beats_no_effort:
+    definition: "the player's mean primary score exceeds the highest no-effort strategy's mean (the validity probe's TRIVIAL strategies, framework/validity.py) by at least min_margin"
+    min_margin: 0.10
+    if_no_probe: "not evaluable while the arena is in PROBE_PENDING (framework/tests/test_scoring_validity.py); reported as not evaluated, never as a pass"
+  answer_rate:
+    definition: "share of tasks with a scoreable answer (schema-valid, not an error)"
+    min: 0.90

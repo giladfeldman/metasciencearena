@@ -1,6 +1,6 @@
 # metasciencearena
 
-**Reproducible benchmark arenas for meta-science tools** (Version 0.4.0).
+**Reproducible benchmark arenas for meta-science tools** (Version 0.7.0).
 Leaderboard: <https://metasciencearena.app>
 
 Meta-science has plenty of tools — statcheck, GRIM, z-curve, regcheck, oddpub, metacheck — and
@@ -43,7 +43,7 @@ run-record field and the Python API — is in
 pip install "metasciencearena @ git+https://github.com/giladfeldman/metasciencearena"
 ```
 
-This installs the current source (0.4.0). PyPI (`pip install metasciencearena`) carries an
+This installs the current source (0.7.0). PyPI (`pip install metasciencearena`) carries an
 earlier release, 0.3.0. Python 3.11 or newer.
 
 Optional extras:
@@ -51,7 +51,7 @@ Optional extras:
 | Extra | Adds | Needed for |
 |---|---|---|
 | `[inspect]` | `inspect-ai` | running tasks emitted by `metasciencearena export-inspect` |
-| `[kaggle]` | `kaggle-benchmarks` | running modules emitted by `metasciencearena export-kaggle` |
+| `[kaggle]` | `kaggle-benchmarks` | running bundles written by `metasciencearena export-kaggle` |
 | `[pdf-docling]` | Docling (pulls torch, ~2 GB) | the Docling PDF players |
 | `[pdf-liteparse]` | liteparse | the liteparse PDF players |
 | `[contrib-triage]` | openpyxl, python-docx | reading contributed `.xlsx` / `.docx` test material during local triage |
@@ -89,11 +89,13 @@ from framework.player_adapter import PlayerAdapter, register_adapter_class
 from framework.runner import run_tournament
 from framework.storage import read_records
 
+
 def grim_possible(value, n, decimals, scale):
     """Can `value` (a mean, or a percentage with scale=100) arise from k/n for integer k?"""
     step = 10 ** -decimals
     lo, hi = (value - step / 2) * n / scale, (value + step / 2) * n / scale
     return math.floor(hi + 1e-9) >= math.ceil(lo - 1e-9)
+
 
 class MyGrimAdapter(PlayerAdapter):
     """A complete player: read the task envelope, return the arena's output schema."""
@@ -110,6 +112,7 @@ class MyGrimAdapter(PlayerAdapter):
             records.append({"stat_id": s["stat_id"], "flagged": not ok,
                             "issue_kind": None if ok else kind, "confidence": 1.0})
         return {"records": records}
+
 
 register_adapter_class("MyGrimAdapter", MyGrimAdapter)
 # The runner refuses an adapter class nobody classified: name it as a host-run exemption (the record
@@ -153,6 +156,7 @@ adapter module is importable (see [Writing your own player](#writing-your-own-pl
 | `code-translation-r-v1` | translate SPSS / Stata syntax to R (scored by running it) |
 | `effect-size-conversion-v1` | convert an effect size to another metric |
 | `grim-consistency-v1` | judge whether reported means / percentages are GRIM-possible |
+| `i4r-repro-audit-synthetic-v1` | audit a synthetic replication package for planted errors, with a clean twin (revealed only; built with `framework.pkgforge`) |
 | `open-practices-repro-v1` | assess a mocked data/code repository snapshot |
 | `p-curve-v1` | evidential value from a set of significant results (p-curve; Simonsohn, Nelson & Simmons, 2014) |
 | `power-reporting-v1` | detect and extract a power analysis from a methods excerpt |
@@ -189,7 +193,7 @@ republish; their prompt templates still ship (see below).
 | `metasciencearena report --arena ID --task-set V --player P --player-version X` | per-player feedback bundle (JSON, Markdown, findings, reproduce envelopes) |
 | `metasciencearena audit` | fairness audits: `--versions`, `--symmetry`, `--fresh`, `--identity` (all four by default); exit 1 on any failure |
 | `metasciencearena export-inspect --arena ID` | emit an Inspect AI task for the public split |
-| `metasciencearena export-kaggle --arena ID` | emit a Kaggle Benchmarks task for the public split |
+| `metasciencearena export-kaggle --arena ID` | write a self-contained Kaggle Benchmarks bundle (same prompt, answer reader and scorer as the site) for the public split; `--with-private` adds the held-out split separately |
 
 Key `run` options: `--split revealed|private` (default `revealed`, which implies
 `--public-only`), `--trials N` (default 1), `--timeout S` (default 120), `--max-tasks N`,
@@ -231,9 +235,13 @@ wrong score):
 |---|---|
 | `RCliAdapter` | R on PATH (or `RSCRIPT_BINARY`) with the tool's package installed |
 | `OpenAIChatCompletionsAdapter` | the base-URL and key variables the entry names, e.g. `GROQ_BASE_URL` + `GROQ_API_KEY` |
-| `AnthropicApiAdapter` | `SCIENCEARENA_ANTHROPIC_KEY`, `SCIENCEARENA_ANTHROPIC_MODE`, and for live calls a spend budget (`SCIENCEARENA_ANTHROPIC_BUDGET_USD`, `SCIENCEARENA_ANTHROPIC_PERIOD`); optional: `SCIENCEARENA_ANTHROPIC_LEDGER` (spend-ledger path, default `~/.sciencearena/anthropic_spend.jsonl`), `SCIENCEARENA_ANTHROPIC_WORKSPACE_ID` (sent as the `anthropic-workspace-id` header, needed when the key is not scoped to a workspace), `SCIENCEARENA_ANTHROPIC_BATCH_DIR` (batch-plan and batch-replay modes: where each player's `requests.jsonl` and `results.jsonl` live); the API exception closed 2026-10-29 (replay only): `read_key` refuses live and plan modes unless an owner reopens it with `SCIENCEARENA_ANTHROPIC_REOPENED` |
+| `OpenAIChatCompletionsAdapter` through the free AI gateway (`gw-*` players) | `SCIENCEARENA_AI_GATEWAY_BASE_URL` (the gateway's OpenAI-compatible `/v1` address) + `SCIENCEARENA_AI_GATEWAY_TOKEN` (its bearer token; never committed) |
+| `AnthropicApiAdapter` | `SCIENCEARENA_ANTHROPIC_KEY`, `SCIENCEARENA_ANTHROPIC_MODE`, and for live calls a spend budget (`SCIENCEARENA_ANTHROPIC_BUDGET_USD`, `SCIENCEARENA_ANTHROPIC_PERIOD`); optional: `SCIENCEARENA_ANTHROPIC_LEDGER` (spend-ledger path, default `~/.sciencearena/anthropic_spend.jsonl`), `SCIENCEARENA_ANTHROPIC_WORKSPACE_ID` (sent as the `anthropic-workspace-id` header, needed when the key is not scoped to a workspace), `SCIENCEARENA_ANTHROPIC_BATCH_DIR` (batch-plan and batch-replay modes: where each player's `requests.jsonl` and `results.jsonl` live) Registry `anthropic_stream: true` sends live requests as server-sent events (needed for answers that take tens of minutes; batch and replay never stream).; the API exception closed 2026-10-29 (replay only): `read_key` refuses live and plan modes unless an owner reopens it with `SCIENCEARENA_ANTHROPIC_REOPENED` |
 | `SubprocessCliAdapter`, `LlmCliPdfAdapter` | the CLI on PATH, logged in with its own account |
 | `LocalGgufAdapter` | a running llama-server at the entry's `endpoint` |
+| `RDockerCliAdapter` | Docker and the entry's `r_docker_image`; `prepare` refuses when `library(<pkg>)` fails in the image for any `r_required_packages` entry |
+| `CodexCliAdapter` | the `codex` CLI on PATH, logged in; `codex_model` and `codex_effort` on the entry (the effort the CLI reports must match, or the task errors) |
+| `I4RPipelineAdapter` | Docker, the pilot image (`i4r_image`), `SCIENCEARENA_ANTHROPIC_KEY`, Git Bash with `cygpath` (found at `I4R_BASH`, else Git for Windows' usual install, else PATH -- a bare `bash` from Python on Windows is WSL's); optional `I4R_PILOT_PERIOD` (spend-ledger period) and `I4R_LEDGER` (ledger path, default `~/.sciencearena/anthropic_spend.jsonl`) |
 | `GrobidTextAdapter` and the other GROBID adapters | a GROBID server (default `http://localhost:8070`) |
 | `DoclingTextAdapter`, `LiteparseTextAdapter` | the `[pdf-docling]` / `[pdf-liteparse]` extra |
 
@@ -341,28 +349,13 @@ reference.
 See [`CITATION.cff`](CITATION.cff). If you cite a specific score, cite the arena id and task-set
 version alongside it.
 
-## Repository layout
+## Licence
 
-The private repository holds the web application, the held-out corpora and the private seeds; this package holds the verifiable logic.
+AGPL-3.0-only (from 2026-11-06; versions released before that date remain available under MIT). The arena task
+licences in each `arenas/<id>/arena.yaml` are separate and unchanged. The private repository holds the web application, the held-out corpora and the private
+seeds; this package holds the verifiable logic.
 
 ## Contributing
 
 See [`CONTRIBUTING.md`](CONTRIBUTING.md). This repository is published from the maintainer's
 development tree; pull requests are reviewed here, applied there, and mirrored back.
-
-<!-- license-citation:start -->
-## License and citation
-
-Copyright (C) 2026 Gilad Feldman.
-
-This software is licensed under the [GNU Affero General Public License v3.0](LICENSE) (AGPL-3.0-only). You may use, study, modify and share it, including for commercial purposes, provided that the complete source code of any modified version is published under the same licence - including when the modified version is offered as a hosted online service.
-
-**Commercial licences** without these conditions are available from the author: Gilad Feldman (https://orcid.org/0000-0003-2812-6599).
-
-Versions released before 2026-11-06 were licensed under MIT and remain available under those terms.
-
-**How to cite.** If you use this software in research, please cite it. GitHub's *Cite this repository* button (from [CITATION.cff](CITATION.cff)) gives APA and BibTeX. In APA style:
-
-> Feldman, G. (2026). *Meta Science Arena* (Version 0.4.0) [Computer software]. https://github.com/giladfeldman/metasciencearena
-
-<!-- license-citation:end -->

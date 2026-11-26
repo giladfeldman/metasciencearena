@@ -15,11 +15,40 @@ task_set_versions:
   # different, revealed-only hash and will report DRIFT THAT IS NOT DRIFT.
   # `framework audit` says so in the DRIFT output too. Do not "fix" a mismatch
   # by rewriting this value until you have confirmed the seed is present.
-  - {version: v1, generator_fingerprint: "sha256:297d7d0ca4b3a314c1b6672bd3c7c68c2eedf7ed95286423ce2f70dbaabfb50d", n_tasks: 15, released_on: "2026-06-07"}
+  #
+  # Which version the board serves is decided by `status: current`, never by
+  # position in this list (framework/discovery.py::resolve_task_set_version).
+  - version: v1
+    generator_fingerprint: "sha256:297d7d0ca4b3a314c1b6672bd3c7c68c2eedf7ed95286423ce2f70dbaabfb50d"
+    n_tasks: 15
+    released_on: "2026-06-07"
+    status: superseded
+    superseded_by: v2
+    rationale: >-
+      Superseded 2026-11-08 (d-052fb3). v1's prompt stated the population variance
+      bound (hi - m)(m - lo), but the tasks report the sample SD and the key uses the
+      sample bound n/(n-1)(hi - m)(m - lo); a player that applied v1's prompt exactly
+      scored 0.80 and 0.0 on the controls tier. Kept published for the record: its
+      scores were computed on these exact tasks and its generator still reproduces them.
+  - version: v2
+    prompt: players/prompts/sprite_plausibility_v2.txt
+    generator_fingerprint: "sha256:3948dfbc12500dc628351d89197b4ab6283f71c64da280f472e9d85f0a2ac963"
+    n_tasks: 15
+    released_on: "2026-11-08"
+    status: current
+    supersedes: v1
+    comparable_with_previous: false
+    rationale_path: CHANGELOG.md#v2
+    rationale: >-
+      v2 uses the same generator, tiers and scorer with a corrected prompt: it states
+      that the SD is the sample SD, gives the sample variance bound, says how to treat
+      rounding of the reported mean and SD, and defines confidence. The datasets are
+      new draws. NOT COMPARABLE WITH v1: a different instruction and different
+      datasets. v1 stays up.
 benchmark_splits:
   revealed: {seed: 0, published: true}
   private:
-    seed_source: secret_file        # task_sets/v1/.private_seed (gitignored)
+    seed_source: secret_file        # task_sets/<version>/.private_seed (gitignored)
     real_holdout_dir: task_sets/v1/_held_out   # hand-curated real summary-stat tables (future)
   parity:
     match_axes: [tier]              # n_issues is a deterministic function of tier
@@ -36,13 +65,13 @@ error_categories:
     description: A correctly-flagged statistic was given the wrong issue_kind (impossible_mean vs impossible_sd).
     severity: minor
 display_columns:
-  - {id: composite,     source: score.primary,                 label: Composite,     description: "The headline score (higher is better) for catching summary statistics (a mean and standard deviation) that no real data on the given scale could produce (the SPRITE test). It multiplies how well it finds the impossible pairs, whether it labels them correctly, and whether its confidence is honest, so weakness in any one drags it down (formula: detection_f1 × kind_accuracy × calibration).", direction: higher, format: f3, primary: true}
+  - {id: composite,     source: score.primary,                 label: Composite,     description: "The headline score (higher is better) for catching summary statistics (a mean and standard deviation) that no real data on the given scale could produce (the SPRITE test). It multiplies how well it finds the impossible pairs by whether it labels them correctly, so weakness in either drags it down (formula: detection_f1 × kind_accuracy). Stated confidence is reported apart, in the Brier column.", direction: higher, format: f3, primary: true}
   - {id: detection_f1,  source: score.breakdown.detection_f1,  label: Detection F1,  description: "How well the player separated the genuinely-impossible mean/SD pairs from the achievable ones — balancing catching real violations against false alarms. Extreme-but-possible values are designed to tempt false alarms here.", direction: higher, format: f2, primary: false}
   - {id: kind_accuracy, source: score.breakdown.kind_accuracy, label: Kind acc.,     description: "Of the statistics it correctly flagged, the fraction labelled with the right problem type (an impossible mean vs an impossible standard deviation).", direction: higher, format: f2, primary: false}
-  - {id: calibration,   source: score.breakdown.calibration,   label: Calibration,   description: "How honest the player's confidence is — a well-calibrated player that says it is 90% sure is right about 90% of the time. It punishes confidently-wrong calls.", direction: higher, format: f2, primary: false}
+  - {id: brier,       source: score.breakdown.brier,       label: Brier,        description: "How honest the player's confidence is, as a Brier score: the squared gap between its stated confidence (read as the probability that each record's verdict is right) and whether it was right. Lower is better: 0 is confident and always right, 0.25 is always saying 50%. Reported apart since 2026-11-08; it never changes the headline score.", direction: lower, format: f3, primary: false}
 tier_pivot:
   axis: tier
-  composite_formula: "detection_f1 × kind_accuracy × calibration"
+  composite_formula: "detection_f1 × kind_accuracy"
   values:
     - {value: 1, label: T1, sub: clean-simple}
     - {value: 2, label: T2, sub: controls-trap}
@@ -50,3 +79,17 @@ tier_pivot:
     - {value: 4, label: T4, sub: subtle-issue}
     - {value: 5, label: T5, sub: multi-issue}
     - {value: 6, label: T6, sub: full-composition}
+
+# Pass bars: this arena was scored before the pass-bar rule (2026-10-14). Owner decision 2026-11-12 (d-a09e3f): a named exemption
+# (framework/pass_bars.py EXEMPT) plus the post-hoc bars below. They were written AFTER scores
+# existed, so they are exploratory: never reported as a pre-declared or confirmatory pass.
+pass_bars_exploratory:
+  status: "post-hoc exploratory - written 2026-11-12 after scores existed; not a pre-declaration"
+  population: "revealed split; every scored player of the current task set"
+  beats_no_effort:
+    definition: "the player's mean primary score exceeds the highest no-effort strategy's mean (the validity probe's TRIVIAL strategies, framework/validity.py) by at least min_margin"
+    min_margin: 0.10
+    if_no_probe: "not evaluable while the arena is in PROBE_PENDING (framework/tests/test_scoring_validity.py); reported as not evaluated, never as a pass"
+  answer_rate:
+    definition: "share of tasks with a scoreable answer (schema-valid, not an error)"
+    min: 0.90

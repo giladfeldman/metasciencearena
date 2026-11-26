@@ -3,14 +3,12 @@
   "title": "prereg-deviation-v1 player output",
   "description": "Per-dimension deviation judgements comparing the paper to the preregistration.",
   "type": "object",
-  "additionalProperties": false,
   "required": ["deviations"],
   "properties": {
     "deviations": {
       "type": "array",
       "items": {
         "type": "object",
-        "additionalProperties": false,
         "required": ["dimension", "deviation", "confidence"],
         "properties": {
           "dimension": {"type": "string", "description": "Dimension id (must be one of input.dimensions)."},

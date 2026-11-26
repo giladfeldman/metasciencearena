@@ -48,9 +48,15 @@ a report *missing* a required component must be.
 
 ## Scoring
 
-`composite = detection_f1 × calibration`. Player flags are matched to gold flags by
-**category + span overlap** (containment OR IoU ≥ 0.5); detection F1 is over those
-matches; calibration is `1 - ECE` over per-flag confidence. Findings: `flag_missed`
+`composite = detection_f1` (formula `reporting-completeness-F1-TXT-v2`). The prompt asks
+for the offending text copied exactly and best-effort offsets, so a flag is located by
+its **text**: it matches a gold flag whose text it contains or is contained in
+(whitespace and case ignored, at least 4 characters), or shares a run of characters at
+least half their union (the text form of IoU ≥ 0.5). Offsets break ties between equal
+texts and locate a flag only when it carries no text. Pairs are assigned one to one,
+same category first. A flag on the right text with the wrong category is a false
+positive and leaves the defect missed. Stated confidence is reported apart as a Brier
+score (lower is better) and never changes the composite. Findings: `flag_missed`
 (major), `flag_false_alarm` (major), `category_mislabel` (minor).
 
 ## Revealed vs private

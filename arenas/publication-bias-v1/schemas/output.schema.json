@@ -3,7 +3,6 @@
   "title": "publication-bias-v1 player output",
   "description": "A single verdict per task: whether the meta-analytic set shows small-study / publication bias (funnel-plot asymmetry), with a confidence and optional supporting statistics.",
   "type": "object",
-  "additionalProperties": false,
   "required": ["bias_detected", "confidence"],
   "properties": {
     "bias_detected": {"type": "boolean", "description": "True if the set shows small-study / publication bias (funnel asymmetry); false if it is symmetric / unbiased."},

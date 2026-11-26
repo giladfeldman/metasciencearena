@@ -3,14 +3,12 @@
   "title": "sprite-plausibility-v1 player output",
   "description": "Per-statistic SPRITE-style plausibility judgements. One record per reported statistic.",
   "type": "object",
-  "additionalProperties": false,
   "required": ["records"],
   "properties": {
     "records": {
       "type": "array",
       "items": {
         "type": "object",
-        "additionalProperties": false,
         "required": ["stat_id", "flagged", "confidence"],
         "properties": {
           "stat_id": {"type": "string", "description": "Statistic id from input.statistics."},
@@ -20,7 +18,7 @@
             "enum": ["impossible_mean", "impossible_sd", null]
           },
           "flagged": {"type": "boolean", "description": "True if the reported (mean, SD) pair is impossible for N integers in [scale_min, scale_max]."},
-          "confidence": {"type": "number", "minimum": 0, "maximum": 1, "description": "Player's confidence in the flagged judgement."}
+          "confidence": {"type": "number", "minimum": 0, "maximum": 1, "description": "The probability that this record's verdict (flagged or not) is correct."}
         }
       }
     }

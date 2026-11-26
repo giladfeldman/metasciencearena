@@ -78,6 +78,7 @@ from jsonschema import Draft202012Validator
 from framework.discovery import load_arena
 from framework.paths import arenas_root
 from framework.runner import _import_arena_module
+from framework.scoring.dispatch import score_task
 
 ARENA_ID = {arena_id!r}
 TASK_SET = {task_set!r}
@@ -124,7 +125,7 @@ def arena_scorer():
             raise ArenaOutputRejected(
                 "output_schema_violation: " + "; ".join(e.message for e in errors)
             )
-        result = _SCORER.score(output, _TASKS[task_id]["ground_truth"])
+        result = score_task(_SCORER, output, _TASKS[task_id]["ground_truth"], _TASKS[task_id].get("envelope"))
         return Score(value=float(result["primary"]), answer=raw,
                      explanation=json.dumps(result.get("breakdown", {{}}), ensure_ascii=False))
 
@@ -214,12 +215,13 @@ def export_arena(
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(prog="framework export-inspect", description=__doc__)
     ap.add_argument("--arena", required=True)
-    ap.add_argument("--task-set", default="v1")
+    ap.add_argument("--task-set", default=None, help="Default: the arena's current task set.")
     ap.add_argument("--out", type=Path, default=Path("build/inspect"))
     ap.add_argument("--prompt", type=Path, default=None,
                     help="Prompt template with {{INPUT_TEXT}}; defaults to the raw input.")
     args = ap.parse_args(argv)
-    n = export_arena(args.arena, args.task_set, args.out, prompt_template=args.prompt)
+    from framework.export_kaggle import current_task_set
+    n = export_arena(args.arena, args.task_set or current_task_set(args.arena), args.out, prompt_template=args.prompt)
     print(f"exported {n} public task(s) for {args.arena} to {args.out}")
     return 0
 

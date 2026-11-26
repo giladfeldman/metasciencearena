@@ -331,10 +331,15 @@ def test_registry_api_players_build_are_cloud_and_sized():
     from framework.runner import is_cloud_player
     entries = [e for e in load_registry(registry_path())
                if e.get("adapter_class") == "AnthropicApiAdapter"]
-    # 24 lanes x 3 models x 5 effort levels (the effort ladder, plan step 9, 2026-10-27;
-    # the stats-from-pdf lane added 2026-10-28); was 69 (default effort only) until then.
-    assert len(entries) == 24 * 3 * 5
-    assert {e["anthropic_effort"] for e in entries} == {"low", "medium", "high", "xhigh", "max"}
+    # Generated: 25 lanes x 3 models x 5 effort levels (the effort ladder, plan step 9, 2026-10-27; prereg-deviation v3 lane pdv3 added 2026-11-15;
+    # the stats-from-pdf lane added 2026-10-28). Hand-written: the I4R pilot boards (2026-11-07),
+    # Board S Haiku x5 efforts + Sonnet xhigh + Opus xhigh (7); Board R Haiku low/high + Sonnet xhigh +
+    # Opus xhigh (4).
+    i4r = [e for e in entries if e["player_id"].startswith(("i4rs-", "i4rr-"))]
+    generated = [e for e in entries if e not in i4r]
+    assert len(generated) == 25 * 3 * 5
+    assert {e["anthropic_effort"] for e in generated} == {"low", "medium", "high", "xhigh", "max"}
+    assert len(i4r) == 11
     for e in entries:
         assert not e["player_id"].startswith("claude-")
         assert is_cloud_player(e)
@@ -600,3 +605,49 @@ def test_a_reopen_flag_that_reads_as_off_keeps_the_exception_closed(env, monkeyp
     monkeypatch.setenv(api.REOPEN_ENV, value)
     with pytest.raises(RuntimeError, match="CLOSED"):
         api.read_key()
+
+
+def test_fold_stream_rebuilds_the_message():
+    """A streamed answer folds into the same Message shape a non-streaming call returns."""
+    import json as _j
+    import pytest as _pt
+    import requests as _rq
+    from players.adapters.anthropic_api import fold_stream, text_of
+
+    ev = [("message_start", {"type": "message_start", "message": {"id": "m1", "type": "message", "role": "assistant",
+            "model": "claude-haiku-5-5", "content": [], "stop_reason": None,
+            "usage": {"input_tokens": 10, "output_tokens": 1}}}),
+          ("ping", {"type": "ping"}),
+          ("content_block_start", {"type": "content_block_start", "index": 0,
+            "content_block": {"type": "thinking", "thinking": "", "signature": ""}}),
+          ("content_block_delta", {"type": "content_block_delta", "index": 0,
+            "delta": {"type": "thinking_delta", "thinking": "hmm "}}),
+          ("content_block_delta", {"type": "content_block_delta", "index": 0,
+            "delta": {"type": "signature_delta", "signature": "sig"}}),
+          ("content_block_stop", {"type": "content_block_stop", "index": 0}),
+          ("content_block_start", {"type": "content_block_start", "index": 1,
+            "content_block": {"type": "text", "text": ""}}),
+          ("content_block_delta", {"type": "content_block_delta", "index": 1,
+            "delta": {"type": "text_delta", "text": '{"findings": '}}),
+          ("content_block_delta", {"type": "content_block_delta", "index": 1,
+            "delta": {"type": "text_delta", "text": "[]}"}}),
+          ("content_block_stop", {"type": "content_block_stop", "index": 1}),
+          ("message_delta", {"type": "message_delta", "delta": {"stop_reason": "end_turn", "stop_sequence": None},
+            "usage": {"output_tokens": 42}}),
+          ("message_stop", {"type": "message_stop"})]
+
+    class R:
+        def __init__(self, events):
+            self.lines = [x for n, d in events for x in (f"event: {n}", f"data: {_j.dumps(d)}", "")]
+
+        def iter_lines(self, decode_unicode=True):
+            return iter(self.lines)
+
+    m = fold_stream(R(ev), deadline_s=60)
+    assert m["stop_reason"] == "end_turn" and m["usage"] == {"input_tokens": 10, "output_tokens": 42}
+    assert m["content"][0] == {"type": "thinking", "thinking": "hmm ", "signature": "sig"}
+    assert text_of(m) == '{"findings": []}'
+    with _pt.raises(_rq.RequestException):          # no message_stop: transport failure, reservation stays open
+        fold_stream(R(ev[:-1]), deadline_s=60)
+    with _pt.raises(_rq.RequestException):
+        fold_stream(R(ev[:3] + [("error", {"type": "error", "error": {"type": "overloaded_error"}})]), deadline_s=60)

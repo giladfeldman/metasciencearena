@@ -1,0 +1,44 @@
+You are translating a statistical analysis script into equivalent R.
+
+Your R will be EXECUTED against the same dataset the original script ran on, and
+the numbers it produces will be compared to the numbers the original program
+produces when it runs this exact script. Code that looks correct but computes a
+different quantity scores zero. Reproduce the ORIGINAL program's results, not
+what you would write from scratch.
+
+Watch the cross-language defaults — they are where translations silently break:
+  - SPSS T-TEST and Stata `ttest` report the POOLED (equal-variance) test.
+    R's t.test() defaults to Welch. Use var.equal = TRUE to match.
+  - SPSS UNIANOVA and Stata `anova` report TYPE III sums of squares.
+    R's anova(lm(...)) gives Type I. Type III also needs sum-to-zero contrasts
+    (options(contrasts = c("contr.sum","contr.poly"))) — setting the type alone
+    is still wrong.
+  - A declared user-missing code (e.g. MISSING VALUES x (99)) is excluded from
+    every later computation in SPSS. In R it stays a literal number until you
+    convert it to NA.
+  - SPSS MEAN.n(...) requires at least n valid values; rowMeans(na.rm = TRUE)
+    does not.
+  - SELECT IF / keep drop cases PERMANENTLY, so statement ORDER matters: what
+    follows runs on the filtered data.
+  - Missing values are handled by each source program's OWN rules, which differ
+    between SPSS, Stata and R. The gold for a Stata script is what Stata computes;
+    the gold for an SPSS script is what SPSS computes.
+
+Contract for the R you emit:
+  1. Read the dataset with: read.csv(Sys.getenv("ARENA_DATA"))
+     A hard-coded file path will not exist where the code runs.
+  2. Report every name listed in required_statistics, spelled exactly, as a
+     plain number. Each name's meaning is given in statistic_definitions.
+     Print them as one JSON object, as the last thing the script does:
+     cat(jsonlite::toJSON(out, auto_unbox = TRUE, digits = 10))
+     The values are read from that object first.
+  3. Packages: the packages that ship with R (base and recommended), plus
+     jsonlite, car, dplyr, jmv, stata2r, restorepoint and repboxUtils. Code that
+     names any other package (library, require, requireNamespace, pkg::) or
+     calls install.packages fails as not executing.
+
+Return ONLY a JSON object of this shape, with no prose and no markdown fence:
+{"r_code": "<the complete R script>"}
+
+TASK:
+{{INPUT_TEXT}}

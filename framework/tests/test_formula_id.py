@@ -375,9 +375,11 @@ def test_CONTROL_the_weight_reader_actually_finds_weights():
     for every arena while checking nothing, which looks exactly like success.
     So assert it finds the weights we know are there.
     """
-    pc = _primary_coefficients(ARENAS_DIR / "p-curve-v1")
+    # publication-bias-v1, not p-curve-v1: p-curve's v2 formula (2026-11-08) dropped
+    # its 0.85/0.15 weights; publication-bias still scores task set v1 with them.
+    pc = _primary_coefficients(ARENAS_DIR / "publication-bias-v1")
     assert 0.85 in pc and 0.15 in pc, (
-        f"the coefficient reader found {sorted(pc)} for p-curve-v1, which "
+        f"the coefficient reader found {sorted(pc)} for publication-bias-v1, which "
         f"declares CORRECT_WEIGHT=0.85 / CALIB_WEIGHT=0.15 -- the READER is "
         f"broken, and every assertion above is vacuous"
     )
@@ -393,8 +395,12 @@ def test_CONTROL_the_weight_reader_actually_finds_weights():
     #
     # The floor is derived from what is actually present, so the private repo's
     # gate is NOT weakened: with all 22 arenas it still demands 7.
+    #
+    # Re-measured 2026-11-08 after p-curve-v1 (ACC85-CAL15) and effect-size-conversion-v1
+    # (TOL85-CAL15) moved to weight-free v2 formulas with calibration out of primary:
+    # 5 arenas here carry a weight-encoded id, 1 of them (publication-bias-v1) public.
     n_arenas = len(list(_arena_dirs()))
-    floor = 7 if n_arenas >= 22 else 3
+    floor = 5 if n_arenas >= 22 else 1
     assert n_with_weights >= floor, (
         f"only {n_with_weights} of {n_arenas} arena names carry an encoded weight "
         f"(floor {floor}); the convention regex has stopped matching and the gate "

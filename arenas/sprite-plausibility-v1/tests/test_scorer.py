@@ -146,8 +146,36 @@ def test_findings_use_object_anchors():
             assert isinstance(f["anchor"], dict)
 
 
-def test_calibration_rewards_confident_correct_player():
+def test_confidence_is_a_brier_column_not_part_of_primary():
+    """v2 (2026-11-08): stated confidence never moves `primary`; it is a Brier score."""
     t3 = _first_tier(3)
     gt = generator.ground_truth(t3["task_id"])
-    s = scorer.score(_oracle_output(gt, confidence=1.0), gt)
-    assert s["breakdown"]["calibration"] == 1.0
+    sure = scorer.score(_oracle_output(gt, confidence=1.0), gt)
+    hedged = scorer.score(_oracle_output(gt, confidence=0.5), gt)
+    assert sure["primary"] == hedged["primary"] == 1.0
+    assert sure["breakdown"]["brier"] == 0.0
+    assert hedged["breakdown"]["brier"] == 0.25
+
+
+def test_missing_confidence_leaves_primary_alone_and_brier_empty():
+    t3 = _first_tier(3)
+    gt = generator.ground_truth(t3["task_id"])
+    out = _oracle_output(gt, confidence=1.0)
+    for r in out["records"]:
+        r.pop("confidence", None)
+    s = scorer.score(out, gt)
+    assert s["primary"] == 1.0
+    assert s["breakdown"]["brier"] is None
+
+
+def test_a_flagged_phantom_statistic_is_a_false_positive():
+    """v1 noted a flagged record for an unknown stat_id but still scored 1.0."""
+    t3 = _first_tier(3)
+    gt = generator.ground_truth(t3["task_id"])
+    out = _oracle_output(gt, confidence=1.0)
+    clean = scorer.score(out, gt)["primary"]
+    out["records"].append({"stat_id": "no-such-stat", "flagged": True,
+                           "issue_kind": "impossible_sd", "confidence": 1.0})
+    s = scorer.score(out, gt)
+    assert s["breakdown"]["fp"] == 1 and s["breakdown"]["phantom_flags"] == 1
+    assert s["primary"] < clean

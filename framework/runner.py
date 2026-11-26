@@ -34,10 +34,10 @@ from framework.holdout import redact_held_out_record
 from framework.paths import schema_path
 from framework.player_adapter import build_adapter, resolve_rscript_binary
 from framework.registry import load_registry
-from framework.storage import RunRecordWriter
+from framework.storage import RunRecordValidationError, RunRecordWriter
 from framework import adherence
 from framework import container, run_env
-from framework import hermetic, host, identity, model_call, preflight, timeouts
+from framework import hermetic, host, identity, model_call, pass_bars, preflight, prompt_binding, scorer_code, timeouts
 
 logger = logging.getLogger(__name__)
 
@@ -216,6 +216,12 @@ def run_tournament(
     """
     arena = load_arena(arena_dir)
 
+    # Pass bars before scoring (owner rule 2026-10-14; d-a09e3f). Refuse before any
+    # adapter is built: an arena of this benchmark plays only with committed pass_bars
+    # or a named exemption carrying labelled post-hoc bars (framework/pass_bars.py).
+    pass_bars.check(arena["arena_id"], arena["manifest"], Path(arena_dir), task_set_version,
+                    output_path)
+
     # A FROZEN task set is read-only. Appending a record to one silently rewrites
     # published history: the leaderboard would keep serving the frozen version's
     # page while the numbers underneath it moved. Refuse before any adapter is
@@ -256,7 +262,13 @@ def run_tournament(
     for pid in player_ids:
         if pid not in all_players:
             raise ValueError(f"Unknown player_id: {pid}")
-        selected.append(all_players[pid])
+        # Each task set plays the prompt its key was checked against (d-3b0683): a player on
+        # the arena's prompt for another task set gets this one's; a foreign prompt is refused.
+        selected.append(prompt_binding.bind(all_players[pid], arena["manifest"], task_set_version,
+                                            arena["arena_id"]))
+    # A retired player (excluded route, discontinued tool) is never selectable (d-0ceabc).
+    from framework.registry import refuse_retired
+    refuse_retired(selected)
 
     # Refuse held-out egress to cloud players BEFORE the first task runs — after
     # is too late, the data is already gone. `public_only` is the only thing that
@@ -272,6 +284,16 @@ def run_tournament(
     # entries), so there is no reason for it to wait.
     # (Codex cross-review, 2026-08-20; the ordering claim was verified against
     # the source before acting on it, and the leak part of it was NOT real.)
+    # A model player with no declared clock is refused by name, never given the silent
+    # fallback (d-1f1414). Before the egress gate: a config problem is cheaper to report first.
+    undeclared = timeouts.undeclared_clock_players(selected, timeout_s)
+    if undeclared:
+        raise ValueError(
+            "no clock declared for model player(s): " + ", ".join(undeclared) + ". Each declares "
+            "neither an output ceiling (openai_extra_body.max_tokens / cli_max_output_tokens / "
+            "anthropic_max_tokens) nor task_timeout_s in players/registry.yaml, so it would run on "
+            f"the silent {timeout_fallback_s} s fallback. Declare one, or pass --timeout N to choose "
+            "the clock yourself.")
     assert_heldout_egress_allowed(selected, will_play_held_out=not public_only)
 
     # THE CLOCK, per player (d-545c62, owner's decision 2026-10-07). With no
@@ -401,14 +423,32 @@ def run_tournament(
                             "review": Path(gate["reviews"][pid_]).stem if pid_ in gate["reviews"] else None,
                             "run_size": "costly" if gate["costly"] else "pretest",
                         } if pid_ in gate["digests"] else None)
+                        try:
+                            writer.append(record)
+                        except RunRecordValidationError as exc:
+                            # One malformed telemetry field (a provider 404 with
+                            # finish_reason=None killed a 63-min run, d-764186) must not
+                            # end the run: the record is written as an errored record
+                            # without the offending optional block, and the next task runs.
+                            logger.warning("%s / %s: the record failed the run-record schema (%s); "
+                                           "writing it as an errored record", entry["player_id"],
+                                           envelope["task_id"], exc)
+                            record = _record_after_validation_failure(record, exc)
+                            writer.append(record)
                         outcome = _record_outcome(record)
                         outcomes[(entry["player_id"], outcome)] += 1
                         if outcome != "ok":
                             err = (record.get("score", {}).get("breakdown") or {}).get("error", "")
                             logger.warning("%s on %s/%s: %s", outcome, entry["player_id"],
                                             envelope["task_id"], err)
-                        writer.append(record)
                         written += 1
+                        # A batch-plan record (scripts/anthropic_batch.py plan) is a queued
+                        # request, not an answer: nothing was sent or paid, and the throwaway
+                        # file is deleted. The per-record gates below (evidence contract,
+                        # all-pretest-failed refusal) would read every one as a failure.
+                        err_text = str((record.get("score", {}).get("breakdown") or {}).get("error", ""))
+                        if err_text.startswith("BatchPlanned:"):
+                            continue
                         # The evidence contract, after the write: a paid answer is never lost.
                         problems = preflight.record_problems(record, entry)
                         if problems:
@@ -762,7 +802,7 @@ def _validate_findings(score: dict, arena_id: str, task_id: str | None) -> None:
 #: from now cannot tell a field's ABSENCE ("that run predates the field") from its
 #: omission ("not applicable to that run") — Codex and Sonnet both flagged this
 #: as the first thing a replication attempt would demand.
-RECORD_SCHEMA_VERSION = 13
+RECORD_SCHEMA_VERSION = 15
 
 
 def _code_version_for(repo_root) -> str | None:
@@ -796,7 +836,12 @@ def _code_version_for(repo_root) -> str | None:
         sha = (head.stdout or "").strip()
         if not sha:
             return None
-        status = subprocess.run(["git", "status", "--porcelain", "--untracked-files=no"],
+        # A run's own OUTPUT (an already-committed run file a re-run appends to or a
+        # retry rewrites; the run_env store) is what a run writes, never what shapes it,
+        # so it must not stamp the rest of the batch dirty (d-96b90e class). Every other
+        # tracked change - code, prompts, task sets, registry, docs - still does.
+        status = subprocess.run(["git", "status", "--porcelain", "--untracked-files=no", "--", ".",
+                                 ":(exclude,glob)arenas/*/runs/**", ":(exclude,glob)run_env/**"],
                                 capture_output=True, text=True, timeout=30,
                                 cwd=repo_root, encoding="utf-8", errors="replace")
         # A FAILED status probe must not silently read as "clean" — that is the
@@ -850,6 +895,47 @@ def _prompt_template_sha(path: str) -> str | None:
 def normalise_newlines(raw: bytes) -> bytes:
     """CRLF -> LF, so a hash of file content is identical on every platform."""
     return raw.replace(b"\r\n", b"\n")
+#: Optional record blocks that carry telemetry, not the answer or its score. When one of them
+#: fails the run-record schema the record is still written (as an errored record without the
+#: block) instead of ending the run (d-764186).
+_DROPPABLE_ON_SCHEMA_FAILURE = ("response_meta", "usage", "rejected_output")
+
+
+def _record_after_validation_failure(record: dict, exc: Exception) -> dict:
+    """The errored record written in place of one the run-record schema refused.
+
+    Only an invalid OPTIONAL telemetry block (``_DROPPABLE_ON_SCHEMA_FAILURE``) or the
+    output is repaired here; anything else is a defect in how the runner assembles a
+    record and re-raises (fail loud). The error names the invalid keys, and for a
+    held-out task only the exception type survives (holdout.sanitize_error).
+    """
+    from framework.holdout import sanitize_error
+    from framework.storage import _load_validator
+    validator = _load_validator()
+    out = dict(record)
+    bad = {str(e.path[0]) if e.path else "<root>" for e in validator.iter_errors(out)}
+    for key in bad & set(_DROPPABLE_ON_SCHEMA_FAILURE):
+        out.pop(key, None)
+    if "output" in bad:
+        out["output"] = {}
+    if bad - set(_DROPPABLE_ON_SCHEMA_FAILURE) - {"output"}:
+        raise exc
+    error = model_call.mask_home_paths(
+        f"RunRecordValidationError: invalid {', '.join(sorted(bad))}: {exc}")[:600]
+    if out.get("task_visibility", "held_out") != "public":
+        error = sanitize_error(error)
+    out["score"] = {"primary": 0.0, "breakdown": {"error": error}}
+    out["adherence"] = {"outcome": adherence.outcome(out),
+                        "classes": adherence.classify_record(out, enum_values=frozenset())}
+    return out
+
+
+#: response_meta keys the run-record schema types as nullable (held equal to the schema by
+#: framework/tests/test_runner_schema_failure_is_a_record.py).
+_NULLABLE_RESPONSE_META = frozenset({"server_n_ctx", "server_total_slots", "server_argv",
+                                     "server_argv_source"})
+
+
 def _build_response_meta(adapter, entry: dict, visibility: str) -> dict | None:
     """Provider metadata that says whether a score can be TRUSTED.
 
@@ -870,14 +956,21 @@ def _build_response_meta(adapter, entry: dict, visibility: str) -> dict | None:
         meta = None
     if not meta:
         return None
-    meta = dict(meta)
+    # A None is "the provider did not say", which an absent key already says; the closed
+    # schema types most fields as strings, so a provider 404 whose finish_reason was None
+    # failed the writer and killed a 63-minute run (d-764186, 2026-09-28).
+    # Fields the schema types as nullable keep their None: there null means "probed, the
+    # server did not say" and absence means "the record predates the field" (schema v6).
+    meta = {k: v for k, v in dict(meta).items() if v is not None or k in _NULLABLE_RESPONSE_META}
+    if not meta:
+        return None
 
     # Intent vs evidence, never merged: `player_version` is what we ASKED for,
     # `served_model` is what the provider says it actually ran. This project has
     # published a version it was not running; a queryable flag makes that drift
     # visible across every record instead of needing a manual diff.
     served = meta.get("served_model")
-    asked = (entry.get("openai_model") or entry.get("anthropic_model")
+    asked = (entry.get("openai_model") or entry.get("anthropic_model") or entry.get("codex_model")
              or entry.get("player_version") or "").strip()
     if served and asked:
         meta["model_mismatch"] = served.strip() != asked
@@ -975,6 +1068,13 @@ def _resolve_formula_id(scorer_mod, arena_id: str, ground_truth) -> str:
     return getattr(scorer_mod, "FORMULA_ID", None) or f"{arena_id}-unspecified"
 
 
+@functools.lru_cache(maxsize=64)
+def _scorer_code_sha256(scorer_file: str) -> str | None:
+    """Cached per process: the scorer module itself is imported once per process, so the
+    hash of the code on disk at first use is the hash of the code that is running."""
+    return scorer_code.scorer_code_sha256(scorer_file)
+
+
 def _build_instrument(scorer_mod, arena_id: str, ground_truth, output) -> dict:
     """Identify WHAT COMPUTED THE SCORE, not what produced the answer.
 
@@ -994,6 +1094,10 @@ def _build_instrument(scorer_mod, arena_id: str, ground_truth, output) -> dict:
     return {
         "formula_id": str(formula_id),
         "scorer_sha256": _file_sha256(scorer_file) if scorer_file else None,
+        # Schema v15 (d-18e1ab): scorer.py PLUS every repository module it reaches
+        # (framework/scoring, arena-local helpers, files loaded by path), CRLF-normalised.
+        # scorer_sha256 above keeps its meaning so stored records stay comparable.
+        "scorer_code_sha256": _scorer_code_sha256(scorer_file) if scorer_file else None,
         "gold_sha256": _canonical_sha256(ground_truth),
         "output_sha256": _canonical_sha256(output),
     }
@@ -1035,6 +1139,7 @@ def _play_one(envelope, ground_truth, entry, adapter, scorer_mod, output_validat
     # The answer the schema refused, kept so the violation can be diagnosed
     # rather than guessed at (schema v11). Held-out redaction drops it.
     rejected_output = None
+    play_exc: BaseException | None = None
     try:
         output = adapter.play_task(envelope, timeout_s=timeout_s)
         out_errors = sorted(output_validator.iter_errors(output), key=lambda e: e.path)
@@ -1044,11 +1149,16 @@ def _play_one(envelope, ground_truth, entry, adapter, scorer_mod, output_validat
             if isinstance(output, dict) and visibility != "held_out":
                 rejected_output = output
         else:
-            score = scorer_mod.score(output, ground_truth)
+            from framework.scoring.dispatch import score_task
+            score = score_task(scorer_mod, output, ground_truth, envelope)
             _validate_findings(score, arena_id, envelope.get("task_id"))
             output_to_store = output
     except Exception as exc:
-        score = {"primary": 0.0, "breakdown": {"error": f"{type(exc).__name__}: {exc}"}}
+        # The home directory is masked: a TimeoutExpired quotes the CLI's absolute path,
+        # and the stored error is published (d-fdd3cc).
+        play_exc = exc
+        score = {"primary": 0.0, "breakdown": {
+            "error": model_call.mask_home_paths(f"{type(exc).__name__}: {exc}")}}
         output_to_store = {}
         # Persisted record carries only the short `Type: message`; the full stack
         # goes to the DEBUG log so an operator can diagnose without bloating the
@@ -1189,6 +1299,12 @@ def _play_one(envelope, ground_truth, entry, adapter, scorer_mod, output_validat
         parts = [b.get("_raw") for b in (model_call_block.get("blocks") or [model_call_block])]
         parts = [p for p in parts if p]
         raw = ({"cli": parts[0]} if len(parts) == 1 else {"cli_calls": parts}) if parts else None
+    if raw is None and play_exc is not None:
+        # The call failed with no provider body (a connection reset, a timeout, a tool crash).
+        # A held-out record keeps only the error TYPE, so the cause survives only here, in
+        # custody (d-f978b1); the 2026-11-08 Gemini failure cause was unrecoverable.
+        raw = {"exception_type": type(play_exc).__name__,
+               "exception": model_call.mask_home_paths(str(play_exc))[:20000]}
     if raw is not None and run_file is not None:
         try:
             run_env.append_raw(

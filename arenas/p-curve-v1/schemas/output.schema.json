@@ -3,7 +3,6 @@
   "title": "p-curve-v1 player output",
   "description": "A single verdict per task: whether the set of significant findings has evidential value by p-curve (right-skew test), with a confidence and optional supporting statistics.",
   "type": "object",
-  "additionalProperties": false,
   "required": ["evidential_value", "confidence"],
   "properties": {
     "evidential_value": {"type": "boolean", "description": "True if the set shows evidential value (the p-curve is right-skewed: full-curve right_skew_p < .05); false if the curve is flat (null/false-positive) or left-skewed (p-hacked)."},

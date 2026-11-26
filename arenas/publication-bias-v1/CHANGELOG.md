@@ -1,3 +1,10 @@
+## 2026-11-16 — debt-100 text stream
+- Unrequested extra keys no longer void an answer: every `additionalProperties: false` left in the output schema was removed (d-8e42cf; the 2026-11-08 sweep d-123688 had missed it here). Re-validating every stored output_schema_violation record of this arena against the loosened schema made none valid, so no stored score changes. Lint: `arenas/test_output_schema_lint.py`.
+
+## 2026-11-08 — an unrequested extra key no longer voids an answer (d-123688)
+- The answer format no longer rejects an extra key on the answer object or on a record (`additionalProperties: false` removed at those two levels; maps whose keys the prompt lists stay strict). No prompt forbade extra keys, so a correct answer with a `note` scored 0 (Sonnet 5.5, tier-3 consult). Test: `framework/tests/test_scoring_validity.py::test_an_unrequested_extra_key_does_not_zero_a_correct_answer`.
+- No stored answer was zeroed for an extra key (counted over every current run file), so no score changes.
+
 ## v2 (2026-09-30) — score the statistics, not a verdict {#v2}
 
 - **Why.** Owner decision 2026-09-17: how to turn publication-bias statistics into a

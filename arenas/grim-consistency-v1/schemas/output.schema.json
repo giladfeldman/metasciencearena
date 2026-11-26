@@ -3,14 +3,12 @@
   "title": "grim-consistency-v1 player output",
   "description": "Per-statistic granularity-consistency judgements. One record per reported statistic.",
   "type": "object",
-  "additionalProperties": false,
   "required": ["records"],
   "properties": {
     "records": {
       "type": "array",
       "items": {
         "type": "object",
-        "additionalProperties": false,
         "required": ["stat_id", "flagged", "confidence"],
         "properties": {
           "stat_id": {"type": "string", "description": "Statistic id from input.statistics."},

@@ -3,7 +3,6 @@
   "title": "prereg-extraction-v1 player output",
   "description": "Whether a preregistration was found, its platform and link, and the extracted field-map.",
   "type": "object",
-  "additionalProperties": false,
   "required": ["prereg_found", "platform", "link", "fields", "confidence"],
   "properties": {
     "prereg_found": {"type": "boolean", "description": "True if the paper embeds a preregistration."},
@@ -11,7 +10,6 @@
     "link": {"type": ["string", "null"], "description": "The canonical registration link, or null if none found."},
     "fields": {
       "type": "object",
-      "additionalProperties": false,
       "description": "The four extracted preregistration fields (null when no prereg / not recoverable).",
       "properties": {
         "hypotheses": {"type": ["string", "null"]},

@@ -28,6 +28,8 @@ difficulty and to know a task is held-out at all.
 """
 from __future__ import annotations
 
+import re
+
 from typing import Any
 
 from framework import timeouts as _timeouts
@@ -53,6 +55,15 @@ REDACTED_SEED = "<redacted>"
 # aggregates kept for difficulty profiling.
 GOLD_FIELD_PREFIX = "gold"
 
+#: The ground-truth keys a held-out dump may keep: identifiers and difficulty aggregates that say
+#: nothing about the answer (measured 2026-11-12 over every tracked `_ground_truth.json`). Adding a
+#: key here is a custody decision; `required_statistics` is deliberately absent (fail safe).
+HELD_OUT_SAFE_GT_KEYS = frozenset({
+    "doc_id", "source_kind", "section_count", "label_diversity", "n_tables", "header_complexity",
+    "corruption_intensity", "column_count", "scoring", "analysis_id", "dataset", "source_language",
+    "tier",
+})
+
 
 def is_held_out(envelope: dict | None) -> bool:
     """True iff an envelope marks its task held-out.
@@ -73,13 +84,18 @@ def gold_keys(ground_truth: dict | None) -> list[str]:
 
 
 def strip_gold(ground_truth: dict | None) -> dict:
-    """Return ``ground_truth`` with every gold (answer-key) field removed.
+    """Return ``ground_truth`` reduced to the named non-revealing metadata.
 
-    Keeps non-gold metadata/aggregate fields untouched. Non-mutating.
+    AN ALLOWLIST, NOT THE `gold` PREFIX (d-8892dd). Most arenas never used the prefix: their
+    answer sits under `records`, `flags`, `items`, `references`, `evidential_value`, ... and the
+    injected trap's type under `mistake_kinds` or `scheme`; the prefix rule kept all of them, and
+    the tracked code-translation-r v1 dump carried a held-out task's `mistake_kinds`. Only keys in
+    HELD_OUT_SAFE_GT_KEYS survive; a new key is dropped until someone names it safe. Non-mutating.
     """
     if not isinstance(ground_truth, dict):
         return {}
-    return {k: v for k, v in ground_truth.items() if not str(k).startswith(GOLD_FIELD_PREFIX)}
+    return {k: v for k, v in ground_truth.items()
+            if k in HELD_OUT_SAFE_GT_KEYS and not str(k).startswith(GOLD_FIELD_PREFIX)}
 
 
 def redact_ground_truth_entry(entry: dict) -> dict:
@@ -172,6 +188,14 @@ def sanitize_error(message: Any) -> str:
     # transport (ConnectionError, ...) keeps its own name.
     if _timeouts.is_transport_error(text) and not _timeouts.is_transport_error(head):
         return "TransportError"
+    # And the reverse: a free-gateway 503 where the model ANSWERED (cut off / invalid
+    # JSON), wrapped as `RuntimeError: ...` by the adapter or the container, keeps its
+    # class so C6 and retry-failed still see a held-out truncation (d-c378de; Sonnet
+    # consult 2026-11-17, finding 1).
+    if _timeouts.is_gateway_truncation(text):
+        return "GatewayTruncatedError"
+    if _timeouts.is_gateway_model_answered(text):
+        return "GatewayModelAnsweredError"
     # Exception type names only; anything else collapses to a constant so a bare
     # free-text message cannot squeeze through as a "type".
     return head if head.isidentifier() else "Error"
@@ -281,10 +305,27 @@ def redact_held_out_record(record: dict) -> dict:
     # regardless. The key stays so the record shape does not change for consumers.
     provenance = out.get("provenance")
     if isinstance(provenance, dict) and "seed" in provenance:
+        # The same secret inside the task id is not redactable here: the id is the
+        # record's join key. Refuse; such an arena needs seed-free private ids, as
+        # stats-extraction got in v2 (tier-3 consult 2026-11-08, Sol 6.1: a
+        # `...-s<seed>` id passed redaction and the leak check).
+        secret = str(provenance.get("seed"))
+        if secret != REDACTED_SEED and len(secret) >= 4 and secret in str(out.get("task_id", "")):
+            raise ValueError(
+                f"REFUSING to redact a held-out record whose task_id carries the private seed "
+                f"({str(out.get('task_id'))[:8]}...): give the arena seed-free private ids first.")
         provenance = dict(provenance)
         provenance["seed"] = REDACTED_SEED
         out["provenance"] = provenance
     return out
+
+
+#: A held-out id shaped like the generators' f"...-s{seed}" (6+ digits; seeds are never shorter).
+_SEED_SHAPED_ID = re.compile(r"-s[0-9]{6,}(?![0-9])")
+#: Task sets whose private seed is already public and retired, so their archived ids are
+#: history, not a live leak: stats-extraction v1 leaked its seed through these very ids,
+#: and v2 rotated it (arenas/stats-extraction-v1/arena.yaml, v2 rationale).
+RETIRED_SEED_TASK_SETS = frozenset({("stats-extraction-v1", "v1")})
 
 
 def held_out_leak_reasons(entry_or_record: dict, *, kind: str) -> list[str]:
@@ -320,6 +361,11 @@ def held_out_leak_reasons(entry_or_record: dict, *, kind: str) -> list[str]:
             return reasons
         if entry_or_record.get("output"):
             reasons.append("output is non-empty")
+        if (_SEED_SHAPED_ID.search(str(entry_or_record.get("task_id", "")))
+                and (entry_or_record.get("arena_id"), entry_or_record.get("task_set_version"))
+                not in RETIRED_SEED_TASK_SETS):
+            reasons.append("task_id ends in -s<number>: generators build ids from the seed, so it "
+                           "may carry the private seed")
         if "rejected_output" in entry_or_record:
             reasons.append("rejected_output present (a refused answer is still an answer)")
         ih = entry_or_record.get("input_hash")

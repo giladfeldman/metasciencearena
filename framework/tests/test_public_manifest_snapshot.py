@@ -27,6 +27,8 @@ from pathlib import Path
 
 import pytest
 
+from framework.publish import IN_PUBLIC_MIRROR
+
 from framework import publish
 
 REPO = Path(__file__).resolve().parents[2]
@@ -90,3 +92,37 @@ def test_the_snapshot_is_sorted_and_deduplicated():
     paths = _snapshot_paths()
     assert paths == sorted(paths), "snapshot is not sorted — diffs become unreadable"
     assert len(paths) == len(set(paths)), "snapshot contains duplicates"
+
+
+# --- a published generator must generate its revealed split (2026-11-16) ---------------------
+# publication-bias-v1 v2 (its CURRENT set) reads cached revealed gold from task_sets/v2/_r_gold.json;
+# the mirror shipped the generator without it, so every v2 test and the Kaggle export raised
+# FileNotFoundError there. The cache is published only when it declares the revealed split.
+
+@pytest.mark.parametrize("meta, kept", [
+    ({"split": "revealed"}, True),
+    ({"split": "private"}, False),
+    ({}, False),
+    (None, False),
+])
+def test_cached_gold_is_published_only_when_it_says_it_is_revealed(tmp_path, meta, kept):
+    import json
+    p = tmp_path / "_r_gold.json"
+    p.write_text(json.dumps({"t1": {}} if meta is None else {"_meta": meta, "t1": {}}), encoding="utf-8")
+    assert publish._is_revealed_cache(p) is kept
+    p.write_text("not json", encoding="utf-8")
+    assert publish._is_revealed_cache(p) is False
+
+
+@pytest.mark.skipif(IN_PUBLIC_MIRROR and not (REPO / "contract" / "public_manifest.txt").is_file(),
+                    reason="contract/public_manifest.txt is not in the public mirror -- NOT verified here")
+def test_every_published_revealed_gold_cache_is_listed():
+    """Every committed revealed cache is in the snapshot; no private-named one is."""
+    listed = set(_snapshot_paths())
+    caches = [p for name in publish.REVEALED_CACHE_NAMES
+              for p in REPO.glob(f"arenas/*/task_sets/*/{name}")]
+    assert caches, "no revealed gold cache found: this check would pass on nothing"
+    for p in caches:
+        rel = p.relative_to(REPO).as_posix()
+        assert (rel in listed) is publish._is_revealed_cache(p), rel
+    assert not [p for p in listed if "/_held_out/" in p or ".private_" in p]

@@ -33,8 +33,8 @@ error_categories:
     description: The set was generated from NULL effects selected for significance (no evidential value), but the player judged it evidential (a selection-over-nulls set credited with real effects).
     severity: major
 display_columns:
-  - {id: accuracy,    source: score.primary,               label: Accuracy,    description: "The headline score (higher is better): did the player correctly judge whether a set of significant results carries genuine evidential value (real effects) or is consistent with selection over null findings (p-hacking)? Scored 1 for a correct verdict, 0 for a wrong one.", direction: higher, format: f3, primary: true}
-  - {id: calibration, source: score.breakdown.calibration, label: Calibration, description: "How honest the player's confidence is — how closely its stated certainty matches whether it was actually right. It punishes confidently-wrong verdicts.", direction: higher, format: f2, primary: false}
+  - {id: accuracy,    source: score.primary,               label: Accuracy,    description: "The headline score (higher is better): did the player correctly judge whether a set of significant results carries genuine evidential value (real effects) or is consistent with selection over null findings (p-hacking)? Scored 1 for a correct verdict, 0 for a wrong or missing one.", direction: higher, format: f3, primary: true}
+  - {id: brier,       source: score.breakdown.brier,       label: Brier,        description: "How honest the player's confidence is, as a Brier score: the squared gap between its stated confidence (read as the probability that its verdict is right) and whether it was right. Lower is better: 0 is confident and always right, 0.25 is always saying 50%. Reported apart since 2026-11-08; it never changes the headline score.", direction: lower, format: f3, primary: false}
 tier_pivot:
   axis: tier
   composite_formula: "1 if correct else 0"
@@ -45,3 +45,32 @@ tier_pivot:
     - {value: 4, label: T4, sub: non-evidential-subtle}
     - {value: 5, label: T5, sub: evidential-small-set}
     - {value: 6, label: T6, sub: non-evidential-small-set}
+
+# Pass bars: this arena was scored before the pass-bar rule (2026-10-14). Owner decision 2026-11-12 (d-a09e3f): a named exemption
+# (framework/pass_bars.py EXEMPT) plus the post-hoc bars below. They were written AFTER scores
+# existed, so they are exploratory: never reported as a pre-declared or confirmatory pass.
+pass_bars_exploratory:
+  status: "post-hoc exploratory - written 2026-11-12 after scores existed; not a pre-declaration"
+  population: "revealed split; every scored player of the current task set"
+  beats_no_effort:
+    definition: "the player's mean primary score exceeds the highest no-effort strategy's mean (the validity probe's TRIVIAL strategies, framework/validity.py) by at least min_margin"
+    min_margin: 0.10
+    if_no_probe: "not evaluable while the arena is in PROBE_PENDING (framework/tests/test_scoring_validity.py); reported as not evaluated, never as a pass"
+  answer_rate:
+    definition: "share of tasks with a scoreable answer (schema-valid, not an error)"
+    min: 0.90
+
+# Dated known-defect notes, published beside the board (d-614c94 stream, plan section 9:
+# boards keep their scores with a dated note). Sizes re-measured 2026-11-16 from runs/v1
+# (players scoring 1.000 on every task) unless stated.
+known_defects:
+- id: d-183a87
+  summary: Frontier models tie at a perfect score, so this task set cannot separate them; harder tiers
+    are planned.
+  size: 13 of 23 players score 1.000 on every task
+  since: '2026-11-08'
+- id: d-ed26c5
+  summary: A single cue (mean z > 2.60) matches the key on almost every task without doing a z-curve.
+  size: 'matches the key on 99.7% of 1,800 public tasks (the prompt''s ''means around 3-5'' hint alone:
+    81.6%)'
+  since: '2026-11-08'

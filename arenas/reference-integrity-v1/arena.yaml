@@ -15,7 +15,30 @@ task_set_versions:
   # different, revealed-only hash and will report DRIFT THAT IS NOT DRIFT.
   # `framework audit` says so in the DRIFT output too. Do not "fix" a mismatch
   # by rewriting this value until you have confirmed the seed is present.
-  - {version: v1, generator_fingerprint: "sha256:5b0ab42de5c7f17380d0331920eaa6445d0cdfa03f8d73aaf68d1429cdaa5c4d", n_tasks: 25, released_on: "2026-06-06"}
+  - {version: v1, prompt: players/prompts/reference_integrity.txt, generator_fingerprint: "sha256:5b0ab42de5c7f17380d0331920eaa6445d0cdfa03f8d73aaf68d1429cdaa5c4d", n_tasks: 25, released_on: "2026-06-06", status: current}
+  # v2 is STAGED, not published: `frozen` makes the runner refuse records for it
+  # (framework/runner.py is_frozen) and the leaderboard builds a non-current version
+  # only when arenas/<id>/runs/v2 exists (leaderboard-app/scripts/build-data.mjs).
+  # To publish: the owner approves the pass_bars block below, then v2 -> current and
+  # v1 -> superseded (superseded_by: v2) in one commit, then v2 runs.
+  - version: v2
+    prompt: players/prompts/reference_integrity_v3.txt
+    generator_fingerprint: "sha256:f473dff25a87253ba7f994f3614cc15a038dcdfbce6696652040920f34d194c2"
+    n_tasks: 25
+    released_on: "2026-11-12"
+    status: draft  # minted, fingerprinted, not yet played: never published (d-614c94)
+    supersedes: v1
+    comparable_with_previous: false
+    rationale: >-
+      Staged, not yet run. v1's answer key was wrong in places: three clean controls
+      were not their DOI's paper (two belong to other papers, one does not resolve),
+      and famous originals with a known replication were keyed clean when listed
+      without it. Its inputs also gave answers away (a "Mismatch, X." author, a
+      "(revised)" title, and a cc_ id prefix on every clean control). v2 uses
+      Crossref-verified catalogs, lists every original next to its replication unless
+      the replication is the injected issue, and gives references opaque ids.
+      Different instrument: do not compare with v1.
+    rationale_path: CHANGELOG.md
 benchmark_splits:
   revealed: {seed: 0, published: true}
   private:
@@ -36,13 +59,13 @@ error_categories:
     description: A correctly-flagged reference was given the wrong issue_kind.
     severity: minor
 display_columns:
-  - {id: composite,     source: score.primary,                 label: Composite,     description: "The headline score (higher is better) for catching integrity problems in a reference list — retracted, mismatched, dangling, miscited, invalid-DOI, predatory-venue, or tortured-phrase sources. It multiplies how well it finds the bad references, whether it labels the problem correctly, and whether its confidence is honest, so weakness in any one drags it down (formula: detection_f1 × kind_accuracy × calibration).", direction: higher, format: f3, primary: true}
+  - {id: composite,     source: score.primary,                 label: Composite,     description: "The headline score (higher is better) for catching integrity problems in a reference list — retracted, mismatched, dangling, miscited, invalid-DOI, predatory-venue, or tortured-phrase sources. It multiplies how well it finds the bad references by whether it labels the problem correctly, so weakness in either drags it down; a flagged reference the list does not contain is a false alarm (formula: detection_f1 × kind_accuracy). Stated confidence is reported apart, in the Brier column.", direction: higher, format: f3, primary: true}
   - {id: detection_f1,  source: score.breakdown.detection_f1,  label: Detection F1,  description: "How well the player separated the truly-problematic references from the clean ones — balancing catching real issues against false alarms. Clean look-alike references are designed to tempt false alarms here.", direction: higher, format: f2, primary: false}
   - {id: kind_accuracy, source: score.breakdown.kind_accuracy, label: Kind acc.,     description: "Of the references it correctly flagged, the fraction it labelled with the right kind of problem (e.g. retracted vs mismatched).", direction: higher, format: f2, primary: false}
-  - {id: calibration,   source: score.breakdown.calibration,   label: Calibration,   description: "How honest the player's confidence is — a well-calibrated player that says it is 90% sure is right about 90% of the time. It punishes confidently-wrong calls.", direction: higher, format: f2, primary: false}
+  - {id: brier,         source: score.breakdown.brier,         label: Brier,         description: "How honest the player's confidence is, as a Brier score: the squared gap between its stated confidence (read as the probability that each verdict is right) and whether it was right. Lower is better: 0 is confident and always right, 0.25 is always saying 50%. Reported apart since 2026-11-11; it never changes the headline score.", direction: lower, format: f3, primary: false}
 tier_pivot:
   axis: tier
-  composite_formula: "detection_f1 × kind_accuracy × calibration"
+  composite_formula: "detection_f1 × kind_accuracy"
   values:
     - {value: 1, label: T1, sub: clean-simple}
     - {value: 2, label: T2, sub: controls-trap}
@@ -50,3 +73,126 @@ tier_pivot:
     - {value: 4, label: T4, sub: subtle-issue}
     - {value: 5, label: T5, sub: multi-issue}
     - {value: 6, label: T6, sub: full-composition}
+
+# Pass bars: this arena was scored before the pass-bar rule (2026-10-14). Owner decision 2026-11-12 (d-a09e3f): a named exemption
+# (framework/pass_bars.py EXEMPT) plus the post-hoc bars below. They were written AFTER scores
+# existed, so they are exploratory: never reported as a pre-declared or confirmatory pass.
+pass_bars_exploratory:
+  status: "post-hoc exploratory - written 2026-11-12 after scores existed; not a pre-declaration"
+  population: "revealed split; every scored player of the current task set"
+  beats_no_effort:
+    definition: "the player's mean primary score exceeds the highest no-effort strategy's mean (the validity probe's TRIVIAL strategies, framework/validity.py) by at least min_margin"
+    min_margin: 0.10
+    if_no_probe: "not evaluable while the arena is in PROBE_PENDING (framework/tests/test_scoring_validity.py); reported as not evaluated, never as a pass"
+  answer_rate:
+    definition: "share of tasks with a scoreable answer (schema-valid, not an error)"
+    min: 0.90
+
+# Pre-declared bars for task set v2, written before any player ran v2 (2026-11-12).
+# Proposed: framework/pass_bars.py refuses to score v2 until the owner approves them.
+pass_bars:
+  # Structured, machine-checkable bars (framework/pass_bars.py, d-76daed; consult
+  # docs/consults/2026-11-12-debt-bundle-29/bars r1+r2). An instrument bar missed stops the
+  # stage; a run bar missed invalidates that run; a player-reported bar is reported with its
+  # exact denominator and never stops anything. A reference_point is a descriptive
+  # comparison, never a significance threshold. A stratum of n <= 6 is reported as k/n.
+  # Evaluate: python -m framework.pass_bars <arena> <task set> [run files ...]
+  schema: pass-bars-v2
+  task_set_versions: [v2]
+  status: "approved 2026-11-13 by the owner (consult r2 verdict APPROVE WITH CHANGES; the changes are applied here)"
+  formula_id: reference-integrity-F1xKIND-v3  # 2026-11-16 d-c011d5: breakdown-only change (empty-denominator components None); primary identical
+  populations:
+    revealed: "25 tasks (T1:3 T2:3 T3:9 T4:5 T5:3 T6:2); every eligible player: tools, Claude Max CLI models, local models, accessible free-pool models and the three grant-funded Cohere models (owner 2026-11-12: all, incl. Cohere)"
+    private: "25 held-out tasks, same tier matrix; tools and local models only: framework/runner.py refuses held-out tasks to third-party players. Systems are compared only on a population they share"
+  bars:
+    - id: reference_answer
+      unit: instrument
+      consequence: stop the stage
+      checker: "pytest:framework/tests/test_v2_reference_answers.py::test_reference_answer_scores_one_on_every_v2_task[reference-integrity-v1]"
+      denominator: "every revealed v2 task (25)"
+      rule: "the gold-derived answer scores 1.0 on every task (the arena's validity probe runs v1, so v2 has its own test)"
+    - id: no_surface_cue
+      unit: instrument
+      consequence: stop the stage
+      checker: "pytest:arenas/reference-integrity-v1/tests/test_task_set_v2.py::test_a_surface_cue_classifier_cannot_beat_chance_on_v2"
+      denominator: "references of the v2 tasks"
+      rule: "a surface-cue classifier does not beat chance"
+    - id: opaque_reference_ids
+      unit: instrument
+      consequence: stop the stage
+      checker: "pytest:arenas/reference-integrity-v1/tests/test_task_set_v2.py::test_reference_ids_are_opaque"
+      denominator: "every reference id"
+      rule: "no id names its catalog entry, control status or slot"
+    - id: replications_listed
+      unit: instrument
+      consequence: stop the stage
+      checker: "pytest:arenas/reference-integrity-v1/tests/test_task_set_v2.py::test_every_listed_original_has_its_replication_unless_keyed_replication_uncited"
+      denominator: "every listed original with a known replication"
+      rule: "an original appears without its replication only when that IS the keyed defect (d-4010ed)"
+    - id: catalog_matches_crossref
+      unit: instrument
+      consequence: stop the stage
+      checker: "pytest:arenas/reference-integrity-v1/tests/test_task_set_v2.py::test_every_v2_catalog_record_matches_its_crossref_record"
+      denominator: "every v2 catalog record"
+      rule: "clean records are real, verified bibliographic records"
+    - id: run_completeness
+      unit: run
+      consequence: invalidate the run
+      checker: "run:completeness"
+      denominator: "tasks of the split x requested trials, per player and split"
+      rule: "one record per planned attempt; an errored attempt is a record, never dropped"
+    - id: run_provenance
+      unit: run
+      consequence: invalidate the run
+      checker: "run:provenance"
+      denominator: "records of the run file"
+      rule: "every record carries env_sha, this task_set_version and this block's formula_id (framework.runner writes them)"
+    - id: answer_coverage
+      unit: player-reported
+      consequence: report only
+      metric: {framework: answer_rate}
+      denominator: "attempts of the run file, failed ones included"
+      expected_n: {revealed: 25, private: 25}
+      reference_point: {k_of_n: "23/25", note: "the first draft's .90, kept as an annotation"}
+      rule: "share of attempts answered and scored"
+    - id: primary
+      expected_n: {revealed: 25, private: 25}
+      unit: player-reported
+      consequence: report only
+      metric: {mean: score.primary}
+      denominator: "attempts of the run file (an errored attempt scores 0)"
+      reference_point: {value: 0.240, note: "all-clean answer, 6/25 (1.0 on the six T1/T2 tasks); flagging everything as one kind scores at most .037"}
+      rule: "mean task score"
+    - id: controls_left_unflagged
+      unit: player-reported
+      consequence: report only
+      metric: {arena: control_left_unflagged}
+      denominator: "control occurrences pooled over the run (revealed: 59 = 12 clean look-alikes + 47 replications listed beside their originals); occurrences, not independent papers"
+      expected_n: {revealed: 59}
+      reference_point: {value: 0.75, direction: at_least, note: "the first draft's false-alarm ceiling .25, kept as an annotation"}
+      rule: "share of clean controls the player leaves unflagged"
+    - id: issue_detection
+      unit: player-reported
+      consequence: report only
+      metric: {arena: issue_task_detection_f1}
+      denominator: "tasks with at least one injected issue (revealed: 19, tiers T3-T6)"
+      expected_n: {revealed: 19}
+      reference_point: {value: 0.50, note: "the first draft's floor, kept as an annotation"}
+      rule: "mean detection F1"
+    - id: replication_uncited_detected
+      unit: player-reported
+      consequence: report only
+      metric: {arena: replication_uncited_detected}
+      denominator: "originals listed without their known replication (revealed: 3)"
+      expected_n: {revealed: 3}
+      rule: "k/3 flagged with any kind; flagging everything also gets 3/3, so read it beside controls_left_unflagged"
+    - id: replication_uncited_typed
+      unit: player-reported
+      consequence: report only
+      metric: {arena: replication_uncited_typed}
+      denominator: "originals listed without their known replication (revealed: 3)"
+      expected_n: {revealed: 3}
+      rule: "k/3 flagged as replication_uncited"
+  open_after_approval:  # still open when the owner approved these bars 2026-11-13
+    - "length-only and metadata-only strategies across seeds (consult r2: a possible nuisance correlation, not demonstrated)"
+    - "an independent review of the v2 key"

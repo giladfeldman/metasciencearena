@@ -39,9 +39,11 @@ PROMPT_V2 = (REPO_ROOT / "players" / "prompts" / "publication_bias_v2.txt").read
 REVEALED_GOLD = ARENA_DIR / "task_sets" / "v2" / "_r_gold.json"
 STABILITY = ARENA_DIR / "task_sets" / "v2" / "robma_stability.json"
 
-# The public mirror ships none of these (gold and run records are NEVER_PUBLISH),
-# so tests that read them skip there instead of failing; locally every one runs.
-# Found by scripts/sync_public_mirror.sh --verify-tests on 2026-10-07.
+# The public mirror ships no v1 _ground_truth.json and no run records (NEVER_PUBLISH), so
+# tests that read them skip there instead of failing; locally every one runs. Found by
+# scripts/sync_public_mirror.sh --verify-tests on 2026-10-07. Since 2026-11-16 it DOES ship
+# the v2 revealed _r_gold.json and robma_stability.json (framework/publish.py), so the
+# needs_v2_gold / needs_stability tests now run in the mirror too.
 _V1_GOLD = ARENA_DIR / "task_sets" / "v1" / "_ground_truth.json"
 needs_v1_gold = pytest.mark.skipif(not _V1_GOLD.is_file(),
                                    reason="v1 _ground_truth.json is not published")
@@ -169,12 +171,18 @@ def test_every_method_block_is_weighted():
 
 
 @needs_v2_gold
-def test_v2_schema_accepts_gold_and_rejects_the_v1_answer():
+def test_v2_schema_accepts_gold_and_a_v1_answer_scores_zero():
+    # d-123688 (2026-11-08): extra top-level keys no longer void an answer, and every v2
+    # block is optional, so a v1-shaped answer passes the shape check -- and earns 0 on
+    # every statistic, because it reports none of them.
     from jsonschema import Draft202012Validator
     v = Draft202012Validator(V2_SCHEMA)
     for env in _revealed_v2():
         assert not list(v.iter_errors(_gold_as_output(generator.ground_truth(env["task_id"]))))
-    assert list(v.iter_errors({"bias_detected": True, "confidence": 0.9}))
+    v1_answer = {"bias_detected": True, "confidence": 0.9}
+    out = scorer.score(v1_answer, generator.ground_truth(_revealed_v2()[0]["task_id"]))
+    assert out["primary"] == 0.0 and out["breakdown"]["n_reported"] == 0
+    assert list(v.iter_errors({"egger": {"p": "0.2"}}))  # a wrong SHAPE is still refused
     assert list(Draft202012Validator(V1_SCHEMA).iter_errors({"egger": {"p": 0.2}}))
 
 

@@ -3,14 +3,28 @@
 Given the player's structured output and the gold field-map, computes:
   - detection      : 1.0 if prereg_found matches gold, else 0.0
   - platform_acc   : platform-label accuracy (only when a prereg is truly present
-                     AND the player agrees one is present; 1.0 by convention when
-                     gold has no prereg and the player correctly found none)
+                     AND the player agrees one is present; None (not measured, v3)
+                     when gold has no prereg)
   - field_f1       : token-overlap F1 of the four extracted fields against gold
                      (1.0 by convention when gold has no fields to extract and the
                      player correctly extracted none)
-  - calibration    : 1 - ECE over the player's confidence in the detection call
-  - composite      : detection * platform_acc * field_f1 * calibration
+  - link_acc       : (v2) 1.0 when the reported link is the canonical registration
+                     URL in gold (only when a prereg is truly present AND the player
+                     agrees one is present; None (not measured, v3) otherwise)
+  - composite      : detection * platform_acc * link_acc * field_f1, a None factor
+                     dropping out
                      (multiplicative — weakness anywhere pulls it down)
+  - brier          : (confidence - detection correct)^2, reported apart (lower is
+                     better); the prompt defines confidence as certainty in the
+                     prereg_found call
+
+v2 (2026-11-11, d-054083 / d-76d165). v1 multiplied by 1 - |confidence - correct| on
+one call, which just scaled a correct answer by its stated confidence (always-1.0 was
+optimal), and never graded the link although the prompt asks for "the CANONICAL
+registration URL" and to drop an OSF view_only token. Link comparison: whitespace,
+case, the scheme, a leading "www.", a trailing "/" or punctuation are ignored, and an
+OSF registration DOI (DataCite prefix 10.17605, suffix OSF.IO/<ID>) equals osf.io/<id>; a query
+string (e.g. ?view_only=...) is part of the link, so the view-only URL is wrong.
 
 The T2 decoy tier is the false-alarm trap: the text discusses preregistration but
 embeds none, so a clean-correct answer is prereg_found=False. Flagging it shows up
@@ -29,8 +43,13 @@ from __future__ import annotations
 #: leaderboard row. Bump the suffix when the FORMULA changes; never when the code
 #: merely moves.
 #:
-#: primary = detection * platform_acc * field_f1 * (1 - ECE_5). Four-way PRODUCT.
-FORMULA_ID = "prereg-extraction-DETxPLATxFIELDxCAL-v1"
+#: v1 "prereg-extraction-DETxPLATxFIELDxCAL-v1": detection * platform_acc * field_f1 * (1 - ECE_5).
+#: v2: detection * platform_acc * link_acc * field_f1. Four-way PRODUCT.
+#: v3 (2026-11-16, d-c011d5): primary unchanged. platform_acc is None (not measured) on a task
+#: without a gold preregistration, and link_acc None unless both gold and answer name one;
+#: both read 1.0 there before (always-"none" showed link_acc 1.0 on 29 of 40 tasks). A None
+#: factor drops out of the product, exactly as the 1.0 did.
+FORMULA_ID = "prereg-extraction-DETxPLATxLINKxFIELD-v3"
 
 import re
 
@@ -39,24 +58,27 @@ FIELDS = ["hypotheses", "design", "sample_size", "analysis_plan"]
 _TOKEN_RE = re.compile(r"[a-z0-9]+")
 
 
-def _ece(predictions: list[tuple[float, bool]], n_bins: int = 5) -> float:
-    """Expected Calibration Error. predictions = [(confidence, is_correct), ...]."""
-    if not predictions:
-        return 0.0
-    bins: list[list[tuple[float, bool]]] = [[] for _ in range(n_bins)]
-    for conf, correct in predictions:
-        conf = min(max(conf, 0.0), 1.0)
-        idx = min(n_bins - 1, int(conf * n_bins))
-        bins[idx].append((conf, correct))
-    total = len(predictions)
-    ece = 0.0
-    for b in bins:
-        if not b:
-            continue
-        avg_conf = sum(c for c, _ in b) / len(b)
-        avg_acc = sum(1 for _, ok in b if ok) / len(b)
-        ece += (len(b) / total) * abs(avg_conf - avg_acc)
-    return ece
+def _confidence(v):
+    """A stated probability in [0, 1], or None when absent or not a number."""
+    if isinstance(v, bool) or not isinstance(v, (int, float)):
+        return None
+    v = float(v)
+    return v if 0.0 <= v <= 1.0 else None
+
+
+_OSF_DOI_RE = re.compile(r"^doi\.org/10\.17605/osf\.io/([a-z0-9]+)$")
+
+
+def _norm_link(u) -> str:
+    if not isinstance(u, str):
+        return ""
+    u = u.strip().casefold()
+    u = re.sub(r"^[a-z][a-z0-9+.-]*://", "", u)
+    if u.startswith("www."):
+        u = u[4:]
+    u = u.rstrip("/.,;:)]>'\"")
+    m = _OSF_DOI_RE.match(u)
+    return f"osf.io/{m.group(1)}" if m else u
 
 
 def _tokens(text) -> set[str]:
@@ -90,11 +112,7 @@ def score(player_output: dict, ground_truth: dict) -> dict:
     pred_platform = player_output.get("platform")
     pred_fields = player_output.get("fields") or {}
 
-    conf = player_output.get("confidence", 0.0)
-    try:
-        conf = float(conf)
-    except (TypeError, ValueError):
-        conf = 0.0
+    conf = _confidence(player_output.get("confidence"))
 
     findings: list[dict] = []
 
@@ -115,8 +133,8 @@ def score(player_output: dict, ground_truth: dict) -> dict:
 
     # --- platform accuracy ---
     if not gold_found:
-        # No prereg to label. Correct detection => trivially fine on platform.
-        platform_acc = 1.0
+        # No prereg to label: nothing compared, so not measured (d-c011d5).
+        platform_acc = None
     elif not pred_found:
         # Player missed the prereg entirely; platform is unscorable -> 0.
         platform_acc = 0.0
@@ -129,6 +147,19 @@ def score(player_output: dict, ground_truth: dict) -> dict:
                 "evidence": str(pred_platform),
                 "correct_value": gold_platform,
             })
+
+    # --- canonical link ---
+    if gold_found and pred_found:
+        link_acc = 1.0 if _norm_link(player_output.get("link")) == _norm_link(ground_truth.get("link")) else 0.0
+        if link_acc == 0.0:
+            findings.append({
+                "category": "link_wrong",
+                "anchor": {"link": ground_truth.get("link")},
+                "evidence": str(player_output.get("link")),
+                "correct_value": ground_truth.get("link"),
+            })
+    else:
+        link_acc = None  # no link compared: not measured (d-c011d5)
 
     # --- field-extraction F1 ---
     if not gold_found:
@@ -151,10 +182,13 @@ def score(player_output: dict, ground_truth: dict) -> dict:
                 })
         field_f1 = sum(per_field) / len(per_field) if per_field else 1.0
 
-    # --- calibration over the detection call ---
-    calibration = 1.0 - _ece([(conf, detection == 1.0)])
+    # --- confidence in the detection call, reported apart ---
+    brier = (conf - detection) ** 2 if conf is not None else None
 
-    composite = detection * platform_acc * field_f1 * calibration
+    composite = detection * field_f1
+    for factor in (platform_acc, link_acc):
+        if factor is not None:  # a factor that measured nothing drops out
+            composite *= factor
 
     return {
         "primary": composite,
@@ -162,7 +196,8 @@ def score(player_output: dict, ground_truth: dict) -> dict:
             "detection": detection,
             "platform_acc": platform_acc,
             "field_f1": field_f1,
-            "calibration": calibration,
+            "link_acc": link_acc,
+            "brier": brier,
             "composite": composite,
             "gold_found": gold_found,
             "pred_found": pred_found,

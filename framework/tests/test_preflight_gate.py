@@ -206,3 +206,54 @@ def test_the_digest_covers_the_recorder_and_the_code_the_player_imports(monkeypa
               "players/adapters/power_review_cli.py", "arenas/power-review-code-v1/scorer.py"):
         assert f in comps["code_sha256"], f
     assert "powerbench" in comps["external_packages"]
+
+
+def test_a_modified_tracked_file_outside_the_run_dirs_counts(tmp_path):
+    """d-96b90e: the record's `-dirty` stamp reads every tracked file, but the gate read only
+    RUN_SHAPING_DIRS, so a modified docs/ file stamped records dirty with the gate green."""
+    root = tmp_path / "repo"
+    (root / "arenas" / "a").mkdir(parents=True)
+    (root / "docs").mkdir()
+    (root / "docs" / "log.md").write_text("x\n", encoding="utf-8")
+    subprocess.run(["git", "init", "-q"], cwd=root, check=True)
+    subprocess.run(["git", "add", "."], cwd=root, check=True)
+    subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "i"], cwd=root, check=True)
+    assert preflight.dirty_run_files(root / "arenas" / "a", repo_root=root) == []
+    (root / "docs" / "log.md").write_text("x\ny\n", encoding="utf-8")
+    assert preflight.dirty_run_files(root / "arenas" / "a", repo_root=root) == ["M docs/log.md"]
+
+
+def test_batch_plan_records_pass_the_per_record_gates(tmp_path, fake_claude, in_process_runner, monkeypatch):
+    """scripts/anthropic_batch.py plan queues each request and raises BatchPlanned: nothing is sent
+    or paid. Neither the evidence contract nor the all-pretest-failed refusal may read those queued
+    records as failed answers (measured 2026-11-15: every plan refused with 'no call_config_sha256')."""
+    from players.adapters.anthropic_api import BatchPlanned
+    from framework.player_adapter import SubprocessCliAdapter
+
+    def planned(self, envelope, timeout_s=None):
+        raise BatchPlanned(f"{self.player_id}: queued {envelope['task_id']} for a batch (nothing sent)")
+    monkeypatch.setattr(SubprocessCliAdapter, "play_task", planned)
+    monkeypatch.setattr(preflight, "dirty_run_files", lambda arena_dir: [])
+    monkeypatch.setattr(preflight, "find_review", lambda dg: {"_path": "test-review"})
+    assert _run(tmp_path, max_tasks=preflight.PRETEST_N) == preflight.PRETEST_N
+    (tmp_path / "run.jsonl").unlink()
+    n = preflight.PRETEST_N + 2                       # costly size: past the pretest refusal point
+    assert _run(tmp_path, max_tasks=n) == n
+
+
+def test_a_review_refuses_a_malformed_digest_and_the_cli_trims_line_endings(tmp_path, capsys):
+    # 2026-11-16: digests read from a CRLF file were stored with a trailing "\r", so the go review
+    # matched no configuration and every full run was refused.
+    rnd = tmp_path / "round"
+    rnd.mkdir()
+    (rnd / "ROUND.json").write_text(json.dumps({"complete": True, "seats": [{"seat": "sonnet", "verdict": "OK"}]}),
+                                    encoding="utf-8")
+    good = "ab" * 32
+    common = dict(verdict="go", seats=["opus-session", "sonnet"], consult_dir=str(rnd), pretest_run_files=[])
+    for bad in (good + "\r", good + " ", good[:-1], good.upper(), "p=" + good):
+        with pytest.raises(ValueError, match="digest"):
+            preflight.write_review(digests={bad: "p"}, **common)
+    assert preflight._main(["review", "--verdict", "go", "--seats", "opus-session,sonnet", "--consult-dir", str(rnd),
+                            "--digest", f"p={good}\r"]) == 0
+    path = capsys.readouterr().out.strip()
+    assert json.loads(open(path, encoding="utf-8").read())["digests"] == {good: "p"}

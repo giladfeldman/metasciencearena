@@ -27,6 +27,9 @@ ARENA_DATA <- Sys.getenv("ARENA_DATA")
 PLAYER_FILE <- Sys.getenv("ARENA_PLAYER_FILE")
 REQUIRED <- strsplit(Sys.getenv("ARENA_REQUIRED"), ",", fixed = TRUE)[[1]]
 REQUIRED <- trimws(REQUIRED[nzchar(REQUIRED)])
+# The harvester needs the names; the player's code does not (they are in its task input).
+# Taken out of the environment before the player's code runs (consult 2026-11-12 r2, Argon).
+Sys.unsetenv("ARENA_REQUIRED")
 
 # ---------------------------------------------------------------------------
 # 1. Run the player's code in its own environment.
@@ -47,6 +50,54 @@ for (.pkg in c("restorepoint", "repboxUtils", "stata2r", "dplyr")) {
   if (requireNamespace(.pkg, quietly = TRUE)) {
     suppressWarnings(suppressMessages(
       tryCatch(attachNamespace(.pkg), error = function(e) NULL)))
+  }
+}
+
+# Task set v2 (d-a94716): the package gate. Unset (v1) -> nothing here runs.
+# The check reads the player's OWN code, before it runs: every package it names in
+# library() / require() / requireNamespace() / loadNamespace() / attachNamespace() or
+# through pkg:: / pkg::: must ship with R (priority base / recommended) or be on the
+# allowed list; install.packages() is refused outright. It is static on purpose: an
+# allowed package such as jmv loads ~160 namespaces of its own at call time, and a
+# runtime namespace diff charged those to the player (measured 2026-11-12:
+# spss2rmarkdown records failed on fastmap, psych, tidyr that jmv loads itself).
+ALLOWED_PKGS <- strsplit(Sys.getenv("ARENA_ALLOWED_PACKAGES"), ",", fixed = TRUE)[[1]]
+ALLOWED_PKGS <- trimws(ALLOWED_PKGS[nzchar(ALLOWED_PKGS)])
+.packages_named <- function(exprs) {
+  out <- character(0)
+  loaders <- c("library", "require", "requireNamespace", "loadNamespace", "attachNamespace")
+  walk <- function(x) {
+    if (!is.call(x)) return(invisible())
+    f <- x[[1]]
+    if (is.name(f)) {
+      fn <- as.character(f)
+      if (fn %in% c("::", ":::")) out <<- c(out, as.character(x[[2]]))
+      if (fn %in% loaders && length(x) >= 2) {
+        a <- x[[2]]
+        if (is.name(a) || is.character(a)) out <<- c(out, as.character(a))
+        else out <<- c(out, "<computed package name>")
+      }
+      if (fn == "install.packages") out <<- c(out, "<install.packages>")
+    }
+    # Only sub-calls can name a package. Testing x[[k]] in place never binds an empty
+    # argument (the `,` in df[, cols]) to a variable, which R refuses to evaluate.
+    for (k in seq_along(x)) if (is.call(x[[k]])) walk(x[[k]])
+  }
+  for (e in exprs) walk(e)
+  unique(out)
+}
+if (length(ALLOWED_PKGS)) {
+  .exprs <- tryCatch(parse(PLAYER_FILE), error = function(e) NULL)
+  if (!is.null(.exprs)) {   # a parse error is reported by the normal run below
+    .ships_with_r <- rownames(installed.packages(priority = c("base", "recommended")))
+    .bad <- sort(setdiff(.packages_named(.exprs), c(.ships_with_r, ALLOWED_PKGS)))
+    if (length(.bad)) {
+      cat(toJSON(list(`__arena_error__` = paste0(
+        "disallowed_package: the code loads ", paste(.bad, collapse = ", "),
+        "; allowed beyond the packages that ship with R: ",
+        paste(ALLOWED_PKGS, collapse = ", "))), auto_unbox = TRUE))
+      quit(status = 0)
+    }
   }
 }
 

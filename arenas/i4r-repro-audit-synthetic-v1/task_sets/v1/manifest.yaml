@@ -1,0 +1,16 @@
+version: v1
+released_on: "2026-11-07"
+n_tasks: 2       # one package (noise_wm-001) x two twins (error, clean); revealed only
+generator_signature: |
+  task_set_version=v1, packages=[noise_wm-001], twins=[error, clean], split=revealed
+notes: |
+  Immutable once committed. Task inputs and gold are NOT stored here: generator.py
+  reads them from article custody
+  ($ARTICLE_REPOSITORY/ground_truth/i4r-pilot-2026-11/synthetic/noise_wm-001/)
+  and checks every file against that folder's MANIFEST.json (sha256). The package
+  was built by framework/pkgforge (family noise_wm, seed 42; verification.json
+  pass: true). No private split: the package was already shown to cloud models in
+  the I4R pilot (2026-11-06).
+tasks:
+  - {task_id: i4rs-r-5baf3ccc3ed9, twin: error, difficulty: {error_twin: 1}, generator_seed: 42}
+  - {task_id: i4rs-r-51d117a1ce1c, twin: clean, difficulty: {error_twin: 0}, generator_seed: 42}

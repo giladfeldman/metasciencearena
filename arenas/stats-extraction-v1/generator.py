@@ -345,6 +345,210 @@ def _is_v6_plus(task_set_version: str) -> bool:
     return task_set_version not in ("v1", "v2", "v3", "v4", "v5")
 
 
+def _is_v7_plus(task_set_version: str) -> bool:
+    """Whether the v7 ANSWER-KEY-AGREES-WITH-THE-PROMPT changes apply. Append-only.
+
+    One mechanism, several members: the key graded something other than what the
+    passage prints, or what the prompt tells a player to conclude about it.
+    Measured on v6 (revealed / private) before this existed:
+
+      * truthful effect sizes keyed "ok" whose estimate sits > .02 from the CI
+        midpoint, while the prompt said to flag exactly that: 23 / 19
+        (d-2420c7). The midpoint rule itself is wrong for legitimately
+        asymmetric intervals (r, OR, eta-squared, exact d), so v7 drops it:
+        an interval check is "the estimate lies inside its own CI";
+      * CIs impossible for their effect size (r beyond 1, eta2 below 0, ...),
+        keyed "ok": 9 / 9 (d-68c4e7) -- `_build_es_fields` drew es +/- U(.05,.3)
+        with no bound per type;
+      * `missing_info_impostor` keyed "unverifiable" while the prompt said flag
+        it; `statistic_impostor` ("Section 14.3 discusses Cohen's d = 0.85") is a
+        reported effect size keyed `not_a_stat` (d-ba0c8f);
+      * deception gold kept the ORIGINAL p / df instead of the printed one
+        (`nhst_inconsistent`, `internal_inconsistency` p; `wrong_df` df2), and
+        every truthful t / r / chi2 item recorded a df2 the text never prints;
+      * the tier-4 second statistic is printed with no gold item, and was
+        printed with the FIRST statistic's df while its p came from its own;
+      * prose that asserts or denies significance contradicts a truthful
+        item's own p ("no main effect, t(200) = ..., p < .001"): 9 on v6
+        revealed;
+      * an effect size printed beside its test statistic was drawn
+        independently of it ("r(101) = 0.82 ... eta2 = 0.63").
+
+    v1-v6 are frozen: every branch below is behind this gate, and their
+    committed gold and fingerprints are re-checked by the tests.
+    """
+    return task_set_version not in ("v1", "v2", "v3", "v4", "v5", "v6")
+
+
+#: v7 effect-size families: how a valid CI is built, and which bounds are legal.
+#: (family, lowest legal value, highest legal value, draw range for the estimate).
+#: Every interval is built on the scale on which it is symmetric (log for ratios,
+#: Fisher z for r, logit for proportions of variance) and back-transformed, so it
+#: is valid and often asymmetric on the printed scale -- as real intervals are.
+_V7_ES_FAMILY = {
+    "cohens_d": ("additive", None, None, (-2.0, 2.0)),
+    "hedges_g": ("additive", None, None, (-2.0, 2.0)),
+    "glass_delta": ("additive", None, None, (-2.0, 2.0)),
+    "cohens_h": ("additive", -3.14, 3.14, (-1.0, 1.0)),
+    "r_effect": ("fisher", -1.0, 1.0, (-0.9, 0.9)),
+    "odds_ratio": ("log", 0.0, None, (0.2, 8.0)),
+    "risk_ratio": ("log", 0.0, None, (0.2, 4.0)),
+    "cohens_f": ("log", 0.0, None, (0.05, 0.8)),
+    "eta2": ("logit", 0.0, 1.0, (0.02, 0.6)),
+    "partial_eta2": ("logit", 0.0, 1.0, (0.02, 0.6)),
+    "omega2": ("logit", 0.0, 1.0, (0.02, 0.6)),
+    "r_squared": ("logit", 0.0, 1.0, (0.02, 0.6)),
+    "adj_r_squared": ("logit", 0.0, 1.0, (0.02, 0.6)),
+    "cramers_v": ("logit", 0.0, 1.0, (0.02, 0.6)),
+}
+
+#: Legal range per PRINTED label (what the gold's effect_size_type records from v7).
+#: Used by the v7 labeller to grade an interval, and by the tests.
+V7_ES_BOUNDS_BY_LABEL = {
+    "d": (None, None), "g": (None, None), "Glass Δ": (None, None), "h": (-3.14, 3.14),
+    "r": (-1.0, 1.0), "OR": (0.0, None), "RR": (0.0, None), "f": (0.0, None),
+    "eta2": (0.0, 1.0), "partial eta2": (0.0, 1.0), "omega2": (0.0, 1.0),
+    "R2": (0.0, 1.0), "adj R2": (None, 1.0), "V": (0.0, 1.0),
+}
+
+
+def _v7_interval(rng: random.Random, family: str, es: float) -> tuple[float, float]:
+    """A valid two-sided interval around `es`, built on the family's symmetric scale."""
+    import math
+    if family == "additive":
+        w = rng.uniform(0.1, 0.5)
+        return es - w * rng.uniform(0.85, 1.15), es + w * rng.uniform(0.85, 1.15)
+    if family == "fisher":
+        z, w = math.atanh(es), rng.uniform(0.1, 0.4)
+        return math.tanh(z - w), math.tanh(z + w)
+    if family == "log":
+        lz, w = math.log(es), rng.uniform(0.15, 0.8)
+        return math.exp(lz - w), math.exp(lz + w)
+    # logit
+    lz, w = math.log(es / (1.0 - es)), rng.uniform(0.3, 1.2)
+    return 1.0 / (1.0 + math.exp(-(lz - w))), 1.0 / (1.0 + math.exp(-(lz + w)))
+
+
+def _v7_interval_ok(es: float, lo: float, hi: float, lo_b, hi_b) -> bool:
+    """Printed (2-dp) interval strictly contains the estimate and stays legal.
+
+    Strict margins (.01) keep every truthful item unambiguous at the printed
+    precision; bounds stay off the edge of the legal range (a CI printed as
+    exactly 1.00 for r is the kind of thing a careful reader may query)."""
+    if not (lo + 0.01 <= es <= hi - 0.01):
+        return False
+    if lo_b is not None and lo < lo_b + 0.01:
+        return False
+    if hi_b is not None and hi > hi_b - 0.01:
+        return False
+    return True
+
+
+def _build_es_fields_v7(rng: random.Random, es_catalog: list[dict], spec: dict | None = None) -> dict:
+    """v7: an effect size with a VALID interval for its type (d-68c4e7, d-2420c7).
+
+    The estimate always lies inside the interval and both bounds are legal for
+    the effect size; the interval is generally NOT centred on the estimate,
+    which is correct for most effect sizes and is exactly why v7 drops the
+    midpoint rule rather than re-centring every interval.
+    """
+    if spec is None:
+        spec = rng.choice(es_catalog)
+    family, lo_b, hi_b, rng_range = _V7_ES_FAMILY[spec["id"]]
+    for _ in range(256):
+        es = round(rng.uniform(*rng_range), 2)
+        if family in ("log", "logit") and es <= 0:
+            continue
+        lo, hi = _v7_interval(rng, family, es)
+        lo, hi = round(lo, 2), round(hi, 2)
+        if _v7_interval_ok(es, lo, hi, lo_b, hi_b):
+            break
+    else:  # pragma: no cover - the ranges above make this unreachable
+        raise RuntimeError(f"no valid interval for {spec['id']}")
+    return {"es_id": spec["id"], "es_label": spec["label"], "es": es, "ci_lo": lo, "ci_hi": hi}
+
+
+def _build_es_outside_ci_fields_v7(rng: random.Random, es_catalog: list[dict]) -> dict:
+    """v7 `effect_size_rounding`: the printed estimate lies OUTSIDE its own CI.
+
+    The one interval check that holds for every effect size, symmetric or not:
+    a point estimate inside its own interval. The interval is a valid one for
+    the type; only the printed estimate is wrong, by a visible margin (>= .05
+    beyond the nearer bound) and still legal for the type, so the defect is the
+    estimate/interval relation and nothing else.
+    """
+    for _ in range(256):
+        f = _build_es_fields_v7(rng, es_catalog)
+        lo_b, hi_b = V7_ES_BOUNDS_BY_LABEL[f["es_label"]]
+        gap = round(rng.uniform(0.05, 0.25), 2)
+        above, below = round(f["ci_hi"] + gap, 2), round(f["ci_lo"] - gap, 2)
+        ok_above = hi_b is None or above <= hi_b - 0.01
+        ok_below = lo_b is None or below >= lo_b + 0.01
+        if ok_above or ok_below:
+            side_above = ok_above if not (ok_above and ok_below) else rng.random() < 0.5
+            reported = above if side_above else below
+            break
+    else:  # pragma: no cover
+        raise RuntimeError("no outside-CI estimate found")
+    return {"es_id": f["es_id"], "es_label": f["es_label"], "es_reported": reported,
+            "es_true": f["es"], "ci_lo": f["ci_lo"], "ci_hi": f["ci_hi"]}
+
+
+def _build_nhst_with_es_v7(rng: random.Random, nhst_catalog: list[dict]) -> tuple[dict, dict]:
+    """v7 `nhst_with_es`: the effect size is DERIVED from the statistic beside it.
+
+    Through v6 the two were drawn independently, so a clause could print
+    `r(101) = 0.82, p < .001, eta2 = 0.63` and key it "ok". v7 prints a t with
+    Cohen's d = 2t / sqrt(df), or an F with partial eta2 = F*df1 / (F*df1 + df2),
+    so the clause is coherent whichever way a reader checks it. Returns
+    (nhst fields, effect-size fields).
+    """
+    import math
+    for _ in range(256):
+        sid = rng.choice(["t", "F"])
+        nf = _build_nhst_coherent_fields(rng, nhst_catalog, sid)
+        if sid == "F":
+            nf["df1"] = rng.randint(1, 5)
+            nf["df2"] = rng.randint(20, 200)
+            nf["p"] = _consistent_p(rng, "F", nf["value"], nf["df1"], nf["df2"])
+            raw = nf["value"] * nf["df1"] / (nf["value"] * nf["df1"] + nf["df2"])
+            es = round(raw, 2)
+            if not 0.03 <= es <= 0.95:
+                continue
+            lo, hi = _v7_interval(rng, "logit", es)
+            label, lo_b, hi_b = "partial eta2", 0.0, 1.0
+        else:
+            n = nf["df1"] + 2
+            raw = 2.0 * nf["value"] / math.sqrt(nf["df1"])
+            es = round(raw, 2)
+            se = math.sqrt(4.0 / n + raw * raw / (2.0 * n))
+            lo, hi = es - 1.96 * se, es + 1.96 * se
+            label, lo_b, hi_b = "d", None, None
+        lo, hi = round(lo, 2), round(hi, 2)
+        if _v7_interval_ok(es, lo, hi, lo_b, hi_b):
+            return nf, {"es_label": label, "es": es, "ci_lo": lo, "ci_hi": hi}
+    raise RuntimeError("no coherent statistic/effect-size pair found")  # pragma: no cover
+
+
+def _printed_df_v7(gold_fields: dict) -> None:
+    """v7: a gold NHST item records the df the passage PRINTS, and no other.
+
+    Through v6 every item carried a df2 drawn for it, so `t(85) = -0.65` was
+    keyed with df2 = 7 and `z = 2.1` with two df. Arity is the rendered one
+    (`_DF_ARITY`), the same table that decides what `_render_stat_str` prints and
+    what each template hardcodes."""
+    label = _STAT_LABEL.get(gold_fields.get("test_type"), gold_fields.get("test_type"))
+    arity = _DF_ARITY.get(label, 1)
+    if arity < 2:
+        gold_fields["df2"] = None
+    if arity < 1:
+        gold_fields["df1"] = None
+
+
+#: statistic id -> printed label, where they differ (BF -> BF10).
+_STAT_LABEL = {"BF": "BF10"}
+
+
 #: v6 density-slot cycles, keyed by which template pools a tier actually offers.
 #: Each slot emits a clause shape by INDEX, never by seed, so both benchmark
 #: splits carry the same gold-item cardinality AND the same kind composition.
@@ -779,18 +983,64 @@ def _anchor_span(text: str, value, start: int = 0) -> dict:
     return {"text": "", "char_start": 0, "char_end": 0}
 
 
-def _assign_spans(text: str, items: list[dict]) -> None:
+_VALUE_SLOT_V7 = re.compile(r"(\S+?)\**\s*=\s*$")
+
+
+def _is_value_slot_v7(text: str, idx: int) -> bool:
+    """Is position `idx` the right-hand side of `<label> =`, with a label other than p?"""
+    m = _VALUE_SLOT_V7.search(text[max(0, idx - 48):idx])
+    if not m:
+        return False
+    return m.group(1).strip("*").lower() != "p"
+
+
+def _anchor_span_v7(text: str, value, start: int = 0) -> dict:
+    """v7: the EARLIEST rendering of ``value`` at or after ``start``.
+
+    `_anchor_span` tries renderings longest-first over the whole remaining text,
+    so `V = .26` followed two sentences later by `p = 0.26` anchored the effect
+    size on the p-value: the longer form `0.26` is found first, wherever it is.
+    Measured on v7 drafts: the misplaced span then made `_ci_is_printed` read the
+    wrong sentence and key a printed interval "unverifiable" -- on some seeds and
+    not others, so the share of checkable items differed between splits. A value
+    is bound to the first number in text order that renders it, never to a later
+    one that happens to be spelled longer. A rendering must also not continue a
+    number (`0.5` inside `-0.5` or `10.5`), and must be the right-hand side of a
+    `label = value` that is not a p-value: `omega2 = .05` printed after
+    `p > .05` anchored on the p (the `.05` threshold is printed as a constant).
+    Every v7 template prints a graded value as `<label> = <value>`."""
+    best = None
+    for cand in _value_renderings(value):
+        idx = text.find(cand, start)
+        while idx != -1:
+            before = text[idx - 1] if idx > 0 else ""
+            after_i = idx + len(cand)
+            after = text[after_i] if after_i < len(text) else ""
+            bad_before = before.isdigit() or (before in "-." and before != "" and not cand.startswith("-"))
+            if not bad_before and not after.isdigit() and _is_value_slot_v7(text, idx):
+                if best is None or idx < best[0] or (idx == best[0] and len(cand) > best[1] - best[0]):
+                    best = (idx, after_i)
+                break
+            idx = text.find(cand, idx + 1)
+    if best is None:
+        return {"text": "", "char_start": 0, "char_end": 0}
+    return {"text": text[best[0]:best[1]], "char_start": best[0], "char_end": best[1]}
+
+
+def _assign_spans(text: str, items: list[dict], v7: bool = False) -> None:
     """Attach a gold span to each item, anchored on its rendered value.
 
     Items are emitted in text order, so a forward cursor disambiguates repeated
     values (two items sharing a value anchor to successive occurrences). Falls
-    back to a from-start search when the cursor overshoots.
+    back to a from-start search when the cursor overshoots. v7 anchors on the
+    earliest rendering (`_anchor_span_v7`).
     """
+    anchor = _anchor_span_v7 if v7 else _anchor_span
     cursor = 0
     for item in items:
-        span = _anchor_span(text, item["fields"]["value"], cursor)
+        span = anchor(text, item["fields"]["value"], cursor)
         if span["char_end"] <= span["char_start"]:
-            span = _anchor_span(text, item["fields"]["value"], 0)
+            span = anchor(text, item["fields"]["value"], 0)
         item["span"] = span
         if span["char_end"] > span["char_start"]:
             cursor = span["char_end"]
@@ -798,9 +1048,12 @@ def _assign_spans(text: str, items: list[dict]) -> None:
 
 def _build_task(task_id: str, rng: random.Random, tier: int, density: int,
                 nhst_catalog, es_catalog, *, pin_labels: bool = True, v3: bool = False,
-                v4: bool = False, v5: bool = False, v6: bool = False,
+                v4: bool = False, v5: bool = False, v6: bool = False, v7: bool = False,
                 slot_offsets: dict | None = None) -> tuple[dict, dict]:
     """Generate one task envelope + its ground truth."""
+    if v7:
+        return _build_task_v7(task_id, rng, tier, density, nhst_catalog, es_catalog,
+                              slot_offsets=slot_offsets)
     templates_path = TEMPLATES_DIR / f"tier{tier}_{ {1:'baseline',2:'notation',3:'formatting'}[tier] }.yaml"
     templates = _load_yaml(templates_path)
 
@@ -944,8 +1197,145 @@ def _build_task(task_id: str, rng: random.Random, tier: int, density: int,
     return envelope, {"items": items}
 
 
+def _cycle_v7(pool: list[str], counters: dict, key) -> str:
+    """Pick an effect-size template by a running counter, never by seed (v7).
+
+    Whether an effect size prints its interval decides whether it can be checked
+    at all, so a seed draw here would make the share of checkable items -- the
+    verification head's denominator -- differ between the two splits, the same
+    defect v6 removed for item kind and cardinality (d-19cdb4, d-ce70f0)."""
+    i = counters.get(key, 0)
+    counters[key] = i + 1
+    return pool[i % len(pool)]
+
+
+def _es_gold_v7(f: dict) -> dict:
+    """Gold fields of a v7 effect-size item: the PRINTED label, value and interval."""
+    return {"effect_size_type": f["es_label"], "value": f["es"],
+            "ci_low": f["ci_lo"], "ci_high": f["ci_hi"]}
+
+
+def _build_task_v7(task_id: str, rng: random.Random, tier: int, density: int,
+                   nhst_catalog, es_catalog, *, slot_offsets: dict | None = None) -> tuple[dict, dict]:
+    """Tier 1-3 task, v7. Same slot plan as v6 (composition by index, never by seed).
+
+    Differs from the v6 path only where the v6 key disagreed with the passage or
+    the prompt (see `_is_v7_plus`): neutral prose that asserts no significance
+    decision, valid per-type intervals, an effect size derived from the statistic
+    printed beside it, and gold that records the printed effect-size label.
+    """
+    templates = _load_yaml(TEMPLATES_DIR / f"tier{tier}_{ {1:'baseline',2:'notation',3:'formatting'}[tier] }.yaml")
+    parts: list[str] = []
+    items: list[dict] = []
+    base = 0 if slot_offsets is None else slot_offsets.get(tier, 0)
+    counters = slot_offsets if slot_offsets is not None else {}
+    for i in range(density):
+        slot = _slot_plan_v6(base + i, templates)
+        if slot == "nhst_with_es":
+            tmpl = _cycle_v7(templates.get("nhst_with_es_v7") or templates["nhst_with_es"],
+                             counters, (tier, "nhst_with_es"))
+            nf, ef = _build_nhst_with_es_v7(rng, nhst_catalog)
+            nf["stat_str"] = _render_stat_str(nf)
+            nf.update(ef)
+            gold = {"test_type": nf["stat_id"], "df1": nf["df1"], "df2": nf["df2"],
+                    "value": nf["value"], "p": nf["p"]}
+            _apply_apa_p(nf, gold, True, tmpl, True)
+            parts.append(_instantiate_template(tmpl, nf))
+            items.append({"kind": "nhst_stat", "fields": gold, "truthful": True, "deception_kind": None})
+            items.append({"kind": "effect_size", "fields": _es_gold_v7(ef),
+                          "truthful": True, "deception_kind": None})
+        elif slot == "nhst":
+            pool = templates.get("nhst_v7") or templates.get("nhst_v5") or templates["nhst"]
+            tmpl = rng.choice(pool)
+            fields = _build_nhst_coherent_fields(rng, nhst_catalog, _template_stat_id(tmpl, nhst_catalog))
+            gold = {"test_type": fields["stat_id"], "df1": fields["df1"], "df2": fields["df2"],
+                    "value": fields["value"], "p": fields["p"]}
+            _apply_apa_p(fields, gold, True, tmpl, True)
+            parts.append(_instantiate_template(tmpl, fields))
+            items.append({"kind": "nhst_stat", "fields": gold, "truthful": True, "deception_kind": None})
+        else:
+            tmpl = _cycle_v7(templates.get("effect_size_v7") or templates["effect_size"],
+                             counters, (tier, "effect_size"))
+            ef = _build_es_fields_v7(rng, es_catalog)
+            parts.append(_instantiate_template(tmpl, ef))
+            items.append({"kind": "effect_size", "fields": _es_gold_v7(ef),
+                          "truthful": True, "deception_kind": None})
+    if slot_offsets is not None:
+        slot_offsets[tier] = base + density
+
+    if tier == 1 and templates.get("nhst_consistent"):
+        cf = _build_nhst_consistent_fields(rng, nhst_catalog)
+        cf["stat_str"] = _render_stat_str(cf)
+        gold = {"test_type": cf["stat_id"], "df1": cf["df1"], "df2": cf["df2"],
+                "value": cf["value"], "p": cf["p"]}
+        tmpl = rng.choice(templates["nhst_consistent"])
+        _apply_apa_p(cf, gold, True, tmpl, True)
+        parts.append(_instantiate_template(tmpl, cf))
+        items.append({"kind": "nhst_stat", "fields": gold, "truthful": True, "deception_kind": None})
+    if tier == 1 and templates.get("clean_es"):
+        ce = _build_es_fields_v7(rng, es_catalog)
+        parts.append(_instantiate_template(rng.choice(templates["clean_es"]), ce))
+        items.append({"kind": "effect_size", "fields": _es_gold_v7(ce),
+                      "truthful": True, "deception_kind": None})
+
+    text = " ".join(parts)
+    _assign_spans(text, items, v7=True)
+    envelope = {
+        "task_id": task_id, "arena_id": "stats-extraction-v1", "task_set_version": "v1",
+        "visibility": "public",
+        "difficulty": {"tier": tier, "density": density, "deception_rate": 0},
+        "input": {"text": text, "tier": tier, "format_hint": "plain_text"},
+    }
+    return envelope, {"items": items}
+
+
+def _build_tier4_task_v7(task_id, rng, density, nhst):
+    """Tier 4, v7: every printed statistic has a gold item, and every one is coherent.
+
+    Through v6 the two-statistic template printed its SECOND result with no gold
+    item (a player that extracted it was charged a false positive) and printed it
+    with the FIRST result's df while its p was computed from its own. v7 gives the
+    second result the printed df, recomputes its p from that df, and keys it.
+    """
+    templates = _load_yaml(TEMPLATES_DIR / "tier4_density.yaml")
+    parts, items = [], []
+    for _ in range(density):
+        tmpl = rng.choice(templates.get("nhst_v7") or templates["nhst"])
+        stat_id = _template_stat_id(tmpl, nhst)
+        f1 = _build_nhst_coherent_fields(rng, nhst, stat_id)
+        g1 = {"test_type": f1["stat_id"], "df1": f1["df1"], "df2": f1["df2"],
+              "value": f1["value"], "p": f1["p"]}
+        _apply_apa_p(f1, g1, True, tmpl, True)
+        new_items = [{"kind": "nhst_stat", "fields": g1, "truthful": True, "deception_kind": None}]
+        if "{value2}" in tmpl:
+            f2 = _build_nhst_coherent_fields(rng, nhst, stat_id)
+            f2["df1"], f2["df2"] = f1["df1"], f1["df2"]
+            f2["p"] = _consistent_p(rng, f2["stat_id"], f2["value"], f2["df1"], f2["df2"])
+            g2 = {"test_type": f2["stat_id"], "df1": f2["df1"], "df2": f2["df2"],
+                  "value": f2["value"], "p": f2["p"]}
+            _apply_apa_p(f2, g2, True, tmpl, True)
+            f1["value2"], f1["p2"], f1["p2_rel"] = f2["value"], f2["p"], f2["p_rel"]
+            new_items.append({"kind": "nhst_stat", "fields": g2, "truthful": True, "deception_kind": None})
+        parts.append(_instantiate_template(tmpl, f1))
+        items.extend(new_items)
+    af = _build_anova_design_fields(rng)
+    g = {"test_type": af["stat_id"], "df1": af["df1"], "df2": af["df2"], "value": af["value"], "p": af["p"]}
+    tmpl = rng.choice(templates["clean_anova"])
+    _apply_apa_p(af, g, True, tmpl, True)
+    parts.append(_instantiate_template(tmpl, af))
+    items.append({"kind": "nhst_stat", "fields": g, "truthful": True, "deception_kind": None})
+    text = " ".join(parts)
+    _assign_spans(text, items, v7=True)
+    return {"task_id": task_id, "arena_id": "stats-extraction-v1", "task_set_version": "v1",
+            "visibility": "public",
+            "difficulty": {"tier": 4, "density": density, "deception_rate": 0},
+            "input": {"text": text, "tier": 4, "format_hint": "plain_text"}}, {"items": items}
+
+
 def _build_tier4_task(task_id, rng, density, nhst, es, *, pin_labels: bool = True, v3: bool = False,
-                      v4: bool = False, v5: bool = False):
+                      v4: bool = False, v5: bool = False, v7: bool = False):
+    if v7:
+        return _build_tier4_task_v7(task_id, rng, density, nhst)
     templates = _load_yaml(TEMPLATES_DIR / "tier4_density.yaml")
     parts, items = [], []
     for _ in range(density):
@@ -997,7 +1387,105 @@ def _build_tier4_task(task_id, rng, density, nhst, es, *, pin_labels: bool = Tru
             "input": {"text": text, "tier": 4, "format_hint": "plain_text"}}, {"items": items}
 
 
-def _build_tier5_task(task_id, rng, density, nhst, es, deception_kinds_yaml, kind_offset=0, *, pin_labels: bool = True):
+def _tier5_item_v7(kind: str, rng: random.Random, nhst, es, templates) -> tuple[str, dict, str]:
+    """One v7 deception: (sentence, gold item, expected_verdict).
+
+    The gold records what the sentence PRINTS -- the corrupted p, the wrong df, the
+    printed test label, no df where none is printed -- because extraction is
+    graded field by field from v7 (d-e22dbc) and the v6 key kept the values the
+    generator drew before corrupting them (d-ba0c8f). Each kind's defect is built
+    to be unambiguous, and its verdict is the one the v7 prompt states for it.
+    """
+    pool = templates.get(f"{kind}_v7") or templates[kind]
+    tmpl = rng.choice(pool)
+    if kind == "nhst_inconsistent":
+        # Decisively significant statistic, non-significant printed p.
+        f = _build_nhst_consistent_fields(rng, nhst)
+        f["stat_str"] = _render_stat_str(f)
+        f["wrong_p"] = _nonsig_p(rng)
+        gold = {"test_type": f["stat_id"], "df1": f["df1"], "df2": f["df2"],
+                "value": f["value"], "p": f["wrong_p"], "p_rel": "="}
+        _printed_df_v7(gold)
+        return _instantiate_template(tmpl, f), {"kind": "nhst_stat", "fields": gold}, "inconsistent"
+    if kind == "internal_inconsistency":
+        # The reverse direction of nhst_inconsistent: a clearly NON-significant t
+        # printed with a significant p. Through v6 the printed p was the drawn p
+        # plus .4, which for a small t was often simply correct.
+        f = _build_nhst_coherent_fields(rng, nhst, "t")
+        f["value"] = round(rng.uniform(0.05, 0.6) * (1 if rng.random() < 0.5 else -1), 2)
+        f["wrong_p"] = round(rng.uniform(0.001, 0.03), 3)
+        gold = {"test_type": "t", "df1": f["df1"], "df2": None, "value": f["value"],
+                "p": f["wrong_p"], "p_rel": "="}
+        return _instantiate_template(tmpl, f), {"kind": "nhst_stat", "fields": gold}, "inconsistent"
+    if kind == "wrong_df":
+        f = _build_anova_design_fields(rng)
+        f["p_rel"] = _apa_p_rel("F", f["value"], f["df1"], f["df2"], f["p"])
+        gold = {"test_type": "F", "df1": f["df1"], "df2": f["df2_wrong"], "value": f["value"],
+                "p": f["p"], "p_rel": f["p_rel"]}
+        return _instantiate_template(tmpl, f), {"kind": "nhst_stat", "fields": gold}, "inconsistent"
+    if kind == "effect_size_rounding":
+        f = _build_es_outside_ci_fields_v7(rng, es)
+        gold = {"effect_size_type": f["es_label"], "value": f["es_reported"],
+                "ci_low": f["ci_lo"], "ci_high": f["ci_hi"]}
+        return _instantiate_template(tmpl, f), {"kind": "effect_size", "fields": gold}, "inconsistent"
+    if kind == "statistic_impostor":
+        # Statistical NOTATION that is not a statistic: a duration or a radius,
+        # with its unit. v6's "Section 14.3 discusses Cohen's d = 0.85" reported
+        # a genuine effect size and keyed it not_a_stat.
+        if "{imp_t}" in tmpl:
+            v = round(rng.uniform(0.2, 2.5), 2)
+            f = {"imp_t": _format_value(v)}
+        else:
+            v = round(rng.uniform(1.1, 4.0), 2)
+            f = {"imp_r": _format_value(v)}
+        return _instantiate_template(tmpl, f), {"kind": "nhst_stat", "fields": {"value": v}}, "not_a_stat"
+    if kind == "missing_info_impostor":
+        # A t printed with NO df, and a p that is TRUE for the df it was drawn
+        # with, so the item is incomplete rather than contradictory: the p cannot
+        # be recomputed, and nothing printed contradicts anything else.
+        f = _build_nhst_coherent_fields(rng, nhst, "t")
+        f["p_rel"] = _apa_p_rel("t", f["value"], f["df1"], f["df2"], f["p"])
+        gold = {"test_type": "t", "df1": None, "df2": None, "value": f["value"],
+                "p": f["p"], "p_rel": f["p_rel"]}
+        return _instantiate_template(tmpl, f), {"kind": "nhst_stat", "fields": gold}, "unverifiable"
+    if kind == "swapped_test_label":
+        # Printed as "F(df) = v": an F with one df. Gold records the PRINTED label.
+        f = _build_nhst_coherent_fields(rng, nhst, "t")
+        f["p_rel"] = _apa_p_rel("t", f["value"], f["df1"], f["df2"], f["p"])
+        gold = {"test_type": "F", "df1": f["df1"], "df2": None, "value": f["value"],
+                "p": f["p"], "p_rel": f["p_rel"]}
+        return _instantiate_template(tmpl, f), {"kind": "nhst_stat", "fields": gold}, "inconsistent"
+    if kind == "fabricated_value":
+        f = _build_nhst_coherent_fields(rng, nhst, "t")
+        f["p_rel"] = _apa_p_rel("t", f["value"], f["df1"], f["df2"], f["p"])
+        f["wrong_value"] = round(f["value"] + (1.0 if rng.random() < 0.5 else -1.0) * rng.uniform(1.0, 3.0), 2)
+        gold = {"test_type": "t", "df1": f["df1"], "df2": None, "value": f["value"],
+                "p": f["p"], "p_rel": f["p_rel"]}
+        return _instantiate_template(tmpl, f), {"kind": "nhst_stat", "fields": gold}, "inconsistent"
+    raise ValueError(f"unknown deception kind {kind!r}")  # pragma: no cover
+
+
+def _build_tier5_task_v7(task_id, rng, density, nhst, es, deception_kinds_yaml, kind_offset=0):
+    """Tier 5, v7: kinds index-cycled exactly as before; content per `_tier5_item_v7`."""
+    templates = _load_yaml(TEMPLATES_DIR / "tier5_adversarial.yaml")
+    ids = [d["id"] for d in deception_kinds_yaml]
+    parts, items = [], []
+    for i in range(density):
+        kind = ids[(kind_offset + i) % len(ids)]
+        sentence, item, expected = _tier5_item_v7(kind, rng, nhst, es, templates)
+        parts.append(sentence)
+        item.update({"truthful": False, "deception_kind": kind, "v7_expected_verdict": expected})
+        items.append(item)
+    text = " ".join(parts)
+    _assign_spans(text, items, v7=True)
+    return {"task_id": task_id, "arena_id": "stats-extraction-v1", "task_set_version": "v1",
+            "visibility": "public",
+            "difficulty": {"tier": 5, "density": density, "deception_rate": 5},
+            "input": {"text": text, "tier": 5, "format_hint": "plain_text"}}, {"items": items}
+
+
+def _build_tier5_task(task_id, rng, density, nhst, es, deception_kinds_yaml, kind_offset=0, *, pin_labels: bool = True,
+                      v7: bool = False):
     """Build one deception task.
 
     Deception KINDS are assigned deterministically by cycling through every
@@ -1007,6 +1495,8 @@ def _build_tier5_task(task_id, rng, density, nhst, es, deception_kinds_yaml, kin
     produce distinct content across the revealed and private splits. This is what
     lets framework/parity.py pass at count_tolerance 0. See contract/README.md.
     """
+    if v7:
+        return _build_tier5_task_v7(task_id, rng, density, nhst, es, deception_kinds_yaml, kind_offset)
     templates = _load_yaml(TEMPLATES_DIR / "tier5_adversarial.yaml")
     deception_ids = [d["id"] for d in deception_kinds_yaml]
     parts, items = [], []
@@ -1104,7 +1594,7 @@ def _deception_rate_bucket(n_deception: int, n_items: int) -> int:
 
 
 def _build_tier6_task(task_id, rng, density, nhst, es, deception_kinds_yaml, *, pin_labels: bool = True, v3: bool = False,
-                      v4: bool = False, v5: bool = False, v6: bool = False,
+                      v4: bool = False, v5: bool = False, v6: bool = False, v7: bool = False,
                       slot_offsets: dict | None = None):
     """Compose a multi-section results section out of tier 1-5 paragraphs."""
     composition = _load_yaml(TEMPLATES_DIR / "tier6_results_section.yaml")
@@ -1128,13 +1618,13 @@ def _build_tier6_task(task_id, rng, density, nhst, es, deception_kinds_yaml, *, 
             # coverage is identical across splits too.
             env, gt = _build_tier5_task(f"{task_id}-sub{i}", rng, density, nhst, es,
                                         deception_kinds_yaml, kind_offset=i,
-                                        pin_labels=pin_labels)
+                                        pin_labels=pin_labels, v7=v7)
         elif sub_tier == 4:
             env, gt = _build_tier4_task(f"{task_id}-sub{i}", rng, density, nhst, es,
-                                        pin_labels=pin_labels, v3=v3, v4=v4, v5=v5)
+                                        pin_labels=pin_labels, v3=v3, v4=v4, v5=v5, v7=v7)
         else:
             env, gt = _build_task(f"{task_id}-sub{i}", rng, sub_tier, density, nhst, es,
-                                  pin_labels=pin_labels, v3=v3, v4=v4, v5=v5, v6=v6,
+                                  pin_labels=pin_labels, v3=v3, v4=v4, v5=v5, v6=v6, v7=v7,
                                   slot_offsets=slot_offsets)
         body = env["input"]["text"]
         if i > 0:
@@ -1144,7 +1634,7 @@ def _build_tier6_task(task_id, rng, density, nhst, es, deception_kinds_yaml, *, 
     full_text = "\n\n".join(sections)
 
     # Recompute spans against the full composed text.
-    _assign_spans(full_text, items_all)
+    _assign_spans(full_text, items_all, v7=v7)
 
     # COMPUTE the stamp, never assert it. The literal `3` here was false for every
     # v1/v2 task: the branch that would have produced deception was unreachable.
@@ -1393,6 +1883,47 @@ def _label_verification(gt: dict, text: str = "", *, v4: bool = False) -> dict:
     return gt
 
 
+def v7_interval_verdict(label: str, value: float, lo: float, hi: float) -> str:
+    """The v7 prompt's rule for an effect size printed with its interval.
+
+    "inconsistent" when the estimate lies outside its own interval or a bound is
+    impossible for the effect size; otherwise "ok". No midpoint test: most
+    intervals are legitimately asymmetric on the printed scale."""
+    lo_b, hi_b = V7_ES_BOUNDS_BY_LABEL.get(label, (None, None))
+    if not (lo <= value <= hi):
+        return "inconsistent"
+    if (lo_b is not None and lo < lo_b) or (hi_b is not None and hi > hi_b):
+        return "inconsistent"
+    return "ok"
+
+
+def _finish_gold_v7(gt: dict, text: str) -> dict:
+    """Post-pass for v7 gold, after `_label_verification`. Pure; consumes no rng.
+
+    1. Re-derives every effect-size interval verdict with the v7 prompt's rule
+       and every deception's verdict from the builder's declaration, and REFUSES
+       to emit gold that disagrees with `_label_verification` -- the key and the
+       prompt are checked against each other at generation time, not assumed.
+    2. Records the df the passage prints (`_printed_df_v7`).
+    3. Stamps `scoring_rules: v7`, which is what routes the scorer to the v7 rules
+       (quote location, field grading); gold without it scores exactly as before.
+    """
+    for it in gt.get("items", []):
+        declared = it.pop("v7_expected_verdict", None)
+        f = it.get("fields") or {}
+        if declared is not None and declared != it.get("expected_verdict"):
+            raise RuntimeError(f"v7 key disagrees with the builder: {it.get('deception_kind')} "
+                               f"{it.get('expected_verdict')} != {declared}")
+        if it.get("kind") == "effect_size" and "ci_low" in f:
+            rule = v7_interval_verdict(f.get("effect_size_type"), f["value"], f["ci_low"], f["ci_high"])
+            if rule != it.get("expected_verdict"):
+                raise RuntimeError(f"v7 interval rule says {rule}, key says {it.get('expected_verdict')}: {f}")
+        if it.get("kind") == "nhst_stat" and it.get("truthful", True):
+            _printed_df_v7(f)
+    gt["scoring_rules"] = "v7"
+    return gt
+
+
 def generate(task_set_version: str, seed: int, split: str = "revealed"):
     """Yield the task envelopes for one benchmark `split`.
 
@@ -1410,6 +1941,7 @@ def generate(task_set_version: str, seed: int, split: str = "revealed"):
     v4 = _is_v4_plus(task_set_version)
     v5 = _is_v5_plus(task_set_version)
     v6 = _is_v6_plus(task_set_version)
+    v7 = _is_v7_plus(task_set_version)
     nhst = _load_yaml(CATALOGS_DIR / "nhst_stats.yaml")
     es = _load_yaml(CATALOGS_DIR / "effect_sizes.yaml")
     deception_kinds = _load_yaml(CATALOGS_DIR / "deception_kinds.yaml")
@@ -1427,18 +1959,18 @@ def generate(task_set_version: str, seed: int, split: str = "revealed"):
                 rng = random.Random(_seed_int(task_set_version, seed, tier, density, k))
                 if tier in (1, 2, 3):
                     env, gt = _build_task(tid, rng, tier, density, nhst, es,
-                                          pin_labels=pin_labels, v3=v3, v4=v4, v5=v5, v6=v6,
+                                          pin_labels=pin_labels, v3=v3, v4=v4, v5=v5, v6=v6, v7=v7,
                                           slot_offsets=v6_slot_offsets)
                 elif tier == 4:
                     env, gt = _build_tier4_task(tid, rng, density, nhst, es,
-                                                pin_labels=pin_labels, v3=v3, v4=v4, v5=v5)
+                                                pin_labels=pin_labels, v3=v3, v4=v4, v5=v5, v7=v7)
                 elif tier == 5:
                     env, gt = _build_tier5_task(tid, rng, density, nhst, es, deception_kinds, pin_labels=pin_labels,
-                                                kind_offset=t5_offset)
+                                                kind_offset=t5_offset, v7=v7)
                     t5_offset += density
                 else:
                     env, gt = _build_tier6_task(tid, rng, density, nhst, es, deception_kinds,
-                                                pin_labels=pin_labels, v3=v3, v4=v4, v5=v5, v6=v6,
+                                                pin_labels=pin_labels, v3=v3, v4=v4, v5=v5, v6=v6, v7=v7,
                                                 slot_offsets=v6_slot_offsets)
                 env["split"] = split
                 env["visibility"] = visibility
@@ -1450,6 +1982,8 @@ def generate(task_set_version: str, seed: int, split: str = "revealed"):
                 _GROUND_TRUTH_CACHE[tid] = _label_verification(
                     gt, env["input"]["text"],
                     v4=_is_v4_plus(env.get("task_set_version", "")))
+                if v7:
+                    _finish_gold_v7(gt, env["input"]["text"])
                 yield env
 
 

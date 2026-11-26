@@ -48,6 +48,27 @@ DECODE_FLOOR_TOK_S = 6.0
 TIMEOUT_OVERHEAD_S = 180
 
 
+#: THE CONTAINER RE-WRAP (2026-11-17). `framework/container.py` plays a contained
+#: player in Docker and re-raises the child's failure as
+#: `RuntimeError(f"{type(exc).__name__}: {exc}")`, so every contained error reaches the
+#: record with ONE extra `RuntimeError: ` in front of the real exception type:
+#: `RuntimeError: RuntimeError: <player>: ... returned HTTP 429: ...` or
+#: `RuntimeError: ProxyError: ...`. The anchored readers below saw `runtimeerror` as the
+#: type and the inner type as free text, so a contained 429 read as the model's answer:
+#: `retry-failed` settled it for good (the 429 body is kept as a raw, which reads as
+#: "answered") and the board zeroed it. Measured 2026-11-17: 41 live idv1 records (Groq
+#: 37, Mistral 1, Cohere ProxyError 3). Stripped only when what follows is itself an
+#: exception-type name, so a player id or free text after `RuntimeError: ` is untouched.
+CONTAINER_WRAP_PATTERN = r"^runtimeerror: (?=[a-z_][a-z0-9_]*(?:error|exception|timeout|expired|disconnected|incompleteread): )"
+
+_CONTAINER_WRAP_RE = re.compile(CONTAINER_WRAP_PATTERN)
+
+
+def _unwrap_container(low: str) -> str:
+    """Drop the container's one extra `runtimeerror: ` (lower-cased input)."""
+    return _CONTAINER_WRAP_RE.sub("", low, count=1)
+
+
 def is_transport_timeout(error: object) -> bool:
     """True when a record's error text says OUR wall expired, not the model's answer.
 
@@ -63,7 +84,7 @@ def is_transport_timeout(error: object) -> bool:
     """
     if not isinstance(error, str) or not error:
         return False
-    low = error.lower().strip()
+    low = _unwrap_container(error.lower().strip())
     if low.startswith(_MODEL_OUTPUT_PREFIX):
         return False
     parts = low.split(": ", 2)
@@ -114,9 +135,61 @@ TRANSPORT_ERROR_TYPES = ("transporterror", "connectionerror", "connectionreseter
 #: gemini_native), or requests' bare `HTTPError: <code> Client|Server Error`. The
 #: optional player-id segment has no spaces and no segment may cross a colon or a
 #: quote, so model text quoted after the second ": " can never match.
-TRANSPORT_HTTP_STATUS_PATTERN = r"^[a-z_][a-z0-9_.]*: (?:[a-z0-9_.\-]+: )?(?:[^:'\"]*\breturned http (\d{3})\b|(\d{3}) (?:client|server) error\b)"
+#: An exception TYPE (a name ending in error/exception) may repeat (`RuntimeError: RuntimeError:
+#: <player>: ...`): a container
+#: call's error is written as `Type: msg` inside the container and re-raised on the host
+#: (2026-11-16: 257 prereg v3 gateway 503s were read as the model's failure).
+TRANSPORT_HTTP_STATUS_PATTERN = r"^[a-z_][a-z0-9_.]*: (?:[a-z_][a-z0-9_.]*(?:error|exception): )*(?:[a-z0-9_.\-]+: )?(?:[^:'\"]*\breturned http (\d{3})\b|(\d{3}) (?:client|server) error\b)"
 
 _HTTP_STATUS_RE = re.compile(TRANSPORT_HTTP_STATUS_PATTERN)
+
+
+#: d-c378de (2026-11-17). The free AI gateway answers HTTP 503 `pool_exhausted` both when
+#: every provider REFUSED (`provider_side: true`) and when a model ANSWERED but the answer was
+#: unusable: cut off at max_tokens, or invalid JSON (`provider_side: false`, attempt outcome
+#: `answered`; FreeAIGateway src/pool.ts: providerSide = tried && !anyAnswered). The second is
+#: the model's output, not the provider failing. Read as transport it was excluded from C6/C7,
+#: re-sent by `retry-failed` until it happened to parse, and left out of the mean: 6 published
+#: prereg v3 records (nemotron-3.5-super-vl 4, ministral-3b 1, groq gpt-oss-20b 1).
+#: `GatewayModelAnsweredError` is the class the adapter raises for it since then, so the
+#: verdict survives a body cut at 500 characters and held-out redaction to the type.
+#: Mirrored in leaderboard-app/scripts/lib/unscoreable.mjs (parity test reads both).
+GATEWAY_ANSWERED_TYPES = ("gatewaymodelanswerederror", "gatewaytruncatederror")
+GATEWAY_ANSWERED_PATTERN = r'"type":"pool_exhausted".*"provider_side":false.*"outcome":"answered"'
+_GATEWAY_ANSWERED_RE = re.compile(GATEWAY_ANSWERED_PATTERN)
+_TYPE_SEGMENT_RE = re.compile(r"^[a-z_][a-z0-9_.]*(?:error|exception)$")
+
+
+def is_gateway_model_answered(error: object) -> bool:
+    """True when a gateway 503 says a model ANSWERED and its answer was unusable (d-c378de)."""
+    if not isinstance(error, str) or not error:
+        return False
+    low = error.lower().strip()
+    for seg in low.split(": "):
+        if seg in GATEWAY_ANSWERED_TYPES:
+            return True
+        if not _TYPE_SEGMENT_RE.match(seg):
+            break
+    return bool(_HTTP_STATUS_RE.match(low)) and bool(_GATEWAY_ANSWERED_RE.search(low))
+
+
+#: The gateway's own wording when the model's answer hit the output ceiling.
+GATEWAY_TRUNCATION_MARKER = "truncated (finish_reason=length"
+
+
+def is_gateway_truncation(error: object) -> bool:
+    """An answered gateway 503 whose answer was CUT OFF at an output ceiling.
+
+    The record carries no `response_meta.finish_reason` (the adapter raised), so the
+    ceiling checks (C6, `retry-failed --include-truncated`, run_health) would miss it
+    unless they read the error text too (d-c378de, 2026-11-17).
+    """
+    if not is_gateway_model_answered(error):
+        return False
+    low = str(error).lower()
+    # the adapter's own class survives held-out redaction; the text does not
+    return GATEWAY_TRUNCATION_MARKER in low or any(
+        seg == "gatewaytruncatederror" for seg in low.split(": ")[:3])
 
 
 def _is_transport_status(code: int) -> bool:
@@ -132,8 +205,10 @@ def is_transport_error(error: object) -> bool:
     """
     if not isinstance(error, str) or not error:
         return False
-    low = error.lower().strip()
+    low = _unwrap_container(error.lower().strip())
     if low.startswith(_MODEL_OUTPUT_PREFIX) or is_transport_timeout(error):
+        return False
+    if is_gateway_model_answered(error):
         return False
     if low.split(": ", 1)[0] in TRANSPORT_ERROR_TYPES:
         return True
@@ -194,3 +269,22 @@ def timeout_for_entry(entry: dict, fallback: int) -> int:
     if isinstance(declared, int) and not isinstance(declared, bool) and declared > 0:
         need = max(need, declared)
     return need
+
+
+def undeclared_clock_players(entries: list[dict], timeout_s: int | None) -> list[str]:
+    """Model players that would run on the silent fallback clock (d-1f1414).
+
+    A model player that declares neither an output ceiling (``declared_max_tokens``) nor
+    ``task_timeout_s`` used to get the command's 120 s fallback without a word: Board R's
+    Sol player timed out on all 3 trials. The runner refuses these unless the operator
+    passed an explicit ``--timeout`` (then the clock is their stated choice). A tool or a
+    local parser is not a model call and keeps the fallback.
+    """
+    if timeout_s is not None:
+        return []
+    from framework.preflight import MODEL_ADAPTER_CLASSES
+    return [e["player_id"] for e in entries
+            if e.get("adapter_class") in MODEL_ADAPTER_CLASSES
+            and not declared_max_tokens(e)
+            and not (isinstance(e.get("task_timeout_s"), int) and not isinstance(e.get("task_timeout_s"), bool)
+                     and e["task_timeout_s"] > 0)]

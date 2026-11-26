@@ -99,11 +99,33 @@ the right-skew of evidential value.
 
 ## Scoring
 
-`primary = 0.85 · correct + 0.15 · calibration`, where `correct` is 1.0 iff
-`evidential_value` matches the computed gold and `calibration = 1 - |confidence -
-correct|`. A correct, fully-confident player scores 1.0. Findings:
+`primary = correct` (formula `p-curve-ACC-v2`): 1.0 iff `evidential_value` is a
+boolean matching the computed gold, else 0.0 (a missing verdict scores 0). Stated
+confidence is reported apart as a Brier score, `(confidence - correct)^2`, lower is
+better; it never changes `primary`. Every evidential set is redrawn until the prompt's
+own p-curve computation confirms it. Findings:
 `evidential_missed` (gold evidential, said no), `evidential_false_alarm` (gold
 no-evidential, claimed evidential).
+
+## Known limitation: a simpler decision rule nearly matches the key (d-d7d8a2)
+
+"Evidential if the significant p-values average below .025" gives the key's verdict on 99.4%
+of public tasks (312 tasks, seeds 0-25; `validity_probe.CUES`, measured 2026-11-08). The rule
+still needs every p-value computed from its test statistic (t, F, chi2, r), which is this
+arena's main skill, so it is a shortcut in the decision step, not a free answer. Task set v1
+therefore separates models that compute p-values correctly from those that do not; it does not
+test the full right-skew test. Five other one-line rules do almost as well on v1 (median p
+below .025: 95.5%; any p below .001: 93.9%; most p below .025: 98.1%; at least half below .01:
+100%; more p near .01 than near .04: 98.1%). All six are listed as disclosed limits in
+`validity_probe.py`.
+
+Task set v2 is prepared and tested but not yet released (the Kaggle launch keeps v1). It adds
+tiers 7-10, sixteen sets on which those rules give the wrong verdict: a few very strong results
+among many near .05 (evidential), many moderate results with none below .0012 (evidential), a
+handful of moderate results too few for the test (not evidential), and one strong result among
+moderate ones (not evidential). On v2 no rule scores above 0.73 over 26 public draws, and a
+player applying the prompt's test exactly agrees with the key on all 728 tasks
+(`tests/test_v2_harder_tier.py`). See CHANGELOG.md, "v2 (prepared)".
 
 ## Revealed vs private
 
