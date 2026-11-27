@@ -120,3 +120,77 @@ def test_regcheck_chunk_tags_are_not_part_of_the_quote():
     d = out["deviations"][0]
     assert d["paper_quote"] == "We tested two hypotheses."
     assert d["prereg_quote"] == "H1 predicts more."
+
+
+# --- d-489022 (2026-11-18): the adapter's interface to RegCheck ----------------------
+# Class: the adapter gave RegCheck less than the LLM players get (bare dimension ids, no
+# definitions) and read back less than RegCheck returns (its first quote, in document
+# order, instead of the one it ranked most relevant). One test per member.
+
+def test_best_quote_is_the_most_relevant_not_the_earliest():
+    quotes = ("[PAPER_0002, relevance_score=0.210] Abstract text that mentions everything.\n\n"
+              "[PAPER_0031, relevance_score=0.612] We excluded participants who failed the check.\n\n"
+              "[PAPER_0040, relevance_score=0.400] A later, less relevant paragraph.")
+    out = regcheck_items_to_threeway_output([{
+        "dimension": "data_exclusion", "deviation_judgement": "no",
+        "paper_content_quotes": quotes, "registration_content_quotes": quotes}])
+    d = out["deviations"][0]
+    assert d["paper_quote"] == "We excluded participants who failed the check."
+    assert d["prereg_quote"] == "We excluded participants who failed the check."
+
+
+def test_untagged_quotes_fall_back_to_the_first():
+    out = regcheck_items_to_threeway_output([{
+        "dimension": "data_exclusion", "deviation_judgement": "no",
+        "paper_content_quotes": "First quote here.\n\nSecond quote here."}])
+    assert out["deviations"][0]["paper_quote"] == "First quote here."
+
+
+def test_readable_name_echoed_by_regcheck_maps_back_to_the_arena_id():
+    import yaml
+    cat = yaml.safe_load(FULLPAPER_DIMENSIONS_YAML.read_text(encoding="utf-8"))
+    items = [{"dimension": d["name"], "deviation_judgement": "no"} for d in cat]
+    got = [d["dimension"] for d in regcheck_items_to_threeway_output(items)["deviations"]]
+    assert got == [d["id"] for d in cat]
+    unknown = regcheck_items_to_threeway_output([{"dimension": "Something Else", "deviation_judgement": "no"}])
+    assert unknown["deviations"][0]["dimension"] == "Something Else"  # never guessed
+
+
+def test_name_the_judge_extended_still_maps_back_to_the_arena_id():
+    # RegCheck takes `dimension` from the judge model's JSON, not from the input, and the judge
+    # sometimes qualifies the name (observed 2026-11-19 on 7 of 143 items, full Luna run).
+    seen = {
+        "Data exclusion: participant or observation exclusion by attention-check criterion": "data_exclusion",
+        "Data exclusion – attention-check criterion": "data_exclusion",
+        "Data exclusion (attention-check criterion)": "data_exclusion",
+        "Measured variables: primary and secondary outcome measures": "measured_variables",
+        "  sample SIZE ": "sample_size",
+    }
+    items = [{"dimension": k, "deviation_judgement": "no"} for k in seen]
+    got = [d["dimension"] for d in regcheck_items_to_threeway_output(items)["deviations"]]
+    assert got == list(seen.values())
+    # Not a name at a word boundary, or no catalog name at the start: left as is, never guessed.
+    for odd in ("Data exclusionary rules", "Exclusion of data", "Data"):
+        out = regcheck_items_to_threeway_output([{"dimension": odd, "deviation_judgement": "no"}])
+        assert out["deviations"][0]["dimension"] == odd
+
+
+def test_fullpaper_dimensions_csv_carries_names_and_the_player_definitions(tmp_path):
+    import csv as _csv
+    import yaml
+    from players.adapters.regcheck_shim import write_dimensions_csv
+    cat = yaml.safe_load(FULLPAPER_DIMENSIONS_YAML.read_text(encoding="utf-8"))
+    ids = [d["id"] for d in cat]
+    p = tmp_path / "dims.csv"
+    write_dimensions_csv(p, ids, "prereg-deviation-fullpaper-v1")
+    # Read it the way RegCheck's CLI does (backend/cli.py _load_dimensions_from_csv).
+    rows = list(_csv.DictReader(p.open(newline="", encoding="utf-8")))
+    assert [r["dimension"] for r in rows] == [d["name"] for d in cat]
+    for r, d in zip(rows, cat):
+        assert r["definition"] == " ".join(str(d["definition"]).split()) and len(r["definition"]) > 20
+
+
+def test_fullpaper_dimension_without_definition_is_refused():
+    from players.regcheck_shim.regcheck_to_runrecords import fullpaper_dimension_rows
+    with pytest.raises(ValueError):
+        fullpaper_dimension_rows(["not_a_dimension"])

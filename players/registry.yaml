@@ -208,11 +208,11 @@
   deterministic: false
   quarantine:
     since: '2026-10-31'
-    reason: 'new player under the recovery regime; awaiting blinded audit. RegCheck 50c8017 with two substitutions: its retrieval embeddings are NVIDIA NIM nemotron-3-embed-1b, not RegCheck''s default OpenAI text-embedding-3-large, and its chat model is openai/gpt-oss-20b on NVIDIA NIM; RegCheck does not code disclosure (shown n/a)'
+    reason: 'new player under the recovery regime; awaiting blinded audit. RegCheck 50c8017 with two substitutions: its retrieval embeddings are NVIDIA NIM nemotron-3-embed-1b, not RegCheck''s default OpenAI text-embedding-3-large, and its chat model is openai/gpt-oss-20b on NVIDIA NIM; RegCheck does not code disclosure (shown n/a). Its records are from the ORIGINAL adapter (bare dimension ids, earliest quote; d-489022), not the corrected one of 2026-11-19: NVIDIA retired gpt-oss-20b on NIM on 2026-11-18, so it cannot be re-run (d-8a86cd)'
 - player_id: regcheck-50c8017-codex-gpt-6-luna
   cli_effort: medium
   player_type: tool
-  player_version: regcheck-50c8017-openai-via-codex-shim-gpt-6-luna-nim-nemotron-3-embed-1b
+  player_version: regcheck-50c8017-openai-via-codex-shim-gpt-6-luna-nim-nemotron-3-embed-1b-arena-defs
   instrument: regcheck-50c8017-codex-gpt-6-luna
   adapter_class: RegcheckShimAdapter
   regcheck_commit: 50c8017

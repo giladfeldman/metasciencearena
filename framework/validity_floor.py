@@ -176,7 +176,7 @@ def strategies(schema: dict, validator=None) -> dict[str, object]:
 
 # --------------------------------------------------------------------------- probe
 
-def probe_arena(arena_id: str, *, repo: Path = REPO) -> dict:
+def probe_arena(arena_id: str, *, repo: Path = REPO, task_set: str | None = None) -> dict:
     """{'task_set', 'n_tasks', 'strategies': {name: {'valid': bool, 'mean': float, 'max': float}}}.
     Raises on any load failure (the gate turns that into a FAIL, never a skip)."""
     from jsonschema import Draft202012Validator
@@ -187,7 +187,7 @@ def probe_arena(arena_id: str, *, repo: Path = REPO) -> dict:
 
     arena_dir = repo / "arenas" / arena_id
     arena = load_arena(arena_dir)
-    ts = resolve_task_set_version(arena["manifest"])
+    ts = task_set or resolve_task_set_version(arena["manifest"])
     gen = runner._import_arena_module(arena_dir, "generator")
     scorer = runner._import_arena_module(arena_dir, "scorer")
     schema = json.loads(output_schema_path_for(arena, ts).read_text(encoding="utf-8"))

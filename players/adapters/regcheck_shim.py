@@ -34,6 +34,7 @@ deterministic=False: codex is a non-deterministic LLM.
 """
 from __future__ import annotations
 
+import csv
 import json
 import os
 import subprocess
@@ -52,6 +53,7 @@ from players.regcheck_shim import openai_shim  # noqa: E402
 from players.regcheck_shim.regcheck_to_runrecords import (  # noqa: E402
     FULLPAPER_ARENA_ID,
     FULLPAPER_DIMENSIONS_YAML,
+    fullpaper_dimension_rows,
     load_dimension_kinds,
     regcheck_items_to_output,
     regcheck_items_to_threeway_output,
@@ -72,6 +74,24 @@ EMBEDDING_ROUTES = {
     "nvidia-nim": ("https://integrate.api.nvidia.com/v1", "NVIDIA_NIM_API_KEY",
                    "nvidia/nemotron-3-embed-1b"),
 }
+
+
+def write_dimensions_csv(path: Path, dims: list[str], arena_id: str | None) -> None:
+    """RegCheck's --dimensions-csv. The full-paper track sends each dimension's readable
+    name with the arena definition the LLM players get: RegCheck builds its retrieval
+    query from name + definition, and a bare id ("data_exclusion") put the gold passage
+    in its retrieved set for 10 of 119 dimensions vs 43 of 119 with definitions
+    (13 revealed tasks, nemotron embeddings, 2026-11-18; d-489022). prereg-deviation-v1's
+    catalog has no definitions, so it still sends names only (sweep: d-0d208c)."""
+    with path.open("w", newline="", encoding="utf-8") as fh:
+        if arena_id == FULLPAPER_ARENA_ID:
+            w = csv.DictWriter(fh, fieldnames=["dimension", "definition"])
+            w.writeheader()
+            w.writerows(fullpaper_dimension_rows(dims))
+        else:
+            w = csv.writer(fh)
+            w.writerow(["dimension"])
+            w.writerows([d] for d in dims)
 
 
 class RegcheckShimAdapter(PlayerAdapter):
@@ -241,9 +261,7 @@ class RegcheckShimAdapter(PlayerAdapter):
             result_json = tdp / "result.json"
             prereg_path.write_text(inp["preregistration"], encoding="utf-8")
             paper_path.write_text(inp["paper"], encoding="utf-8")
-            dims_csv.write_text(
-                "dimension\n" + "\n".join(dims) + "\n", encoding="utf-8"
-            )
+            write_dimensions_csv(dims_csv, list(dims), envelope.get("arena_id"))
 
             env = dict(os.environ)
             # Cap embedding work; our texts are tiny so this is just a guard.

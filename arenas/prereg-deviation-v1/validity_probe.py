@@ -107,7 +107,7 @@ KNOWN_DEFECTS = {"equivalent:primary_outcome_switch_as_outcome_switch": "d-611c8
                  # detection F1 of flag-all at a 30-70% deviation share, and kind_accuracy free
                  # because each dimension has exactly one kind (found 2026-11-16; the approved
                  # v3 bar 0.73 sits 0.10 above it).
-                 "trivial:all_deviation_own_kind": "d-3cc7d9"}
+                 "trivial:all_deviation_own_kind": "d-01a271"}
 
 
 def units(output):

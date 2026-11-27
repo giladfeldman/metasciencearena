@@ -736,6 +736,108 @@ def test_sdk_task_reports_an_interval_brier_and_the_failure_share(bundle, tmp_pa
     assert abs(r["score_if_failed_calls_scored_0"] - (n - 1) / n) < 1e-9
 
 
+def test_the_score_and_its_interval_are_the_sites_estimand(tmp_path, monkeypatch, capsys):
+    """d-694c33 (consult 2026-11-26 F10). The site's number is the mean of per-task means
+    (report.py collapse_trials, player-means.mjs). The task returned the mean over pooled
+    calls and printed an interval computed over per-task means: with uneven trials (a failed
+    call) the two estimands differ, so the interval belonged to a number nobody printed.
+    Four tasks, two trials, task a's second trial fails: per-task means 1, 0, .5, 1."""
+    _fake_arena(tmp_path, monkeypatch, [{"task_id": t, "visibility": "public", "input": {"text": t}}
+                                        for t in ("a", "b", "c", "d")])
+    (tmp_path / "arenas" / "fake-v1" / "scorer.py").write_text(
+        "def score(o, g):\n    t = g['gold'][-1]\n    return {'primary': {'a': 1.0, 'b': 0.0, 'c': 0.5, 'd': 1.0}[t]}\n",
+        encoding="utf-8")
+    export_kaggle.export_arena("fake-v1", "v1", tmp_path / "out", prompt_template=tmp_path / "p.txt", trials=2)
+    mod = _import_task(tmp_path / "out" / "fake_v1", tmp_path, monkeypatch)
+    monkeypatch.setattr(mod.time, "sleep", lambda s: None)
+    monkeypatch.setattr(mod, "MAX_FAILED_SHARE", 0.2)
+
+    def model(message, seed=0, **_kw):
+        if message.rstrip().endswith("a") and seed == 1:
+            raise RuntimeError("proxy timeout")
+        return '{"records": []}'
+
+    class _Seeded(_Model):
+        def prompt(self, message, **kw):
+            self.prompts.append(message)
+            return model(message, **kw)
+
+    score = float(mod.msa_arena.run(_Seeded(None)).result)
+    per_task = [1.0, 0.0, 0.5, 1.0]
+    site = sum(per_task) / 4
+    assert abs(score - site) < 1e-12, f"returned {score}, the site's estimand is {site} (pooled calls give 4/7)"
+    r = _report(capsys)
+    assert abs(r["mean"] - score) < 1e-12, "the report's mean must be the returned score"
+    import statistics
+    half = 1.96 * statistics.stdev(per_task) / 2
+    assert abs(r["ci95_half_width"] - half) < 1e-12
+    assert abs(r["ci95_low"] - (site - half)) < 1e-12 and abs(r["ci95_high"] - (site + half)) < 1e-12
+    assert r["tasks_in_interval"] == 4 and r["failed_calls"] == 1
+    # failed calls scored 0, per task: a = (1 + 0) / 2; the others unchanged
+    assert abs(r["score_if_failed_calls_scored_0"] - (0.5 + 0.0 + 0.5 + 1.0) / 4) < 1e-12
+
+
+def test_an_unscoreable_trial_counts_zero_when_its_task_was_scored(tmp_path, monkeypatch, capsys):
+    """Release consult 2026-11-27 F1: the site (report.py apply_unscoreable_policy) gives an
+    unscoreable answer 0.0 whenever that task was scored, and leaves a task out only when
+    nothing scored it. The task dropped every unscoreable trial, so a model whose answers the
+    scorer cannot read on hard tasks scored higher than on the site. Three tasks, two trials:
+    a = (1.0, unscoreable) -> .5; b = (unscoreable, unscoreable) -> left out; c = (1, 1) -> 1."""
+    _fake_arena(tmp_path, monkeypatch, [{"task_id": t, "visibility": "public", "input": {"text": t}}
+                                        for t in ("a", "b", "c")])
+    export_kaggle.export_arena("fake-v1", "v1", tmp_path / "out", prompt_template=tmp_path / "p.txt", trials=2)
+    mod = _import_task(tmp_path / "out" / "fake_v1", tmp_path, monkeypatch)
+    monkeypatch.setattr(mod.time, "sleep", lambda s: None)
+    monkeypatch.setattr(mod, "score_reply", lambda reply, key: {"primary": None if reply == "U" else 1.0})
+
+    class _Seeded(_Model):
+        def prompt(self, message, seed=0, **kw):
+            self.prompts.append(message)
+            last = message.rstrip()[-1]
+            return "U" if (last == "a" and seed == 1) or last == "b" else '{"records": []}'
+
+    score = float(mod.msa_arena.run(_Seeded(None)).result)
+    assert abs(score - (0.5 + 1.0) / 2) < 1e-12, f"returned {score}; the site's rule gives .75 (dropping gives 1.0)"
+    r = _report(capsys)
+    assert abs(r["mean"] - score) < 1e-12 and r["tasks_in_interval"] == 2
+    assert r["unscoreable_calls"] == 3
+
+
+def test_both_kaggle_copies_of_the_unscoreable_rule_equal_the_sites_code(tmp_path, monkeypatch):
+    """Release consult 2026-11-27 M1: the site's estimand is re-implemented twice (the exported
+    task's `_site_task_means`, which must run on Kaggle without this repository, and
+    `kaggle_replay.site_task_means`). Golden test: the same records through the site's own
+    report.apply_unscoreable_policy + collapse_trials and through both copies, 400 random boards
+    (1-3 players, 1-3 trials, unscoreable / 0 / .5 / 1)."""
+    import random
+    from framework import report
+    from framework.kaggle_replay import site_task_means
+    _fake_arena(tmp_path, monkeypatch, [{"task_id": "a", "visibility": "public", "input": {"text": "a"}}])
+    export_kaggle.export_arena("fake-v1", "v1", tmp_path / "out", prompt_template=tmp_path / "p.txt", trials=1)
+    exported = _import_task(tmp_path / "out" / "fake_v1", tmp_path, monkeypatch)._site_task_means
+    rng = random.Random(20261127)
+    for _ in range(400):
+        board = {}
+        for p in range(rng.randint(1, 3)):
+            board[f"p{p}"] = [(t, rng.choice([None, 0.0, 0.5, 1.0]))
+                              for t in rng.sample("abcde", rng.randint(1, 5))
+                              for _ in range(rng.randint(1, 3))]
+        recs = [{"player_id": p, "task_id": t,
+                 "score": {"primary": v, "breakdown": {"error": "unscoreable"} if v is None else {}}}
+                for p, obs in board.items() for t, v in obs]
+        policed, _ = report.apply_unscoreable_policy(recs)
+        for p, obs in board.items():
+            mine = [r for r in policed if r["player_id"] == p and report._is_scored(r)]
+            by_task: dict = {}
+            for r in mine:
+                by_task.setdefault(r["task_id"], []).append(r)
+            site = {t: report.collapse_trials(rs)[0] for t, rs in by_task.items()}
+            others = {t for q, o in board.items() if q != p for t, v in o if v is not None}
+            assert site_task_means(obs, scored_elsewhere=others) == site, (board, p)
+            if len(board) == 1:  # one Kaggle run sees one model only
+                assert exported(obs) == site, (board, p)
+
+
 def test_the_manifest_carries_the_no_effort_floors(tmp_path):
     """The document says the score of the strategies that never work the task is published
     beside every leaderboard; the bundle carries them, computed by the same scorer."""

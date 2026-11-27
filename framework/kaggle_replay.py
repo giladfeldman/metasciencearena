@@ -194,7 +194,7 @@ def replay(arena_id: str, task_set: str, *, workdir: Path, sdk: bool = False, ve
         stats["replies"] += 1
         p = stats["players"].setdefault(row["player"], {"replies": [], "scores": []})
         p["replies"].append((row["task"], row["text"]))
-        p["scores"].append(s_bundle)  # None = unscoreable, left out of the mean as on the site
+        p["scores"].append(s_bundle)  # None = unscoreable (the site's rule: site_task_means)
         if row["site"] == s_bundle:
             stats["site_eq_bundle"] += 1
         else:
@@ -213,10 +213,19 @@ def replay(arena_id: str, task_set: str, *, workdir: Path, sdk: bool = False, ve
 
     if sdk:
         stats["sdk"] = _sdk_check(bundle, stats["players"], n_tasks=len(answers))
+    # tasks any replayed player scored: on the site an unscoreable answer to one of them is 0.0
+    scored_any = {task for p in stats["players"].values()
+                  for (task, _), x in zip(p["replies"], p["scores"]) if x is not None}
     for p in stats["players"].values():
-        p["n"] = len(p.pop("replies"))
-        vals = [x for x in p["scores"] if x is not None]
-        p["mean"] = sum(vals) / len(vals) if vals else None
+        replies = p.pop("replies")
+        p["n"] = len(replies)
+        # One observation per task, as on the site: a task with a pretest and a full-run
+        # reply counts once (the mean of its replies), not twice (d-694c33 class).
+        means = list(site_task_means(((task, x) for (task, _), x in zip(replies, p["scores"])),
+                                     scored_elsewhere=scored_any).values())
+        p["mean"] = sum(means) / len(means) if means else None
+        p["mean_estimand"] = ("mean of per-task means over stored replies; unscoreable = 0.0 when any "
+                              "replayed player scored the task (the site's rule over the replayed players)")
         del p["scores"]
     return stats
 
@@ -303,6 +312,21 @@ def _parts_text(content: dict) -> str:
 MAX_FAILED_SHARE = 0.05
 
 
+def site_task_means(obs, scored_elsewhere=frozenset()) -> dict[str, float]:
+    """{task: mean} for one player from (task_id, value or None) pairs, by the site's rule
+    (framework/report.py::apply_unscoreable_policy + collapse_trials): an unscoreable value
+    counts 0.0 when its task was scored (by this player, or by another player: pass those tasks
+    in ``scored_elsewhere``); a task nobody scored is left out. Transport failures are not
+    observations. The exported Kaggle task applies the same rule to one model's trials."""
+    obs = list(obs)
+    scored = {t for t, v in obs if v is not None} | set(scored_elsewhere)
+    per_task: dict[str, list[float]] = {}
+    for t, v in obs:
+        if t in scored:
+            per_task.setdefault(t, []).append(0.0 if v is None else v)
+    return {t: sum(v) / len(v) for t, v in per_task.items()}
+
+
 def compare_server_run(arena_id: str, run_dir: Path, bundle: Path, *, split: str = "revealed",
                        task_set: str | None = None, site: bool = True) -> dict:
     """A Kaggle server run of one bundle, re-scored here, per task. Fails closed.
@@ -316,7 +340,8 @@ def compare_server_run(arena_id: str, run_dir: Path, bundle: Path, *, split: str
     scorer; both must equal the score the server stored. Also required: every prompt maps
     to an exported task; every exported task is called the same number of times (failed
     calls included); no more than MAX_FAILED_SHARE of the calls failed; every stored score
-    and the aggregate are finite; the aggregate equals the mean of the scored calls; at
+    and the aggregate are finite; the aggregate equals the mean of per-task means (the site's
+    estimand, one observation per task); at
     least one call was scored. Any miss is listed in ``problems``.
     """
     import glob
@@ -404,8 +429,13 @@ def compare_server_run(arena_id: str, run_dir: Path, bundle: Path, *, split: str
     if diffs:
         problems.append(f"{len(diffs)} calls score differently here than on the server")
 
+    # The site's estimand: one observation per task, the mean of its scored calls, then the
+    # mean of those (report.py collapse_trials). The pooled call mean differs once trials are
+    # uneven and is reported under its own name, never compared as the score (d-694c33).
+    task_means = list(site_task_means((r["task_id"], r["server"]) for r in rows).values())
+    item_mean = sum(task_means) / len(task_means) if task_means else None
     scored = [r["server"] for r in rows if r["server"] is not None]
-    item_mean = sum(scored) / len(scored) if scored else None
+    pooled_call_mean = sum(scored) / len(scored) if scored else None
     aggregate = None
     if len(agg_files) != 1:
         problems.append(f"expected one aggregate run file, found {len(agg_files)}")
@@ -414,11 +444,13 @@ def compare_server_run(arena_id: str, run_dir: Path, bundle: Path, *, split: str
         _kind, aggregate = _item_value((agg.get("results") or [{}])[0])
         if (aggregate is None or item_mean is None or not math.isfinite(aggregate)
                 or abs(aggregate - item_mean) > 1e-9):
-            problems.append(f"aggregate {aggregate} != mean of the scored calls {item_mean}")
+            problems.append(f"aggregate {aggregate} != mean of per-task means {item_mean} "
+                            f"(pooled call mean {pooled_call_mean})")
     return {"arena_id": arena_id, "split": split, "item_files": len(item_files), "completed": len(rows),
             "failed": failed, "unmatched_prompts": unmatched, "calls_per_task": sorted(counts),
             "result_kinds": sorted(kinds), "unscoreable": sum(r["server"] is None for r in rows),
-            "aggregate": aggregate, "item_mean": item_mean, "diffs": diffs[:10],
+            "aggregate": aggregate, "item_mean": item_mean, "pooled_call_mean": pooled_call_mean,
+            "item_mean_estimand": "mean of per-task means, unscoreable = 0.0 when the task scored (the site's rule)", "diffs": diffs[:10],
             "site_compared": site_score is not None, "problems": problems, "ok": not problems}
 
 
@@ -442,7 +474,7 @@ def main(argv: list[str] | None = None) -> int:
                                task_set=args.task_set, site=not args.no_site)
         print(f"{'PASS' if r['ok'] else 'FAIL'} {r['arena_id']} {r['split']} server run: {r['completed']} completed, "
               f"{r['failed']} failed, calls per task {r['calls_per_task']}, aggregate {r['aggregate']} vs "
-              f"item mean {r['item_mean']}; site compared {r['site_compared']}")
+              f"mean of per-task means {r['item_mean']}; site compared {r['site_compared']}")
         for msg in r["problems"]:
             print("   PROBLEM", msg)
         for d in r["diffs"][:5]:

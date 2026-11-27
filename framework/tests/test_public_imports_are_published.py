@@ -7,6 +7,12 @@ to import, and 25 mirrored test files errored at collection. Any published modul
 the same mechanism: a sibling it imports is dropped by a manifest rule (NEVER_PUBLISH, a
 private import, a private test list, an unlisted-arena name). This checks the whole
 published import graph, not only pass_bars.
+
+Depth (release review 2026-11-27): the check read only the first name under `framework`
+(`framework.attacks.degenerate` -> `attacks`), so a published `framework/attacks/library.py`
+importing an UNpublished `framework/attacks/degenerate.py` passed. Every dotted level is now
+resolved. An import guarded by `try: ... except ImportError` is a deliberate optional
+dependency (the stats-extraction tests' `_corpora` fallback) and is not counted.
 """
 from __future__ import annotations
 
@@ -18,24 +24,51 @@ from framework import publish
 ROOT = Path(__file__).resolve().parents[2]
 
 
+_IMPORT_ERRORS = {"ImportError", "ModuleNotFoundError", "Exception", "BaseException"}
+
+
+def _guarded(tree: ast.AST) -> set[int]:
+    """ids of import nodes inside a `try` whose handlers catch an import failure."""
+    out: set[int] = set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Try):
+            names = set()
+            for h in node.handlers:
+                t = h.type
+                if t is None:
+                    names.add("BaseException")
+                for e in (t.elts if isinstance(t, ast.Tuple) else [t] if t is not None else []):
+                    if isinstance(e, ast.Name):
+                        names.add(e.id)
+            if names & _IMPORT_ERRORS:
+                for stmt in node.body:
+                    out.update(id(n) for n in ast.walk(stmt) if isinstance(n, (ast.Import, ast.ImportFrom)))
+    return out
+
+
 def _framework_imports(path: Path) -> set[str]:
-    """Top-level framework module names a file imports (framework.X / from framework import X)."""
+    """Dotted framework module names a file imports (every level: framework.a.b -> 'a.b'),
+    plus `from framework.a import b` as 'a.b' (b may be a module or a name; only an existing
+    file counts). Guarded imports are left out."""
     tree = ast.parse(path.read_text(encoding="utf-8"))
+    guarded = _guarded(tree)
     out: set[str] = set()
     for node in ast.walk(tree):
-        if isinstance(node, ast.ImportFrom) and node.module:
+        if id(node) in guarded:
+            continue
+        if isinstance(node, ast.ImportFrom) and node.module and not node.level:
             parts = node.module.split(".")
             if parts[0] != "framework":
                 continue
-            if len(parts) >= 2:
-                out.add(parts[1])
-            else:
-                out.update(a.name for a in node.names)
+            base = ".".join(parts[1:])
+            if base:
+                out.add(base)
+            out.update(f"{base}.{a.name}" if base else a.name for a in node.names)
         elif isinstance(node, ast.Import):
             for a in node.names:
                 parts = a.name.split(".")
                 if parts[0] == "framework" and len(parts) >= 2:
-                    out.add(parts[1])
+                    out.add(".".join(parts[1:]))
     return out
 
 
@@ -45,7 +78,8 @@ def _missing(manifest: set[str]) -> list[tuple[str, str]]:
         if not rel.endswith(".py"):
             continue
         for mod in _framework_imports(ROOT / rel):
-            as_file, as_pkg = f"framework/{mod}.py", f"framework/{mod}/__init__.py"
+            path = "framework/" + mod.replace(".", "/")
+            as_file, as_pkg = f"{path}.py", f"{path}/__init__.py"
             exists = (ROOT / as_file).is_file() or (ROOT / as_pkg).is_file()
             if exists and as_file not in manifest and as_pkg not in manifest:
                 missing.append((rel, mod))
@@ -64,3 +98,15 @@ def test_the_check_catches_a_dropped_import():
     """Control: drop pass_bars from the manifest and the check must report runner.py."""
     manifest = {p.as_posix() for p in publish.public_manifest(ROOT)} - {"framework/pass_bars.py"}
     assert ("framework/runner.py", "pass_bars") in _missing(manifest)
+
+
+def test_the_check_reads_submodules_and_skips_guarded_imports(tmp_path):
+    """Control for the depth fix: a submodule import is resolved to its own file, and an
+    import inside `try/except ImportError` is optional."""
+    f = tmp_path / "m.py"
+    f.write_text("\n".join(["from framework.attacks import degenerate", "import framework.attacks.library",
+                            "try:", "    from framework.tests._optional_dummy import x", "except ImportError:",
+                            "    x = None", ""]), encoding="utf-8")
+    got = _framework_imports(f)
+    assert {"attacks", "attacks.degenerate", "attacks.library"} <= got
+    assert not any(m.startswith("tests") for m in got), got

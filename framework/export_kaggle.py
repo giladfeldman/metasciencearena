@@ -97,7 +97,17 @@ def _import_arena_module(arena_dir: Path, name: str):
 #: 6 (2026-11-16, d-1c0c10): wording only, same requests. The private split of a generated
 #: arena is labelled a fresh draw of the published generator, not held-out data; MANIFEST
 #: carries private_split and known_limitations; launch arenas bind their prompt in arena.yaml.
-EXPORTER_VERSION = 6
+#: 7 (2026-11-26, d-694c33): the score is the mean of per-task means (the site's estimand),
+#: not the mean over pooled calls; the two differ once trials are uneven (a failed or
+#: unscoreable call). MSA_REPORT's interval is centred on that score (ci95_low/high), the
+#: failed-as-0 score is per task too, the pooled call mean is printed under its own name and
+#: every number names its estimand. A complete run (every trial of every task scored) gives
+#: the same score as v6.
+#: 8 (2026-11-27, release consult F1): an unscoreable trial counts 0.0 when its task has a
+#: scored trial (the site's apply_unscoreable_policy, applied to this model's own trials); a
+#: task with no scored trial is left out. The site also zeroes a task this model never scored
+#: when ANOTHER player scored it; one Kaggle run cannot see other players, so that case differs.
+EXPORTER_VERSION = 8
 
 _BUNDLE_FILES_DOC = "answer_parse.py, scorer.py, output.schema.json, findings.schema.json"
 
@@ -465,15 +475,20 @@ Source: https://metasciencearena.app/arenas/{arena_id}
 Scoring is our published code, copied verbatim into msa_bundle/ (see MANIFEST.json):
 same prompt, same answer reader, same schema check, same scorer as the site.
 
-Score = mean task score, 0.0-1.0, over {n_tasks} tasks x TRIALS trials, with our site's rules
-for what does not count (framework/report.py::apply_unscoreable_policy). Trial k sends seed k;
+Score = mean task score, 0.0-1.0, over {n_tasks} tasks: each task's score is the mean of its
+TRIALS trials, and the score is the mean of those per-task means, as on our site
+(framework/report.py::collapse_trials). Trial k sends seed k;
 kaggle-benchmarks drops the seed for some models (Google, several OpenAI, newer Grok), whose
 trials repeat one request at the provider's defaults (MANIFEST.json model_call):
   * an answer that cannot be read, breaks the answer format or fails scoring scores 0.0;
   * a model call that still fails after 3 attempts (timeout, rate limit, provider error) is
     the provider's failure, not an answer: it is left out of the mean, and if more than
     MAX_FAILED_SHARE of the calls failed no score is reported at all (re-run instead);
-  * a task the scorer marks unscoreable (primary None) is left out of the mean.
+  * a trial the scorer marks unscoreable (primary None) scores 0.0 when another trial of
+    the same task was scored, and a task with no scored trial is left out: our site's rule
+    (framework/report.py::apply_unscoreable_policy) applied to this model's own trials. The
+    site also scores 0.0 a task this model never scored when another player scored it; a
+    Kaggle run sees one model only, so there the two can differ.
 """
 import json
 import math
@@ -560,30 +575,74 @@ def msa_item(llm, task_id: str, prompt: str, trial: int) -> dict:
             "brier": float(brier) if isinstance(brier, (int, float)) else None}}
 
 
-def _report(df_len: int, results: list[dict]) -> dict:
-    """What the leaderboard number leaves out (consult 2026-11-08): a 95% interval over tasks,
-    the Brier score of stated confidence, and the failed calls, scored both ways."""
+def _site_task_means(obs) -> dict:
+    """{{task: mean}} from (task_id, value or None) pairs, by the site's rule
+    (framework/report.py::apply_unscoreable_policy + collapse_trials) on these observations: an
+    unscoreable value counts 0.0 when its task has a scored value, and a task with no scored
+    value is left out (an orphan)."""
+    obs = list(obs)
+    scored = {{t for t, v in obs if v is not None}}
+    per_task: dict = {{}}
+    for t, v in obs:
+        if t in scored:
+            per_task.setdefault(t, []).append(0.0 if v is None else v)
+    return {{t: sum(v) / len(v) for t, v in per_task.items()}}
+
+
+def _task_means(results: list[dict]) -> dict:
+    """One observation per task (the site's estimand): see _site_task_means. Failed calls are
+    not in ``results``: they are the provider's failure and left out, as on the site."""
+    return _site_task_means((r["task_id"], r["primary"]) for r in results)
+
+
+def _score(results: list[dict]):
+    """The leaderboard number: the mean of per-task means, as on our site. Not the mean over
+    pooled calls, which weights a task by how many of its trials succeeded (d-694c33)."""
+    means = list(_task_means(results).values())
+    return sum(means) / len(means) if means else None
+
+
+def _report(df_len: int, results: list[dict], failed_by_task: dict | None = None) -> dict:
+    """What the leaderboard number leaves out (consult 2026-11-08): a 95% interval for the
+    printed score (over per-task means, centred on that score), the Brier score of stated
+    confidence, and the failed calls, scored both ways. Every number names its estimand."""
     scored = [r for r in results if r["primary"] is not None]
     failed = df_len - len(results)
-    per_task: dict = {{}}
-    for r in scored:
-        per_task.setdefault(r["task_id"], []).append(r["primary"])
-    means = [sum(v) / len(v) for v in per_task.values()]
-    mean = sum(x["primary"] for x in scored) / len(scored) if scored else None
+    task_means = _task_means(results)
+    means = list(task_means.values())
+    mean = _score(results)
     if len(means) > 1:
-        m = sum(means) / len(means)
-        sd = math.sqrt(sum((x - m) ** 2 for x in means) / (len(means) - 1))
+        sd = math.sqrt(sum((x - mean) ** 2 for x in means) / (len(means) - 1))
         half = 1.96 * sd / math.sqrt(len(means))
     else:
         half = None
     briers = [r["brier"] for r in scored if r["brier"] is not None]
-    worst = (sum(x["primary"] for x in scored) / (len(scored) + failed)) if (scored or failed) else None
+    # Failed calls scored 0, still one observation per task and the same unscoreable rule: a
+    # task's failed trials join its denominator as 0.0 (so its unscoreable trials count 0.0
+    # too). A task with only unscoreable trials stays out.
+    worst = None
+    failed_by_task = failed_by_task or {{}}
+    if scored or failed:
+        obs = [(r["task_id"], r["primary"]) for r in results]
+        obs += [(t, 0.0) for t, k in failed_by_task.items() for _ in range(k)]
+        vals = list(_site_task_means(obs).values())
+        worst = sum(vals) / len(vals) if vals else None
     return {{"arena_id": ARENA_ID, "task_set": TASK_SET, "split": SPLIT, "calls": df_len,
             "scored_calls": len(scored), "unscoreable_calls": len(results) - len(scored),
             "failed_calls": failed, "failed_share": failed / df_len if df_len else 0.0,
-            "mean": mean, "ci95_half_width": half, "tasks_in_interval": len(means),
+            "mean": mean, "ci95_half_width": half,
+            "ci95_low": None if half is None else mean - half,
+            "ci95_high": None if half is None else mean + half,
+            "tasks_in_interval": len(means),
+            "pooled_call_mean": (sum(x["primary"] for x in scored) / len(scored)) if scored else None,
             "brier": (sum(briers) / len(briers)) if briers else None, "brier_n": len(briers),
-            "score_if_failed_calls_scored_0": worst}}
+            "score_if_failed_calls_scored_0": worst,
+            "estimands": {{"mean": ("mean of per-task means; an unscoreable trial is 0.0 when its task "
+                                   "was scored (the site's rule, this model's trials only)"),
+                          "ci95": "normal interval over per-task means, centred on mean",
+                          "pooled_call_mean": "mean over scored calls (not the score)",
+                          "brier": "mean over scored calls that stated a confidence",
+                          "score_if_failed_calls_scored_0": "as mean, with failed trials as 0.0"}}}}
 
 
 @kbench.task(name={main_name!r}, description={description!r})
@@ -598,19 +657,25 @@ def msa_arena(llm) -> float:
     runs = msa_item.evaluate(llm=[llm], evaluation_data=df, on_failure="continue")
     results = [dict(r.result) for r in runs.completed_runs]
     failed = len(df) - len(results)
+    done: dict = {{}}
+    for x in results:
+        done[x["task_id"]] = done.get(x["task_id"], 0) + 1
+    failed_by_task = {{t["task_id"]: TRIALS - done.get(t["task_id"], 0) for t in TASKS
+                      if TRIALS - done.get(t["task_id"], 0) > 0}}
     scored = [x["primary"] for x in results if x["primary"] is not None]
     print(f"{{ARENA_ID}} {{SPLIT}}: {{len(df)}} calls; {{len(scored)}} scored; "
-          f"{{len(results) - len(scored)}} unscoreable (left out); {{failed}} failed calls (left out)")
+          f"{{len(results) - len(scored)}} unscoreable (0.0 when the task was scored, else left out); "
+          f"{{failed}} failed calls (left out)")
     # One machine-readable line per run: the interval, Brier and failure share the
     # leaderboard number does not show. Printed before any refusal below, so a refused
     # run still says what it saw.
-    print("MSA_REPORT " + json.dumps(_report(len(df), results)))
+    print("MSA_REPORT " + json.dumps(_report(len(df), results, failed_by_task)))
     if failed > MAX_FAILED_SHARE * len(df):
         raise RuntimeError(f"{{failed}} of {{len(df)}} model calls failed after {{CALL_ATTEMPTS}} attempts: "
                            "too many to report a score. Re-run this task.")
     if not scored:
         raise RuntimeError("no task could be scored; refusing to report 0.0 for a run that measured nothing")
-    return sum(scored) / len(scored)
+    return _score(results)
 
 
 if __name__ == "__main__":  # a notebook cell and `python task.py` both run as __main__
@@ -925,8 +990,10 @@ def export_arena(arena_id: str, task_set: str, out_dir: Path, *,
                        "repeat one request at the provider's defaults. Our site's calls set their own max_tokens/effort per "
                        "player, so the request conditions differ even where the scoring is identical."),
         "failure_policy": ("unreadable / off-format / failed-scoring answer = 0.0; a call failing 3 attempts "
-                           "is left out (no score if more than 5% fail); scorer primary None is left out. "
-                           "Mirrors framework/report.py::apply_unscoreable_policy and framework/timeouts.py."),
+                           "is left out (no score if more than 5% fail); scorer primary None is 0.0 when another trial "
+                           "of the task scored, else the task is left out. Follows "
+                           "framework/report.py::apply_unscoreable_policy (this model's trials only: the site "
+                           "also zeroes a task another player scored) and framework/timeouts.py."),
         "known_limitations": KNOWN_LIMITATIONS,
     }
 

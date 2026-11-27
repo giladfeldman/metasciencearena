@@ -616,6 +616,11 @@ PRIVATE_TEST_FILES = frozenset({
     #     Its fixture mutates real, currently-consistent run records; `runs/` is never
     #     mirrored, so every test errors at setup there (20 errors, measured 2026-11-24).
     "framework/tests/test_rescore_checks.py",
+    #   * ADDED 2026-11-27 (measured: mirror shard 2/3 on 3dfe9bca, 3 failed). It runs
+    #     framework/headroom.py over this checkout's real run records; `runs/` is never
+    #     mirrored, so its row-count tests fail there and its other two pass on no rows.
+    #     framework/headroom.py and its unit tests (test_headroom.py) stay published.
+    "framework/tests/test_headroom_real_records.py",
 })
 
 #: Files that contain the marker strings as VOCABULARY rather than as a
@@ -669,6 +674,15 @@ NEVER_PUBLISH = re.compile(
     # Contamination assertions over the registered custody baseline (2026-10-23):
     # it resolves framework.gold through article-finder, so it is private-only.
     r"|^framework/tests/test_holdout_contamination_custody_baseline\.py$"
+    # The shortcut-attack package (release 2026-11-27): attacks/degenerate.py names unlisted
+    # manuscript arenas, so the manifest drops it, and attacks/library.py imports it. The
+    # package is held back whole until those arenas are listed (a partial package would not
+    # import). framework/headroom.py does not import it and stays published.
+    r"|^framework/attacks(/|$)"
+    r"|^framework/tests/test_attack_library\.py$"
+    # It imports article-finder's ai_gold_client to prove the root conftest restores the gold
+    # folder (release 2026-11-27): it reaches the real-paper gold path, so it is private-only.
+    r"|^framework/tests/test_article_finder_root_does_not_leak\.py$"
 )
 
 #: Windows that DO overlap held-out material but are not answers.
