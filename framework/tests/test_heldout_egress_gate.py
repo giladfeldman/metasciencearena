@@ -547,6 +547,11 @@ def test_every_cohere_entry_pins_a_model_allowlist_and_an_output_ceiling():
         "command-a-03-2025": 8192,
         "command-r-plus-08-2024": 4096,
         "command-r7b-12-2024": 4096,
+        # Probed 2026-11-12 (scripts/cohere_ceiling_probe.py): X accepted, X+1 -> HTTP 400.
+        "command-a-plus-05-2026": 64000,
+        "command-a-reasoning-08-2025": 32768,
+        "c4ai-aya-expanse-32b": 4096,
+        "north-mini-code-1.0": 64000,
     }
     entries = _cohere_entries()
     assert entries, "no cohere-* players — this check would be vacuous"
@@ -567,10 +572,19 @@ def test_every_cohere_model_has_a_price_row():
     2026-08-14."""
     from framework import pricing
 
+    from framework import cohere_spend
+
     entries = _cohere_entries()
     assert entries, "no cohere-* players — this check would be vacuous"
-    for model in sorted({e["openai_model"] for e in entries}):
+    # The three tiers the grant was first spent on have published rows. A model Cohere
+    # publishes no price for gets NO pricing.json row (cost_usd stays None and n_priced shows
+    # the gap) until a measured dashboard delta prices it - a provisional row would feed the
+    # published cost columns (consult 2026-11-12, option b). Every Cohere model must still have
+    # a spend-guard CEILING price, or framework/cohere_spend.py refuses to call it.
+    for model in ("command-a-03-2025", "command-r-plus-08-2024", "command-r7b-12-2024"):
         assert model in pricing.PRICES, f"{model} has no row in pricing.json"
+    for model in sorted({e["openai_model"] for e in entries}):
+        cohere_spend.ceiling_prices(model)  # raises if missing
     # Two-sided control: a model that genuinely has no row must still be absent.
     assert "cohere-model-that-does-not-exist" not in pricing.PRICES
 

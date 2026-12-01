@@ -61,11 +61,32 @@ _CONF_NO = 0.9
 _CONF_MISSING = 0.3
 
 
-def load_dimension_kinds(catalog: Path = DIMENSIONS_YAML) -> dict[str, str]:
-    """dimension id -> canonical deviation_kind (from the arena catalog)."""
+class CatalogUnavailable(FileNotFoundError):
+    """The arena's dimension catalog is absent, empty or not a list of dimensions."""
+
+
+def _read_catalog(catalog: Path) -> list[dict]:
+    """The catalog's dimension list, or a refusal naming the file. Never an empty list: a
+    run mapped against no dimensions would be scored as "0 deviations". The public mirror
+    does not publish prereg-deviation-fullpaper-v1, so there its catalog is absent."""
+    if not catalog.is_file():
+        raise CatalogUnavailable(
+            f"arena catalog {catalog.as_posix()} is not in this checkout (the public mirror "
+            "leaves out arenas it does not publish); RegCheck cannot map dimensions without it")
     with catalog.open("r", encoding="utf-8") as fh:
         dims = yaml.safe_load(fh)
-    return {d["id"]: d["deviation_kind"] for d in dims}
+    if not isinstance(dims, list) or not dims:
+        raise CatalogUnavailable(f"arena catalog {catalog.as_posix()} holds no list of dimensions")
+    bad = [i for i, d in enumerate(dims) if not isinstance(d, dict) or not d.get("id")]
+    if bad:
+        raise CatalogUnavailable(
+            f"arena catalog {catalog.as_posix()} has entries without an id (positions {bad[:5]})")
+    return dims
+
+
+def load_dimension_kinds(catalog: Path = DIMENSIONS_YAML) -> dict[str, str]:
+    """dimension id -> canonical deviation_kind (from the arena catalog)."""
+    return {d["id"]: d["deviation_kind"] for d in _read_catalog(catalog)}
 
 
 def _judgement_to_dev_conf(judgement: str) -> tuple[bool, float]:
@@ -134,8 +155,7 @@ def _best_quote(value) -> str | None:
 
 
 def load_fullpaper_dimensions(catalog: Path = FULLPAPER_DIMENSIONS_YAML) -> list[dict]:
-    with catalog.open("r", encoding="utf-8") as fh:
-        return yaml.safe_load(fh)
+    return _read_catalog(catalog)
 
 
 def fullpaper_dimension_rows(dim_ids: list[str], catalog: Path = FULLPAPER_DIMENSIONS_YAML) -> list[dict]:
@@ -173,17 +193,64 @@ def _echoed_name_to_id(echoed: str, to_id: dict[str, str]) -> str:
     return hits.pop() if len(hits) == 1 else (echoed or "").strip()
 
 
-def regcheck_items_to_threeway_output(items: list[dict], dimension_kinds: dict[str, str] | None = None) -> dict:
-    """Convert regcheck `result["items"]` into prereg-deviation-fullpaper-v1's output schema."""
+#: Ablation (d-420574): RegCheck's own psychology preset (`--dimension-set psychology`)
+#: names one arena dimension differently. Its other preset dimensions either carry the
+#: arena's name already (Hypotheses, Data source, Sample size, Manipulated variables,
+#: Measured variables, Statistical models, Missing data) or have no arena counterpart
+#: (Transformations), and the arena's indices, inference_criteria and randomization have
+#: no preset dimension: those stay unanswered and score as missed.
+PSYCHOLOGY_PRESET_ALIASES = {"inclusion and exclusion criteria": "data_exclusion"}
+
+#: Ablation (d-420574): retrieval keywords for the arena dimensions whose names match no
+#: RegCheck preset dimension, so RegCheck's name-matched keyword index gives them none
+#: (the other 7 already get keywords by name; 2026-11-27, keywords_for_dimension at
+#: 50c8017). Keywords are borrowed from RegCheck's OWN presets, read from the pinned
+#: clone's backend/data/discipline_dimensions.json at run time, never authored here.
+#: `indices` (composite-score formation) has no counterpart in any preset and gets none.
+FULLPAPER_KEYWORD_SOURCES = {
+    "data_exclusion": ("psychology", "Inclusion and exclusion criteria"),
+    "inference_criteria": ("economics", "Inference & multiple-hypothesis testing"),
+    "randomization": ("clinical", "Method of randomisation and allocation"),
+}
+
+
+def borrowed_keywords(regcheck_dir: Path, dim_ids: list[str]) -> dict[str, list[str]]:
+    """arena dimension id -> keywords from the RegCheck preset named in
+    FULLPAPER_KEYWORD_SOURCES. A named preset dimension missing from the clone raises
+    (the ablation would otherwise silently run without its keywords)."""
+    data = json.loads((Path(regcheck_dir) / "backend" / "data" / "discipline_dimensions.json")
+                      .read_text(encoding="utf-8"))
+    out = {}
+    for dim in dim_ids:
+        src = FULLPAPER_KEYWORD_SOURCES.get(dim)
+        if not src:
+            continue
+        preset, name = src
+        hits = [d for d in data.get("sets", {}).get(preset, {}).get("dimensions", [])
+                if d.get("dimension") == name and d.get("keywords")]
+        if not hits:
+            raise ValueError(f"RegCheck clone has no keywords for {preset}/{name!r}")
+        out[dim] = list(hits[0]["keywords"])
+    return out
+
+
+def regcheck_items_to_threeway_output(items: list[dict], dimension_kinds: dict[str, str] | None = None,
+                                      *, aliases: dict[str, str] | None = None,
+                                      keep: set[str] | None = None) -> dict:
+    """Convert regcheck `result["items"]` into prereg-deviation-fullpaper-v1's output schema.
+    `aliases` adds echoed-name -> arena-id mappings (a preset's own names); `keep`, when
+    given, drops dimensions the task did not ask about (a preset judges a fixed set)."""
     if dimension_kinds is None:
         dimension_kinds = load_dimension_kinds(FULLPAPER_DIMENSIONS_YAML)
-    to_id = _name_to_id()
+    to_id = {**_name_to_id(), **(aliases or {})}
     deviations = []
     for item in items or []:
         # RegCheck echoes the name we sent (sometimes extended); map it back to the arena id.
         dim = _echoed_name_to_id(item.get("dimension") or "", to_id)
         judgement = _THREEWAY.get((item.get("deviation_judgement") or "").strip().lower())
         if not dim or judgement is None:
+            continue
+        if keep is not None and dim not in keep:
             continue
         deviations.append({
             "dimension": dim,

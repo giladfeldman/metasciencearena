@@ -189,4 +189,4 @@ def test_the_registry_entries_that_use_this_adapter_are_still_two():
 
     users = sorted(e["player_id"] for e in load_registry(registry_path())
                    if e.get("adapter_class") == "HttpAdapter")
-    assert users == ["escimate", "escimate-0-7-10", "escimate-0-7-19", "escimate-0-7-21"], users
+    assert users == ["escimate", "escimate-0-7-10", "escimate-0-7-19", "escimate-0-7-21", "escimate-0-7-25"], users

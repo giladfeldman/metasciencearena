@@ -65,10 +65,17 @@ def _load(raw: str):
 
 
 def coerce_stats_pdf(raw: str) -> dict:
+    # An unreadable reply RAISES (an unscored error record), never becomes
+    # {"results": []}: that was scored as "the model found no results" (round 16,
+    # 2026-11-18; same rule as llm_pdf_references since 2026-09-28).
+    from players.adapters.llm_pdf_references import UnparseableModelReply
+    if not isinstance(raw, str):
+        raise UnparseableModelReply(f"reply is not text ({type(raw).__name__})")
     data = _load(raw)
     items = data.get("results") if isinstance(data, dict) else None
     if not isinstance(items, list):
-        return {"results": []}
+        raise UnparseableModelReply(
+            f"reply is not an object with a `results` list ({len(raw)} chars, ends {raw[-200:]!r})")
     out = []
     for it in items[:_MAX_RESULTS]:
         if not isinstance(it, dict) or not isinstance(it.get("test_type"), str) or not it["test_type"].strip():

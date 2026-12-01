@@ -20,9 +20,13 @@ try:
 except Exception:print(json.dumps({'error':'TRANSPORT_FAILED'}))
 '''
 
+# Approved evaluation hosts. api.cohere.ai added 2026-11-15 for the Cohere Catalyst grant runs
+# (debt d-033b3c): Cohere's OpenAI-compatible endpoint, reached through the runner's egress relay.
+_APPROVED_HOSTS=frozenset({'api.groq.com','integrate.api.nvidia.com','api.cohere.ai'})
+
 def bounded_post(url,key,body,timeout_s,*,loopback_test=False):
     parts=urlsplit(url)
-    permitted=parts.scheme=='https' and parts.hostname in {'api.groq.com','integrate.api.nvidia.com'}
+    permitted=parts.scheme=='https' and parts.hostname in _APPROVED_HOSTS
     if loopback_test:permitted=permitted or (parts.scheme=='http' and parts.hostname=='127.0.0.1')
     if not permitted or parts.username or parts.password:raise ValueError('Unapproved evaluation endpoint')
     timeout=min(float(timeout_s),55)

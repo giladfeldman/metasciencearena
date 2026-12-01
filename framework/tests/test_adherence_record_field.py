@@ -141,7 +141,7 @@ def test_the_runner_stamps_it_on_every_record_it_writes():
     # addition red (v10, player_identity) while saying nothing about adherence --
     # a test failing for a reason it was not written to catch. Assert the floor
     # this file is actually about, and let the schema keep moving.
-    m = re.search(r"^RECORD_SCHEMA_VERSION = (\d+)$", src, re.MULTILINE)
+    m = re.search(r"^RECORD_SCHEMA_VERSION = (\d+)\s*(?:#.*)?$", src, re.MULTILINE)
     assert m, "runner.py no longer declares RECORD_SCHEMA_VERSION"
     assert int(m.group(1)) >= 8
 

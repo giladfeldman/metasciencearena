@@ -32,6 +32,12 @@ def extract_json_value(raw: str):
     # block would score the draft (a rehearsed answer once PASSED that way).
     if "</think>" in text:
         text = text.rsplit("</think>", 1)[1].strip()
+    # 0b. A reply that ENDS inside an unclosed <think> block (cut off at the output
+    # ceiling while still reasoning) has no answer at all. Scanning it would score a
+    # draft from the thinking (d-9f599b, 2026-11-15). Only a block that OPENS the
+    # remaining text counts, so "<think>" quoted inside a JSON answer is untouched.
+    if text.startswith("<think>"):
+        raise ValueError("reply ends inside an unclosed <think> block: no answer was given")
     # 1. Whole-output parse, after stripping a leading fence.
     candidate = text
     if candidate.startswith("```"):

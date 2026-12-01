@@ -94,6 +94,13 @@ def test_strategies_are_synthesised_from_the_schema():
 @pytest.mark.skipif(IN_PUBLIC_MIRROR and not (Path(__file__).resolve().parents[2] / "arenas" / "replication-target-lookup-v1").is_dir(),
                     reason="the private arenas (the floor runs over every arena) is not in the public mirror -- NOT verified here")
 def test_every_arena_keeps_trivial_answers_below_its_floor():
+    import importlib  # by name: the private helper is not in the public mirror (no static import)
+    try:
+        absent = importlib.import_module("framework.tests." + "_corpora").held_out_absent_by_design()
+    except ModuleNotFoundError:
+        absent = False
+    if absent:
+        pytest.skip("held-out corpus absent (a worktree or clean clone holds none; run in the main checkout) -- NOT verified here (d-99c552)")
     arenas = vf.all_arenas()
     assert len(arenas) >= 30, "the arena list itself came back short"
     results = {}

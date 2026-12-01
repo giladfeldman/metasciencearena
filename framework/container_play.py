@@ -42,7 +42,18 @@ def main(argv: list[str]) -> int:
         result["usage"] = _safe(adapter.last_usage)
         result["response_meta"] = _safe(getattr(adapter, "last_response_meta", lambda: None))
         result["request_max_tokens"] = _safe(adapter.last_request_max_tokens)
-        result["request_body"] = _safe(adapter.last_request_body)
+        # Not _safe: a getter that raised must leave the key ABSENT ("unknown"), never None,
+        # which the host's spend cap reads as "nothing was sent" (consult 2026-11-12 round 3, F1).
+        try:
+            result["request_body"] = adapter.last_request_body()
+        except Exception:
+            pass
+        # Same rule: present only when the adapter answered; absent reads as "unknown" on the host.
+        if hasattr(adapter, "last_request_sent"):
+            try:
+                result["request_sent"] = adapter.last_request_sent()
+            except Exception:
+                pass
         result["raw_response"] = _safe(adapter.last_raw_response)
         result["resolved_tool_version"] = _safe(adapter.resolved_tool_version)
         _safe(adapter.cleanup)

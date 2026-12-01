@@ -141,6 +141,24 @@ def test_record_problems_reads_every_call_of_an_aggregate():
     assert preflight.record_problems(rec, {"adapter_class": "RCliAdapter"}) == []      # a tool is not gated
 
 
+def test_an_error_before_any_request_needs_no_call_config_but_a_call_still_does():
+    """2026-11-18, Cohere PDF pretest: an image-only control paper gives pdftotext no text, so the
+    adapter raises before building a request. The schema says call_config_sha256 is null when no
+    model request was made, yet the contract refused the record and the run exited 1 after writing
+    every record. Only a record with an error AND no trace of a call (no usage, no response_meta,
+    no model_call) is exempt; anything that reached the provider still needs its call config."""
+    entry = {"adapter_class": "OpenAIChatCompletionsAdapter"}
+    pre_call = {"env_sha": "e", "call_config_sha256": None, "model_call": None,
+                "score": {"primary": 0.0, "breakdown": {"error": "RuntimeError: pdftotext extracted no text"}}}
+    assert preflight.record_problems(pre_call, entry) == []
+    called = dict(pre_call, usage={"input_tokens": 10, "output_tokens": 4096})
+    assert "no call_config_sha256" in preflight.record_problems(called, entry)
+    answered = dict(pre_call, score={"primary": 0.5, "breakdown": {}})
+    assert "no call_config_sha256" in preflight.record_problems(answered, entry)
+    with_meta = dict(pre_call, response_meta={"finish_reason": "length"})
+    assert "no call_config_sha256" in preflight.record_problems(with_meta, entry)
+
+
 def test_untracked_files_count_but_the_arenas_own_run_files_do_not(tmp_path):
     root = tmp_path / "repo"
     (root / "arenas" / "a" / "runs").mkdir(parents=True)
@@ -208,6 +226,58 @@ def test_the_digest_covers_the_recorder_and_the_code_the_player_imports(monkeypa
     assert "powerbench" in comps["external_packages"]
 
 
+def test_the_adapters_own_signal_decides_when_the_runner_has_it():
+    """Consult round 17 (Sonnet, 2026-11-18) F2: a raising last_request_body() leaves a record with
+    no call_config and no usage even though a request may have gone out. While the adapter is live
+    the runner passes its own last_request_sent(); only False excuses the missing call_config."""
+    entry = {"adapter_class": "OpenAIChatCompletionsAdapter"}
+    pre_call = {"env_sha": "e", "call_config_sha256": None, "model_call": None,
+                "score": {"primary": 0.0, "breakdown": {"error": "RuntimeError: x"}}}
+    assert preflight.record_problems(pre_call, entry, request_sent=False) == []
+    assert "no call_config_sha256" in preflight.record_problems(pre_call, entry, request_sent=None)
+    assert "no call_config_sha256" in preflight.record_problems(pre_call, entry, request_sent=True)
+
+
+def test_an_outside_package_resolves_the_same_whatever_was_imported_first(monkeypatch):
+    """2026-11-18 (cohere-grant): the reviewed digest of cohere-command-r7b-via-pdftotext-tables said
+    `_lib_jats` and `ai_gold_client` were not found; the full run, which had imported framework.jats
+    (it puts article-finder on sys.path) before the gate, found them, so the digest changed and the
+    gate refused a run whose code had not changed. A digest must not depend on import order."""
+    import sys as _sys
+    if not preflight.IMPORT_DIRS_ADDED_BY_REPO or not (preflight.IMPORT_DIRS_ADDED_BY_REPO[0] / "_lib_jats.py").is_file():
+        pytest.skip("the _lib_jats helper is not installed on this machine")
+    names = {"_lib_jats"}
+    without = [p for p in _sys.path if Path(p) not in preflight.IMPORT_DIRS_ADDED_BY_REPO]
+    monkeypatch.setattr(_sys, "path", without)
+    monkeypatch.delitem(_sys.modules, "_lib_jats", raising=False)
+    before = preflight.external_packages(names)
+    monkeypatch.setattr(_sys, "path", [str(preflight.IMPORT_DIRS_ADDED_BY_REPO[0]), *without])
+    after = preflight.external_packages(names)
+    assert before == after
+    assert before["_lib_jats"].get("found") is not False
+
+
+def test_no_sys_path_or_sys_modules_change_moves_the_outside_package_digest(monkeypatch, tmp_path):
+    """The class of the bug above: about 60 repository files insert folders into sys.path, and an
+    imported module answers find_spec from sys.modules. Neither may change what the digest records:
+    a shadow package planted on sys.path, a stale sys.modules entry, and a removed folder all leave
+    external_packages unchanged for installed (yaml), PYTHONPATH-style and article-finder packages."""
+    import sys as _sys
+    import types
+    names = {"yaml", "_lib_jats", "ai_gold_client", "definitely_not_a_package_xyz"}
+    base = preflight.external_packages(names)
+    shadow = tmp_path / "shadow"
+    (shadow / "yaml").mkdir(parents=True)
+    (shadow / "yaml" / "__init__.py").write_text("X = 1\n", encoding="utf-8")
+    (shadow / "definitely_not_a_package_xyz.py").write_text("X = 1\n", encoding="utf-8")
+    monkeypatch.setattr(_sys, "path", [str(shadow), *[p for p in _sys.path
+                                                     if Path(p) not in preflight.IMPORT_DIRS_ADDED_BY_REPO]])
+    fake = types.ModuleType("ai_gold_client")
+    fake.__spec__ = None
+    monkeypatch.setitem(_sys.modules, "ai_gold_client", fake)
+    assert preflight.external_packages(names) == base
+
+
 def test_a_modified_tracked_file_outside_the_run_dirs_counts(tmp_path):
     """d-96b90e: the record's `-dirty` stamp reads every tracked file, but the gate read only
     RUN_SHAPING_DIRS, so a modified docs/ file stamped records dirty with the gate green."""
@@ -257,3 +327,20 @@ def test_a_review_refuses_a_malformed_digest_and_the_cli_trims_line_endings(tmp_
                             "--digest", f"p={good}\r"]) == 0
     path = capsys.readouterr().out.strip()
     assert json.loads(open(path, encoding="utf-8").read())["digests"] == {good: "p"}
+
+
+def test_import_dirs_are_read_from_the_inserting_modules_and_absent_modules_add_none(monkeypatch, tmp_path):
+    """2026-11-27: the folder list is read from the modules that insert it, never named in preflight.py
+    (a mirrored file naming it fails the publish gate). Both directions: a module with the insert yields
+    its folder; a checkout without those modules (the public mirror) yields nothing."""
+    from framework import preflight
+
+    monkeypatch.setattr(preflight, "REPO_ROOT", tmp_path)
+    assert preflight._import_dirs_added_by_repo() == ()
+    mod = tmp_path / "framework" / "jats.py"
+    mod.parent.mkdir(parents=True)
+    mod.write_text('X_DIR = Path.home() / "a" / "b"\nif 1:\n    sys.path.insert(0, str(X_DIR))\n',
+                   encoding="utf-8")
+    assert preflight._import_dirs_added_by_repo() == (Path.home() / "a" / "b",)
+    mod.write_text('X_DIR = Path.home() / "a" / "b"\n', encoding="utf-8")  # constant but no insert
+    assert preflight._import_dirs_added_by_repo() == ()

@@ -106,7 +106,7 @@ def _fake_cli_on_path(monkeypatch):
     monkeypatch.setattr(shutil, "which", fake_which)
 
 
-def _capture_spawn(monkeypatch, module=subprocess) -> list[dict]:
+def _capture_spawn(monkeypatch, module=subprocess, stdout='{"label": "ok"}') -> list[dict]:
     """Replace ``subprocess.run`` with a recorder that returns valid JSON.
 
     Defaults to patching the stdlib module itself: the PDF adapters do their
@@ -121,7 +121,7 @@ def _capture_spawn(monkeypatch, module=subprocess) -> list[dict]:
             return subprocess.CompletedProcess(argv, 0, stdout="0.0.0-test", stderr="")
         calls.append({"argv": list(argv), **kwargs})
         return subprocess.CompletedProcess(
-            argv, 0, stdout='{"label": "ok"}', stderr="",
+            argv, 0, stdout=stdout, stderr="",
         )
 
     target = getattr(module, "subprocess", module)
@@ -211,7 +211,9 @@ def test_pdf_cli_player_keeps_read_but_only_inside_its_workspace(monkeypatch, tm
         "prompt_template_path": str(prompt),
     })
 
-    calls = _capture_spawn(monkeypatch)
+    # A sections reply, not '{"label": "ok"}': since round 16 (2026-11-18) an
+    # unreadable reply raises instead of scoring as "found nothing".
+    calls = _capture_spawn(monkeypatch, stdout='{"sections": []}')
     adapter.play_task(
         {"input": {"document_bytes_b64": _one_page_pdf_b64(), "n_pages": 1}},
         timeout_s=60,

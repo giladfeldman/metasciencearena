@@ -55,6 +55,19 @@ class TestExtractJsonValue:
         with pytest.raises(ValueError):
             _extract_json_value('<think>draft: {"verdict": "pass"}</think>')
 
+    # d-9f599b class (2026-11-15): a reply cut off while still thinking ends inside an
+    # unclosed <think>; the balanced-block scan would otherwise score a draft from it.
+    def test_reply_ending_inside_an_unclosed_think_block_raises(self):
+        with pytest.raises(ValueError, match="think"):
+            _extract_json_value('<think>draft: {"verdict": "pass"} but wait')
+
+    def test_unclosed_think_after_a_closed_one_raises(self):
+        with pytest.raises(ValueError, match="think"):
+            _extract_json_value('<think>a</think> <think>draft {"verdict": "pass"}')
+
+    def test_think_text_inside_an_answer_string_is_not_a_think_block(self):
+        assert _extract_json_value('{"note": "<think> tag"}') == {"note": "<think> tag"}
+
     def test_malformed_records_envelope_is_not_mined_for_an_inner_record(self):
         # Outer {"records": [...]} is invalid JSON (// comment): returning the first
         # inner record as a flat answer could PASS a flat-object schema.

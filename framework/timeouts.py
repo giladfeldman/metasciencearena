@@ -248,7 +248,8 @@ def declared_max_tokens(entry: dict) -> int | None:
     """
     for cap in ((entry.get("openai_extra_body") or {}).get("max_tokens"),
                 entry.get("cli_max_output_tokens"),
-                entry.get("anthropic_max_tokens")):
+                entry.get("anthropic_max_tokens"),
+                entry.get("gemini_max_output_tokens")):
         if isinstance(cap, int) and not isinstance(cap, bool) and cap > 0:
             return cap
     return None

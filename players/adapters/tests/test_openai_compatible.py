@@ -102,7 +102,8 @@ def test_prompt_request_and_json_recovery(prompt_file, monkeypatch):
     assert captured["body"]["model"] == "nvidia/nemotron-nano-9b-v2"
     assert captured["body"]["stream"] is False
     assert "TASK" in captured["body"]["messages"][0]["content"]
-    assert captured["timeout"] == 15
+    # (connect, read); connect is capped at CONNECT_TIMEOUT_S (30) and never exceeds the clock.
+    assert captured["timeout"] == (15, 15)
     assert adapter.resolved_tool_version() == "nvidia/nemotron-nano-9b-v2"
 
 
@@ -665,3 +666,53 @@ def test_gateway_entry_is_recorded_as_served_by_within_the_record_schema(_prepar
     allowed = set(schema["properties"]["response_meta"]["properties"])
     assert schema["properties"]["response_meta"]["additionalProperties"] is False
     assert set(meta) <= allowed, set(meta) - allowed
+
+
+# d-9f599b (2026-11-15): Cohere's compatibility API copies the reasoning text into
+# `content` when a reply stops at the output ceiling, so `content` is the model's
+# thinking, not its answer. The lenient JSON reader then found a draft inside that
+# thinking and Command A+ pdfp-00-s0 scored 1.0 having never answered.
+_DRAFT_THINKING = 'Let me draft: {"deviations": []} ... but wait, the sample changed'
+
+
+@pytest.mark.parametrize("field", ["reasoning_content", "reasoning"])
+@pytest.mark.parametrize("finish", ["length", "stop"])
+def test_content_that_echoes_the_reasoning_is_not_an_answer(_prepared, monkeypatch, field, finish):
+    body = {"choices": [{"finish_reason": finish,
+                         "message": {"content": _DRAFT_THINKING, field: _DRAFT_THINKING}}]}
+    monkeypatch.setattr(oc.requests, "post", lambda url, **kw: _FakeResp(200, body))
+    with pytest.raises(RuntimeError, match="reasoning"):
+        _prepared.play_task({"input": {"text": "hi"}}, timeout_s=30)
+    # The truncation stays visible so `retry-failed --include-truncated` finds it.
+    assert (_prepared.last_response_meta() or {}).get("finish_reason") == finish
+
+
+def test_a_truncated_answer_distinct_from_the_reasoning_is_still_read(_prepared, monkeypatch):
+    # A partial ANSWER cut at the ceiling is an honest result (framework/ceilings.py);
+    # only content that IS the reasoning is refused.
+    body = {"choices": [{"finish_reason": "length",
+                         "message": {"content": '{"ok": true}', "reasoning_content": _DRAFT_THINKING}}]}
+    monkeypatch.setattr(oc.requests, "post", lambda url, **kw: _FakeResp(200, body))
+    assert _prepared.play_task({"input": {"text": "hi"}}, timeout_s=30) == {"ok": True}
+# --- temperature can be left to the provider (2026-11-12) -----------------------------
+# Mistral refuses temperature 0 for mistral-large-4 (HTTP 400, code 3054), so a player that
+# measures "SciMeto with temperature left to the gateway" must send NO temperature key, not 0.
+def _captured_body(prompt_file, monkeypatch, **kw):
+    monkeypatch.setenv("FREE_BASE_URL", "https://api.invalid/v1")
+    monkeypatch.setenv("FREE_API_KEY", "secret")
+    captured = {}
+    class FakeResponse:
+        def raise_for_status(self):
+            pass
+        def json(self):
+            return {"choices": [{"message": {"content": "{\"ok\": true}"}}]}
+    def fake_post(url, headers=None, json=None, timeout=None):
+        captured.update(body=json)
+        return FakeResponse()
+    monkeypatch.setattr("players.adapters.openai_compatible.requests.post", fake_post)
+    _adapter(prompt_file, **kw).play_task({"input": {"text": "TASK"}}, timeout_s=15)
+    return captured["body"]
+def test_a_null_temperature_is_not_sent(prompt_file, monkeypatch):
+    assert "temperature" not in _captured_body(prompt_file, monkeypatch, openai_temperature=None)
+def test_the_default_temperature_is_still_zero(prompt_file, monkeypatch):
+    assert _captured_body(prompt_file, monkeypatch)["temperature"] == 0.0

@@ -12,6 +12,7 @@ import hashlib
 import json
 import logging
 import os
+import re
 import time
 from pathlib import Path
 
@@ -51,6 +52,33 @@ _DEFAULT_MAX_TOKENS = 32000
 #: has a dedicated field guarded by `openai_available_models_env`; `messages` is
 #: the arena task itself.
 _RESERVED_BODY_KEYS = frozenset({"model", "messages"})
+
+
+#: Seconds to establish the connection (to the provider or its egress proxy). Separate from the
+#: read timeout so a dead route fails fast instead of consuming the whole task clock.
+CONNECT_TIMEOUT_S = 30
+
+
+def _never_reached_provider(exc: BaseException) -> bool:
+    """True only when the failure provably happened before the request could be written.
+
+    NOT the exception class alone: urllib3 labels an error ProxyError whenever the connection's
+    `has_connected_to_proxy` is False, and http.client CLOSES the connection (resetting that flag)
+    when the server drops it before a reply - i.e. AFTER the request was sent. So the underlying
+    cause decides: a TCP connect failure or connect timeout (to the provider or the proxy), or the
+    proxy refusing the CONNECT tunnel ("Tunnel connection failed", 2026-11-13). The request is
+    written only after the tunnel and TLS are up, so none of these can have been billed."""
+    from urllib3.exceptions import ConnectTimeoutError  # NewConnectionError subclasses it
+    if isinstance(exc, requests.exceptions.ConnectTimeout) and not isinstance(
+            exc, requests.exceptions.ProxyError):
+        return True
+    if not isinstance(exc, requests.exceptions.ProxyError):
+        return False
+    reason = getattr(exc.args[0], "reason", None) if exc.args else None
+    orig = getattr(reason, "original_error", None)
+    if isinstance(orig, ConnectTimeoutError):
+        return True
+    return isinstance(orig, OSError) and str(orig).startswith("Tunnel connection failed")
 
 
 def _retry_delay(attempt: int, response: requests.Response | None) -> float:
@@ -285,6 +313,26 @@ def _usage_from_response(response: requests.Response) -> dict | None:
     return out or None
 
 
+def _content_echoes_reasoning(raw: object, content: object) -> bool:
+    """True when `content` is the model's reasoning text rather than an answer.
+
+    Measured 2026-11-15 (Command A+, pdfp-00-s0): on finish_reason "length" Cohere's
+    compatibility API returns `content` identical to `reasoning_content`, and the
+    lenient JSON reader scored 1.0 from a draft inside that thinking. Providers name
+    the field `reasoning_content` (Cohere, DeepSeek) or `reasoning` (OpenRouter, vLLM).
+    """
+    if not isinstance(content, str) or not content.strip() or not isinstance(raw, dict):
+        return False
+    try:
+        message = raw["choices"][0]["message"]
+    except (KeyError, IndexError, TypeError):
+        return False
+    if not isinstance(message, dict):
+        return False
+    return any(isinstance(message.get(k), str) and message[k].strip() == content.strip()
+               for k in ("reasoning_content", "reasoning"))
+
+
 def _chat_content_from_response(response: requests.Response, player_id: str) -> str:
     try:
         body = response.json()
@@ -336,6 +384,60 @@ def _pdf_to_text(document_bytes_b64: str, timeout_s: int) -> str:
     return text
 
 
+def _paged_text(text: str) -> tuple[str, int]:
+    """pdftotext text with an explicit marker before each page; returns (text, pages).
+
+    pdftotext ends every page with a form feed (U+000C). A model cannot be asked
+    for a page number it has no way to count, so a prompt that wants pages uses
+    {{INPUT_TEXT_PAGED}}, which puts "=== Page N ===" in front of page N. Plain
+    {{INPUT_TEXT}} is left exactly as before (the existing -via-pdftotext boards).
+    """
+    pages = text.split("\f")
+    if len(pages) > 1 and not pages[-1].strip():
+        pages = pages[:-1]
+    return "\n".join(f"=== Page {i} ===\n{pg}" for i, pg in enumerate(pages, 1)), len(pages)
+
+
+_PLACEHOLDER_RE = re.compile(r"\{\{(INPUT_TEXT|INPUT_TEXT_PAGED|N_PAGES)\}\}")
+
+
+def _fill_template(template: str, input_str: str) -> str:
+    """Fill {{INPUT_TEXT}}, {{INPUT_TEXT_PAGED}} and {{N_PAGES}} in ONE pass over the
+    template, so a placeholder-shaped string inside the paper is never substituted.
+    A template may carry the document once: both text slots would send it twice."""
+    names = set(_PLACEHOLDER_RE.findall(template))
+    if {"INPUT_TEXT", "INPUT_TEXT_PAGED"} <= names:
+        raise RuntimeError("prompt template has both {{INPUT_TEXT}} and {{INPUT_TEXT_PAGED}}; "
+                           "the document would be sent twice")
+    paged = n_pages = None
+    if names & {"INPUT_TEXT_PAGED", "N_PAGES"}:
+        paged, n_pages = _paged_text(input_str)
+
+    def sub(m: "re.Match[str]") -> str:
+        name = m.group(1)
+        if name == "INPUT_TEXT":
+            return input_str
+        if name == "INPUT_TEXT_PAGED":
+            return paged
+        return str(n_pages)
+
+    return _PLACEHOLDER_RE.sub(sub, template)
+
+
+def request_body_record(body: dict, extra_headers: dict | None = None) -> dict:
+    """The settings put on the wire, as the runner's call_config reads them: the request body
+    minus the messages (kept as their sha256) plus any extra headers. Every adapter that sends
+    its own request must record it through this one function (2026-11-15: PowerReviewFreeAdapter
+    did not, and the runner refused its records for lacking call_config_sha256)."""
+    record = {k: v for k, v in body.items() if k != "messages"}
+    record["messages_sha256"] = hashlib.sha256(json.dumps(
+        body["messages"], ensure_ascii=False, sort_keys=True, separators=(",", ":")
+    ).encode("utf-8")).hexdigest()
+    if extra_headers:
+        record["request_headers"] = dict(sorted(extra_headers.items()))
+    return record
+
+
 class OpenAIChatCompletionsAdapter(PlayerAdapter):
     """Play a task through a named OpenAI-compatible chat-completions model."""
 
@@ -348,13 +450,14 @@ class OpenAIChatCompletionsAdapter(PlayerAdapter):
         openai_api_key_env: str,
         openai_available_models_env: str | None = None,
         openai_chat_path: str = "/chat/completions",
-        openai_temperature: float = 0.0,
+        openai_temperature: float | None = 0.0,
         openai_extra_body: dict | None = None,
         allow_rotating_model: bool = False,
         openai_extra_headers: dict | None = None,
         openai_require_served_model: bool = False,
         document_to_text: str | None = None,
         prompt_format: str = "replace",
+        openai_output_coercer: str | None = None,
         image_input: bool = False,
         **kwargs,
     ):
@@ -383,6 +486,19 @@ class OpenAIChatCompletionsAdapter(PlayerAdapter):
         if document_to_text not in (None, "pdftotext"):
             raise ValueError(f"unknown document_to_text {document_to_text!r}")
         self.document_to_text = document_to_text
+        #: "module:function" that turns the reply TEXT into the arena's output
+        #: shape, the same hook AnthropicApiAdapter has (`anthropic_output_coercer`).
+        #: The PDF arenas' Claude players use one; without it a chat-API player on
+        #: the same arena is held to a stricter parser than its comparison player.
+        #: Resolved here, at construction, so a bad path fails before any call.
+        self.openai_output_coercer = openai_output_coercer
+        self._coerce = None
+        if openai_output_coercer:
+            import importlib
+            mod_name, _, fn = openai_output_coercer.partition(":")
+            if not mod_name or not fn:
+                raise ValueError(f"openai_output_coercer must be 'module:function', got {openai_output_coercer!r}")
+            self._coerce = getattr(importlib.import_module(mod_name), fn)
         self.openai_model = openai_model.strip()
         self.prompt_template_path = Path(prompt_template_path)
         self.openai_base_url_env = openai_base_url_env
@@ -426,6 +542,13 @@ class OpenAIChatCompletionsAdapter(PlayerAdapter):
         self._last_request_max_tokens: int | None = None
         self._last_request_body: dict | None = None
         self._last_raw_response: object | None = None
+        # Did the last play_task reach the provider? (consult 2026-11-13, debt d-e66550)
+        self._responses_received = 0
+        self._presend_failure = False
+        self._ambiguous_attempt = False
+        # Set only by THIS class's play_task: a subclass that overrides play_task without
+        # maintaining the flags above must read "unknown", never "not sent" (round 6, F1).
+        self._sent_tracked = False
 
     def prepare(self) -> None:
         if not self.openai_model:
@@ -499,6 +622,10 @@ class OpenAIChatCompletionsAdapter(PlayerAdapter):
         self._last_request_max_tokens = None
         self._last_request_body = None
         self._last_raw_response = None
+        self._responses_received = 0
+        self._presend_failure = False
+        self._ambiguous_attempt = False
+        self._sent_tracked = True
 
         payload = envelope["input"]
         if self.prompt_format == "str.format":
@@ -517,7 +644,7 @@ class OpenAIChatCompletionsAdapter(PlayerAdapter):
             # the committed (LF) prompt, or the prompt hash names another prompt.
             prompt = self._template.replace(chr(13) + chr(10), chr(10)).format(**payload["prompt_fields"])
         else:
-            prompt = self._template.replace("{{INPUT_TEXT}}", input_str)
+            prompt = _fill_template(self._template, input_str)
         if self.image_input:
             from players.adapters._image_input import data_url, envelope_image
             img, mime = envelope_image(envelope)
@@ -540,6 +667,10 @@ class OpenAIChatCompletionsAdapter(PlayerAdapter):
                 "max_tokens": _DEFAULT_MAX_TOKENS,
                 "messages": [{"role": "user", "content": content}],
             }
+            if self.openai_temperature is None:
+                # Left to the provider/gateway default: some models refuse temperature 0
+                # (mistral-large-4, HTTP 400 3054). The call_config then records it as absent.
+                del body["temperature"]
             if self.openai_extra_body:
                 body.update(self.openai_extra_body)
             # THE CEILING WE ACTUALLY SENT, read off the finished body rather than
@@ -559,26 +690,37 @@ class OpenAIChatCompletionsAdapter(PlayerAdapter):
             # YAML: `max_tokens: true` would otherwise be recorded as the ceiling 1.
             self._last_request_max_tokens = (
                 cap if isinstance(cap, int) and not isinstance(cap, bool) else None)
-            self._last_request_body = {k: v for k, v in body.items() if k != "messages"}
+            self._last_request_body = request_body_record(body, self.openai_extra_headers)
             if self.image_input:
                 # Constant per player (the image itself is covered by messages_sha256), so the
                 # call_config stays one per player rather than one per figure.
                 self._last_request_body["image_input"] = "image_url-base64-data-url"
-            self._last_request_body["messages_sha256"] = hashlib.sha256(json.dumps(
-                body["messages"], ensure_ascii=False, sort_keys=True, separators=(",", ":")
-            ).encode("utf-8")).hexdigest()
-            if self.openai_extra_headers:
-                self._last_request_body["request_headers"] = dict(sorted(self.openai_extra_headers.items()))
-            response = requests.post(
-                self._url,
-                headers={
-                    **self.openai_extra_headers,
-                    "Authorization": f"Bearer {self._key}",
-                    "Content-Type": "application/json",
-                },
-                json=body,
-                timeout=timeout_s,
-            )
+            try:
+                response = requests.post(
+                    self._url,
+                    headers={
+                        **self.openai_extra_headers,
+                        "Authorization": f"Bearer {self._key}",
+                        "Content-Type": "application/json",
+                    },
+                    json=body,
+                    # (connect, read): a dead route or egress proxy fails in CONNECT_TIMEOUT_S,
+                    # not after the whole read budget (2026-11-13: 10-18 min per failed task).
+                    timeout=(min(CONNECT_TIMEOUT_S, timeout_s), timeout_s),
+                )
+            except BaseException as exc:
+                # Only a cause that proves no byte of this attempt reached the provider counts
+                # as "not sent" (see `_never_reached_provider`). Any other failure (read
+                # timeout, dropped connection, anything unexpected) marks the task ambiguous
+                # for good: a later attempt refused at the tunnel cannot un-send an earlier
+                # one (round 6, F4). Earlier attempts that got an HTTP response DID reach it;
+                # `last_request_sent` checks `_responses_received` first.
+                if _never_reached_provider(exc):
+                    self._presend_failure = True
+                else:
+                    self._ambiguous_attempt = True
+                raise
+            self._responses_received += 1
             # getattr, not attribute access: a response object without a status
             # must fall through to the original non-retrying path rather than
             # raising here. Retry logic must never break a request that used to work.
@@ -653,6 +795,24 @@ class OpenAIChatCompletionsAdapter(PlayerAdapter):
                     f"{self.player_id}: asked for {self.openai_model!r} but the response names "
                     f"{served!r}; refusing to score another model's answer under this player")
         content = _chat_content_from_response(response, self.player_id)
+        if _content_echoes_reasoning(self._last_raw_response, content):
+            raise RuntimeError(
+                f"{self.player_id}: the reply's content is a copy of its reasoning text "
+                "(Cohere does this when a reply stops at the output ceiling); no answer "
+                "was given, so nothing is scored (d-9f599b)")
+        if self._coerce:
+            # A converter is permissive by design, so it must never see a reply that
+            # stopped at the output ceiling: part of an answer would be scored as the
+            # whole one, i.e. OUR max_tokens published as the model's skill (round 16).
+            if (self._last_meta or {}).get("finish_reason") == "length":
+                raise RuntimeError(
+                    f"{self.player_id}: the reply stopped at the output ceiling "
+                    f"(finish_reason=length, max_tokens={self._last_request_max_tokens}); "
+                    "a partial answer is not scored")
+            if not isinstance(content, str):
+                raise RuntimeError(f"{self.player_id}: the reply has no text content "
+                                   f"({type(content).__name__}); nothing to score")
+            return self._coerce(content)
         return _extract_json_value(content)
 
     def last_usage(self) -> dict | None:
@@ -667,6 +827,22 @@ class OpenAIChatCompletionsAdapter(PlayerAdapter):
 
     def last_request_body(self) -> dict | None:
         return self._last_request_body
+
+    def last_request_sent(self) -> bool | None:
+        """True / False / None (unknown): did the last play_task put a request on the wire?
+
+        False only when nothing could have reached the provider: no body was built, or every
+        attempt failed to connect (proxy or connect timeout) before any response. A read
+        timeout or a dropped connection after connecting is None: it may have been billed."""
+        if not self._sent_tracked:
+            return None
+        if self._last_request_body is None:
+            return False
+        if self._responses_received > 0:
+            return True
+        if self._ambiguous_attempt:
+            return None
+        return False if self._presend_failure else None
 
     def last_raw_response(self) -> object | None:
         return self._last_raw_response

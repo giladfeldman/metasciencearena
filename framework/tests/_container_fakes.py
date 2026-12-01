@@ -1,7 +1,7 @@
 """Run the containerised-adapter path without Docker, for tests.
 
-Only the three Docker touch points are replaced: building/inspecting images,
-starting the egress proxy, and `docker run`. The `docker run` replacement calls
+Only the Docker touch points are replaced: building/inspecting images,
+starting and probing the egress proxy, and `docker run`. The `docker run` replacement calls
 the SAME entrypoint the image runs (framework.container_play.main) on the SAME
 job file, so serialisation of the entry and envelope, the result contract and
 the host-side ContainerizedAdapter are all exercised. What it cannot show is
@@ -28,7 +28,9 @@ def in_process_runner(monkeypatch):
 
     calls: list[dict] = []
 
-    def fake_run(entry, envelope, timeout_s, runner, host):
+    def fake_run(entry, envelope, timeout_s, runner, host, state=None):
+        if state is not None:
+            state["launched"] = True
         work = Path(tempfile.mkdtemp(prefix="sa-job-test-"))
         try:
             job = work / "job.json"
@@ -45,5 +47,6 @@ def in_process_runner(monkeypatch):
     monkeypatch.setattr(container, "ensure_image", lambda: dict(FAKE_RUNNER))
     monkeypatch.setattr(container, "ensure_egress_image", lambda: dict(FAKE_EGRESS))
     monkeypatch.setattr(container, "ensure_proxy", lambda host: "sa-egress-test")
+    monkeypatch.setattr(container, "probe_egress", lambda host, runner: None)
     monkeypatch.setattr(container, "run_in_container", fake_run)
     return calls

@@ -28,6 +28,8 @@ import json
 import os
 import shutil
 import subprocess
+import sys
+import uuid
 import tempfile
 import time
 from pathlib import Path
@@ -244,6 +246,41 @@ def ensure_proxy(host: str) -> str:
     return name
 
 
+#: The probe: one keyless HTTPS GET to the provider's root through the proxy, from the runner
+#: image on the internal network, exactly the path a task takes. Any HTTP status proves the
+#: route; it sends no API key and calls no model, so it cannot be billed.
+EGRESS_PROBE_TIMEOUT_S = 20
+_PROBE_CODE = "\n".join([
+    "import sys, requests",
+    "try:",
+    "    r = requests.get('https://' + sys.argv[1] + '/', timeout=(%d, %d), allow_redirects=False)",
+    "    print('HTTP', r.status_code)",
+    "except Exception as e:",
+    "    print(type(e).__name__, str(e)[:300]); sys.exit(3)",
+]) % (EGRESS_PROBE_TIMEOUT_S, EGRESS_PROBE_TIMEOUT_S)
+
+
+def probe_egress(host: str, runner: dict) -> None:
+    """Raise RunnerUnavailable unless a task container can reach ``host`` through its proxy.
+
+    Run before a player's first task and again after any task that failed to connect, so a
+    dead proxy or a failing Docker stops the run instead of failing every task for minutes
+    (2026-11-13: ProxyError tasks of 10-18 min each, then Docker Desktop crashed; d-7c8e12)."""
+    proxy = ensure_proxy(host)
+    args = ["run", "--rm", "--name", f"sa-probe-{uuid.uuid4().hex[:12]}", "--network", INTERNAL_NETWORK,
+            "--read-only", "--tmpfs", "/tmp", "--cap-drop", "ALL", "--security-opt", "no-new-privileges",
+            "-e", f"HTTPS_PROXY=http://{proxy}:8888", "-e", f"HTTP_PROXY=http://{proxy}:8888",
+            "--entrypoint", "python", runner["image"], "-I", "-c", _PROBE_CODE, host]
+    try:
+        cp = _docker(*args, check=False, timeout=EGRESS_PROBE_TIMEOUT_S * 2 + CONTAINER_STARTUP_SLACK_S)
+    except subprocess.TimeoutExpired:
+        raise RunnerUnavailable(f"egress probe to {host} via {proxy} timed out; is Docker healthy?")
+    out = (cp.stdout or "").strip()
+    if cp.returncode != 0 or not out.startswith("HTTP "):
+        raise RunnerUnavailable(f"egress probe to {host} via {proxy} failed (exit {cp.returncode}): "
+                                f"{(out or cp.stderr or '')[-400:]}")
+
+
 def api_key_env(entry: dict) -> str | None:
     return entry.get("gemini_api_key_env") or entry.get("openai_api_key_env") or (
         "GEMINI_API_KEY" if adapter_class_of(entry) == "GeminiGenerateContentAdapter" else None)
@@ -265,7 +302,20 @@ def host_env(entry: dict, generator_fingerprint: str | None) -> dict:
 
 
 # ------------------------------------------------------------------ the call
-def run_in_container(entry: dict, envelope: dict, timeout_s: int, runner: dict, host: str) -> dict:
+#: The in-container adapter may make ADAPTER_MAX_ATTEMPTS requests of up to timeout_s each plus
+#: ADAPTER_MAX_BACKOFF_S of sleeps; the host must wait at least that long (pinned to
+#: players/adapters/openai_compatible by a test).
+ADAPTER_MAX_ATTEMPTS = 4
+ADAPTER_MAX_BACKOFF_S = 30
+CONTAINER_STARTUP_SLACK_S = 120
+
+
+def host_timeout_s(timeout_s: int) -> int:
+    return ADAPTER_MAX_ATTEMPTS * int(timeout_s) + ADAPTER_MAX_BACKOFF_S + CONTAINER_STARTUP_SLACK_S
+
+
+def run_in_container(entry: dict, envelope: dict, timeout_s: int, runner: dict, host: str,
+                     state: dict | None = None) -> dict:
     """Play one task in a fresh container; return the container's result dict.
 
     The job is written to the SYSTEM temp directory (outside every project:
@@ -279,7 +329,8 @@ def run_in_container(entry: dict, envelope: dict, timeout_s: int, runner: dict, 
         (work / "out").mkdir()
         (work / "in" / "job.json").write_text(json.dumps(
             {"entry": entry, "envelope": envelope, "timeout_s": timeout_s}, ensure_ascii=False), encoding="utf-8")
-        args = ["run", "--rm", "--network", INTERNAL_NETWORK,
+        name = f"sa-job-{uuid.uuid4().hex[:12]}"
+        args = ["run", "--rm", "--name", name, "--network", INTERNAL_NETWORK,
                 "--memory", RESOURCES["memory"], "--cpus", RESOURCES["cpus"], "--pids-limit", str(RESOURCES["pids_limit"]),
                 "--read-only", "--tmpfs", "/tmp", "--user", RESOURCES["user"], "--cap-drop", "ALL",
                 "--security-opt", "no-new-privileges",
@@ -297,7 +348,18 @@ def run_in_container(entry: dict, envelope: dict, timeout_s: int, runner: dict, 
             if var and os.environ.get(var):
                 args += ["-e", var]
         args += [runner["image"], "/job/job.json", "/out/result.json"]
-        cp = _docker(*args, check=False, timeout=timeout_s + 120)
+        if state is not None:
+            state["launched"] = True  # from here on the task container may send the request
+        try:
+            cp = _docker(*args, check=False, timeout=host_timeout_s(timeout_s))
+        except subprocess.TimeoutExpired:
+            # Killing only the docker CLI client would leave the container running and possibly
+            # still billing; it is named so it can be stopped (consult 2026-11-12 round 2, finding 9).
+            kp = _docker("kill", name, check=False, timeout=60)
+            if kp.returncode != 0:
+                print(f"[container] WARNING: docker kill {name} failed (exit {kp.returncode}): "
+                      f"{(kp.stderr or kp.stdout)[-300:]}; stop it by hand", file=sys.stderr, flush=True)
+            raise RuntimeError(f"RunnerContainerTimeout: {name} exceeded {host_timeout_s(timeout_s)}s and was killed")
         res_path = work / "out" / "result.json"
         if not res_path.exists():
             return {"output": None, "error": f"RunnerContainerFailed: exit {cp.returncode}: "
@@ -305,6 +367,12 @@ def run_in_container(entry: dict, envelope: dict, timeout_s: int, runner: dict, 
         return json.loads(res_path.read_text(encoding="utf-8"))
     finally:
         shutil.rmtree(work, ignore_errors=True)
+
+
+# Provider hosts whose egress route must be re-probed before ANY player's next task on them.
+# Shared across adapter instances: players on one host share one relay, so player A's failure
+# must stop player B from playing through a broken relay too (round 6, F3).
+_ROUTE_SUSPECT: set[str] = set()
 
 
 class ContainerizedAdapter:
@@ -317,16 +385,38 @@ class ContainerizedAdapter:
         self.host = provider_host(entry)
         self._res: dict = {}
         self.containment_argv = None
+        self._probe_due = True
 
     def prepare(self) -> None:
         ensure_proxy(self.host)
+        probe_egress(self.host, self.runner)
+        self._probe_due = False
+        _ROUTE_SUSPECT.discard(self.host)
 
     def play_task(self, envelope: dict, *, timeout_s: int):
         # Cleared FIRST: if the call raises, the runner must read no telemetry rather
         # than the previous task's, which it would store under this task's run_id
         # (Sol, consult 2026-10-19; test_stale_raw_response.py).
         self._res = {}
-        self._res = run_in_container(self.entry, envelope, timeout_s, self.runner, self.host)
+        state: dict = {}
+        try:
+            if self._probe_due or self.host in _ROUTE_SUSPECT:
+                probe_egress(self.host, self.runner)
+                self._probe_due = False
+                _ROUTE_SUSPECT.discard(self.host)
+            self._res = run_in_container(self.entry, envelope, timeout_s, self.runner, self.host, state)
+        except BaseException:
+            _ROUTE_SUSPECT.add(self.host)  # infrastructure failure: re-check the route first
+            if not state.get("launched"):
+                # Failed before the task container existed: nothing can have been sent.
+                self._res = {"request_sent": False}
+            raise
+        if self._res.get("error") or self._res.get("request_sent") is False:
+            # Any failed task (unsent, unknown outcome, container error) re-checks the shared
+            # route before the next task on this host (round 6, F3). One ~20 s probe per failed
+            # task; a task that returned without error costs nothing (adapters that do not
+            # report request_sent are not probed on every success).
+            _ROUTE_SUSPECT.add(self.host)
         if self._res.get("error"):
             raise RuntimeError(self._res["error"])
         return self._res.get("output")
@@ -343,6 +433,15 @@ class ContainerizedAdapter:
 
     def last_request_body(self):
         return self._res.get("request_body")
+
+    def last_request_sent(self):
+        """None when the container wrote no result (crash, host timeout): unknown, not "no"."""
+        if "request_sent" in self._res:
+            v = self._res["request_sent"]
+            return v if isinstance(v, bool) else None
+        if "request_body" not in self._res:
+            return None
+        return self._res.get("request_body") is not None
 
     def last_raw_response(self):
         return self._res.get("raw_response")

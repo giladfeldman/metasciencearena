@@ -75,6 +75,23 @@
   quarantine:
     since: '2026-11-07'
     reason: new player version under the recovery regime; awaiting blinded audit
+- player_id: escimate-0-7-25
+  player_type: platform
+  maintainer_coi: true
+  player_version: 0.7.25
+  instrument: escimate-0-7-25
+  supersedes: escimate-0-7-21
+  adapter_class: HttpAdapter
+  endpoint: http://127.0.0.1:9422/api/v1/process-text
+  start_command:
+  - cmd
+  - /c
+  - ${ESCIMATE_APP_DIR}/start_app.bat
+  confidence_strategy: implicit-1.0
+  deterministic: true
+  quarantine:
+    since: '2026-11-30'
+    reason: new player version under the recovery regime; awaiting blinded audit
 - player_id: codex-5-5
   cli_effort: high
   player_type: ai-model
@@ -225,6 +242,56 @@
   quarantine:
     since: '2026-10-31'
     reason: 'new player under the recovery regime; awaiting blinded audit. RegCheck 50c8017 with two substitutions: its retrieval embeddings are NVIDIA NIM nemotron-3-embed-1b, not RegCheck''s default OpenAI text-embedding-3-large, and its chat model is gpt-6-luna through the Codex CLI (ChatGPT subscription); RegCheck does not code disclosure (shown n/a)'
+- player_id: regcheck-50c8017-codex-gpt-6-luna-nim35
+  cli_effort: medium
+  player_type: tool
+  player_version: regcheck-50c8017-openai-via-codex-shim-gpt-6-luna-nim-nemotron-3.5-embed-1b-query-arena-defs
+  instrument: regcheck-50c8017-codex-gpt-6-luna-nim35
+  adapter_class: RegcheckShimAdapter
+  regcheck_commit: 50c8017
+  regcheck_client: openai
+  regcheck_model: gpt-6-luna
+  regcheck_embeddings: nvidia-nim-3.5
+  confidence_strategy: native
+  deterministic: false
+  best_effort: true
+  quarantine:
+    since: '2026-11-27'
+    reason: 'ablation control (d-420574), not a board row: the RegCheck-Luna setup on nemotron-3.5-embed-1b embeddings, a new baseline because the published row''s embeddings model was retired (d-c4f975)'
+- player_id: regcheck-50c8017-codex-gpt-6-luna-psych-preset
+  cli_effort: medium
+  player_type: tool
+  player_version: regcheck-50c8017-openai-via-codex-shim-gpt-6-luna-nim-nemotron-3.5-embed-1b-query-psychology-preset
+  instrument: regcheck-50c8017-codex-gpt-6-luna-psych-preset
+  adapter_class: RegcheckShimAdapter
+  regcheck_commit: 50c8017
+  regcheck_client: openai
+  regcheck_model: gpt-6-luna
+  regcheck_embeddings: nvidia-nim-3.5
+  regcheck_dimension_set: psychology
+  confidence_strategy: native
+  deterministic: false
+  best_effort: true
+  quarantine:
+    since: '2026-11-27'
+    reason: 'ablation (d-420574), not a board row: RegCheck-Luna with RegCheck''s own psychology dimension preset instead of the arena definitions'
+- player_id: regcheck-50c8017-codex-gpt-6-luna-kw-borrowed
+  cli_effort: medium
+  player_type: tool
+  player_version: regcheck-50c8017-openai-via-codex-shim-gpt-6-luna-nim-nemotron-3.5-embed-1b-query-arena-defs-kw-borrowed
+  instrument: regcheck-50c8017-codex-gpt-6-luna-kw-borrowed
+  adapter_class: RegcheckShimAdapter
+  regcheck_commit: 50c8017
+  regcheck_client: openai
+  regcheck_model: gpt-6-luna
+  regcheck_embeddings: nvidia-nim-3.5
+  regcheck_keywords: borrowed
+  confidence_strategy: native
+  deterministic: false
+  best_effort: true
+  quarantine:
+    since: '2026-11-27'
+    reason: 'ablation (d-420574), not a board row: RegCheck-Luna plus keywords borrowed from RegCheck''s presets for the dimensions its name index misses'
 - player_id: claude-haiku-4-5-prereg
   cli_effort: not-applicable
   cli_effort_reason: Claude Code 2.1.316 sends no effort for this model even when asked (measured 2026-11-01); recovered transcripts 2.1.238-2.1.285 show none either
@@ -4465,6 +4532,9 @@
   deterministic: false
 - player_id: cohere-command-r7b-via-pdftotext-references
   player_type: ai-model
+  quarantine:
+    since: '2026-11-18'
+    reason: new player under the recovery regime; awaiting blinded audit
   player_version: cohere/command-r7b-12-2024
   instrument: cohere-command-r7b-12-2024
   adapter_class: OpenAIChatCompletionsAdapter
@@ -4474,6 +4544,7 @@
   openai_available_models_env: COHERE_MODELS
   document_to_text: pdftotext
   prompt_template_path: players/prompts/pdf_reference_parsing_text.txt
+  openai_output_coercer: players.adapters.llm_pdf_references:_coerce_references
   openai_extra_body:
     max_tokens: 4096
   confidence_strategy: native
@@ -4481,6 +4552,9 @@
   best_effort: true
 - player_id: cohere-command-a-via-pdftotext-references
   player_type: ai-model
+  quarantine:
+    since: '2026-11-18'
+    reason: new player under the recovery regime; awaiting blinded audit
   player_version: cohere/command-a-03-2025
   instrument: cohere-command-a-03-2025
   adapter_class: OpenAIChatCompletionsAdapter
@@ -4490,6 +4564,7 @@
   openai_available_models_env: COHERE_MODELS
   document_to_text: pdftotext
   prompt_template_path: players/prompts/pdf_reference_parsing_text.txt
+  openai_output_coercer: players.adapters.llm_pdf_references:_coerce_references
   openai_extra_body:
     max_tokens: 8192
   confidence_strategy: native
@@ -4569,6 +4644,9 @@
   deterministic: false
 - player_id: cohere-command-r7b-via-pdftotext-citations
   player_type: ai-model
+  quarantine:
+    since: '2026-11-18'
+    reason: new player under the recovery regime; awaiting blinded audit
   player_version: cohere/command-r7b-12-2024
   instrument: cohere-command-r7b-12-2024
   adapter_class: OpenAIChatCompletionsAdapter
@@ -4578,6 +4656,7 @@
   openai_available_models_env: COHERE_MODELS
   document_to_text: pdftotext
   prompt_template_path: players/prompts/pdf_citation_matching_text.txt
+  openai_output_coercer: players.adapters.llm_pdf_citations:_coerce_citations
   openai_extra_body:
     max_tokens: 4096
   confidence_strategy: native
@@ -4585,6 +4664,9 @@
   best_effort: true
 - player_id: cohere-command-a-via-pdftotext-citations
   player_type: ai-model
+  quarantine:
+    since: '2026-11-18'
+    reason: new player under the recovery regime; awaiting blinded audit
   player_version: cohere/command-a-03-2025
   instrument: cohere-command-a-03-2025
   adapter_class: OpenAIChatCompletionsAdapter
@@ -4594,6 +4676,7 @@
   openai_available_models_env: COHERE_MODELS
   document_to_text: pdftotext
   prompt_template_path: players/prompts/pdf_citation_matching_text.txt
+  openai_output_coercer: players.adapters.llm_pdf_citations:_coerce_citations
   openai_extra_body:
     max_tokens: 8192
   confidence_strategy: native
@@ -11609,6 +11692,1694 @@
   quarantine:
     since: '2026-11-07'
     reason: new player of i4r-repro-audit-real-svoboda-v1 (I4R pilot board, one paper; published 2026-11-08 as provisional)
+- player_id: cohere-command-a-plus-esconvert
+  player_type: ai-model
+  quarantine:
+    since: '2026-11-12'
+    reason: new player under the recovery regime; awaiting blinded audit
+  player_version: cohere/command-a-plus-05-2026
+  instrument: cohere-command-a-plus-05-2026
+  adapter_class: OpenAIChatCompletionsAdapter
+  openai_model: command-a-plus-05-2026
+  openai_base_url_env: COHERE_BASE_URL
+  openai_api_key_env: COHERE_API_KEY
+  openai_available_models_env: COHERE_MODELS
+  openai_extra_body:
+    max_tokens: 64000
+  prompt_template_path: players/prompts/effect_size_conversion.txt
+  confidence_strategy: native
+  deterministic: false
+  best_effort: true
+- player_id: cohere-command-a-reasoning-esconvert
+  player_type: ai-model
+  quarantine:
+    since: '2026-11-12'
+    reason: new player under the recovery regime; awaiting blinded audit
+  player_version: cohere/command-a-reasoning-08-2025
+  instrument: cohere-command-a-reasoning-08-2025
+  adapter_class: OpenAIChatCompletionsAdapter
+  openai_model: command-a-reasoning-08-2025
+  openai_base_url_env: COHERE_BASE_URL
+  openai_api_key_env: COHERE_API_KEY
+  openai_available_models_env: COHERE_MODELS
+  openai_extra_body:
+    max_tokens: 32768
+  prompt_template_path: players/prompts/effect_size_conversion.txt
+  confidence_strategy: native
+  deterministic: false
+  best_effort: true
+- player_id: cohere-aya-expanse-32b-esconvert
+  player_type: ai-model
+  quarantine:
+    since: '2026-11-12'
+    reason: new player under the recovery regime; awaiting blinded audit
+  player_version: cohere/c4ai-aya-expanse-32b
+  instrument: cohere-c4ai-aya-expanse-32b
+  adapter_class: OpenAIChatCompletionsAdapter
+  openai_model: c4ai-aya-expanse-32b
+  openai_base_url_env: COHERE_BASE_URL
+  openai_api_key_env: COHERE_API_KEY
+  openai_available_models_env: COHERE_MODELS
+  openai_extra_body:
+    max_tokens: 4096
+  prompt_template_path: players/prompts/effect_size_conversion.txt
+  confidence_strategy: native
+  deterministic: false
+  best_effort: true
+- player_id: cohere-command-a-plus-grim
+  player_type: ai-model
+  quarantine:
+    since: '2026-11-12'
+    reason: new player under the recovery regime; awaiting blinded audit
+  player_version: cohere/command-a-plus-05-2026
+  instrument: cohere-command-a-plus-05-2026
+  adapter_class: OpenAIChatCompletionsAdapter
+  openai_model: command-a-plus-05-2026
+  openai_base_url_env: COHERE_BASE_URL
+  openai_api_key_env: COHERE_API_KEY
+  openai_available_models_env: COHERE_MODELS
+  openai_extra_body:
+    max_tokens: 64000
+  prompt_template_path: players/prompts/grim_consistency.txt
+  confidence_strategy: native
+  deterministic: false
+  best_effort: true
+- player_id: cohere-command-a-reasoning-grim
+  player_type: ai-model
+  quarantine:
+    since: '2026-11-12'
+    reason: new player under the recovery regime; awaiting blinded audit
+  player_version: cohere/command-a-reasoning-08-2025
+  instrument: cohere-command-a-reasoning-08-2025
+  adapter_class: OpenAIChatCompletionsAdapter
+  openai_model: command-a-reasoning-08-2025
+  openai_base_url_env: COHERE_BASE_URL
+  openai_api_key_env: COHERE_API_KEY
+  openai_available_models_env: COHERE_MODELS
+  openai_extra_body:
+    max_tokens: 32768
+  prompt_template_path: players/prompts/grim_consistency.txt
+  confidence_strategy: native
+  deterministic: false
+  best_effort: true
+- player_id: cohere-aya-expanse-32b-grim
+  player_type: ai-model
+  quarantine:
+    since: '2026-11-12'
+    reason: new player under the recovery regime; awaiting blinded audit
+  player_version: cohere/c4ai-aya-expanse-32b
+  instrument: cohere-c4ai-aya-expanse-32b
+  adapter_class: OpenAIChatCompletionsAdapter
+  openai_model: c4ai-aya-expanse-32b
+  openai_base_url_env: COHERE_BASE_URL
+  openai_api_key_env: COHERE_API_KEY
+  openai_available_models_env: COHERE_MODELS
+  openai_extra_body:
+    max_tokens: 4096
+  prompt_template_path: players/prompts/grim_consistency.txt
+  confidence_strategy: native
+  deterministic: false
+  best_effort: true
+- player_id: cohere-command-a-plus-pcurve
+  player_type: ai-model
+  quarantine:
+    since: '2026-11-12'
+    reason: new player under the recovery regime; awaiting blinded audit
+  player_version: cohere/command-a-plus-05-2026
+  instrument: cohere-command-a-plus-05-2026
+  adapter_class: OpenAIChatCompletionsAdapter
+  openai_model: command-a-plus-05-2026
+  openai_base_url_env: COHERE_BASE_URL
+  openai_api_key_env: COHERE_API_KEY
+  openai_available_models_env: COHERE_MODELS
+  openai_extra_body:
+    max_tokens: 64000
+  prompt_template_path: players/prompts/pcurve_evidential.txt
+  confidence_strategy: native
+  deterministic: false
+  best_effort: true
+- player_id: cohere-command-a-reasoning-pcurve
+  player_type: ai-model
+  quarantine:
+    since: '2026-11-12'
+    reason: new player under the recovery regime; awaiting blinded audit
+  player_version: cohere/command-a-reasoning-08-2025
+  instrument: cohere-command-a-reasoning-08-2025
+  adapter_class: OpenAIChatCompletionsAdapter
+  openai_model: command-a-reasoning-08-2025
+  openai_base_url_env: COHERE_BASE_URL
+  openai_api_key_env: COHERE_API_KEY
+  openai_available_models_env: COHERE_MODELS
+  openai_extra_body:
+    max_tokens: 32768
+  prompt_template_path: players/prompts/pcurve_evidential.txt
+  confidence_strategy: native
+  deterministic: false
+  best_effort: true
+- player_id: cohere-aya-expanse-32b-pcurve
+  player_type: ai-model
+  quarantine:
+    since: '2026-11-12'
+    reason: new player under the recovery regime; awaiting blinded audit
+  player_version: cohere/c4ai-aya-expanse-32b
+  instrument: cohere-c4ai-aya-expanse-32b
+  adapter_class: OpenAIChatCompletionsAdapter
+  openai_model: c4ai-aya-expanse-32b
+  openai_base_url_env: COHERE_BASE_URL
+  openai_api_key_env: COHERE_API_KEY
+  openai_available_models_env: COHERE_MODELS
+  openai_extra_body:
+    max_tokens: 4096
+  prompt_template_path: players/prompts/pcurve_evidential.txt
+  confidence_strategy: native
+  deterministic: false
+  best_effort: true
+- player_id: cohere-command-a-plus-power
+  player_type: ai-model
+  quarantine:
+    since: '2026-11-12'
+    reason: new player under the recovery regime; awaiting blinded audit
+  player_version: cohere/command-a-plus-05-2026
+  instrument: cohere-command-a-plus-05-2026
+  adapter_class: OpenAIChatCompletionsAdapter
+  openai_model: command-a-plus-05-2026
+  openai_base_url_env: COHERE_BASE_URL
+  openai_api_key_env: COHERE_API_KEY
+  openai_available_models_env: COHERE_MODELS
+  openai_extra_body:
+    max_tokens: 64000
+  prompt_template_path: players/prompts/power_reporting.txt
+  confidence_strategy: native
+  deterministic: false
+  best_effort: true
+- player_id: cohere-command-a-reasoning-power
+  player_type: ai-model
+  quarantine:
+    since: '2026-11-12'
+    reason: new player under the recovery regime; awaiting blinded audit
+  player_version: cohere/command-a-reasoning-08-2025
+  instrument: cohere-command-a-reasoning-08-2025
+  adapter_class: OpenAIChatCompletionsAdapter
+  openai_model: command-a-reasoning-08-2025
+  openai_base_url_env: COHERE_BASE_URL
+  openai_api_key_env: COHERE_API_KEY
+  openai_available_models_env: COHERE_MODELS
+  openai_extra_body:
+    max_tokens: 32768
+  prompt_template_path: players/prompts/power_reporting.txt
+  confidence_strategy: native
+  deterministic: false
+  best_effort: true
+- player_id: cohere-aya-expanse-32b-power
+  player_type: ai-model
+  quarantine:
+    since: '2026-11-12'
+    reason: new player under the recovery regime; awaiting blinded audit
+  player_version: cohere/c4ai-aya-expanse-32b
+  instrument: cohere-c4ai-aya-expanse-32b
+  adapter_class: OpenAIChatCompletionsAdapter
+  openai_model: c4ai-aya-expanse-32b
+  openai_base_url_env: COHERE_BASE_URL
+  openai_api_key_env: COHERE_API_KEY
+  openai_available_models_env: COHERE_MODELS
+  openai_extra_body:
+    max_tokens: 4096
+  prompt_template_path: players/prompts/power_reporting.txt
+  confidence_strategy: native
+  deterministic: false
+  best_effort: true
+- player_id: cohere-command-a-plus-pregextract
+  player_type: ai-model
+  quarantine:
+    since: '2026-11-12'
+    reason: new player under the recovery regime; awaiting blinded audit
+  player_version: cohere/command-a-plus-05-2026
+  instrument: cohere-command-a-plus-05-2026
+  adapter_class: OpenAIChatCompletionsAdapter
+  openai_model: command-a-plus-05-2026
+  openai_base_url_env: COHERE_BASE_URL
+  openai_api_key_env: COHERE_API_KEY
+  openai_available_models_env: COHERE_MODELS
+  openai_extra_body:
+    max_tokens: 64000
+  prompt_template_path: players/prompts/prereg_extraction.txt
+  confidence_strategy: native
+  deterministic: false
+  best_effort: true
+- player_id: cohere-command-a-reasoning-pregextract
+  player_type: ai-model
+  quarantine:
+    since: '2026-11-12'
+    reason: new player under the recovery regime; awaiting blinded audit
+  player_version: cohere/command-a-reasoning-08-2025
+  instrument: cohere-command-a-reasoning-08-2025
+  adapter_class: OpenAIChatCompletionsAdapter
+  openai_model: command-a-reasoning-08-2025
+  openai_base_url_env: COHERE_BASE_URL
+  openai_api_key_env: COHERE_API_KEY
+  openai_available_models_env: COHERE_MODELS
+  openai_extra_body:
+    max_tokens: 32768
+  prompt_template_path: players/prompts/prereg_extraction.txt
+  confidence_strategy: native
+  deterministic: false
+  best_effort: true
+- player_id: cohere-aya-expanse-32b-pregextract
+  player_type: ai-model
+  quarantine:
+    since: '2026-11-12'
+    reason: new player under the recovery regime; awaiting blinded audit
+  player_version: cohere/c4ai-aya-expanse-32b
+  instrument: cohere-c4ai-aya-expanse-32b
+  adapter_class: OpenAIChatCompletionsAdapter
+  openai_model: c4ai-aya-expanse-32b
+  openai_base_url_env: COHERE_BASE_URL
+  openai_api_key_env: COHERE_API_KEY
+  openai_available_models_env: COHERE_MODELS
+  openai_extra_body:
+    max_tokens: 4096
+  prompt_template_path: players/prompts/prereg_extraction.txt
+  confidence_strategy: native
+  deterministic: false
+  best_effort: true
+- player_id: cohere-command-a-plus-prereg
+  player_type: ai-model
+  quarantine:
+    since: '2026-11-12'
+    reason: new player under the recovery regime; awaiting blinded audit
+  player_version: cohere/command-a-plus-05-2026
+  instrument: cohere-command-a-plus-05-2026
+  adapter_class: OpenAIChatCompletionsAdapter
+  openai_model: command-a-plus-05-2026
+  openai_base_url_env: COHERE_BASE_URL
+  openai_api_key_env: COHERE_API_KEY
+  openai_available_models_env: COHERE_MODELS
+  openai_extra_body:
+    max_tokens: 64000
+  prompt_template_path: players/prompts/prereg_deviation.txt
+  confidence_strategy: native
+  deterministic: false
+  best_effort: true
+- player_id: cohere-command-a-reasoning-prereg
+  player_type: ai-model
+  quarantine:
+    since: '2026-11-12'
+    reason: new player under the recovery regime; awaiting blinded audit
+  player_version: cohere/command-a-reasoning-08-2025
+  instrument: cohere-command-a-reasoning-08-2025
+  adapter_class: OpenAIChatCompletionsAdapter
+  openai_model: command-a-reasoning-08-2025
+  openai_base_url_env: COHERE_BASE_URL
+  openai_api_key_env: COHERE_API_KEY
+  openai_available_models_env: COHERE_MODELS
+  openai_extra_body:
+    max_tokens: 32768
+  prompt_template_path: players/prompts/prereg_deviation.txt
+  confidence_strategy: native
+  deterministic: false
+  best_effort: true
+- player_id: cohere-aya-expanse-32b-prereg
+  player_type: ai-model
+  quarantine:
+    since: '2026-11-12'
+    reason: new player under the recovery regime; awaiting blinded audit
+  player_version: cohere/c4ai-aya-expanse-32b
+  instrument: cohere-c4ai-aya-expanse-32b
+  adapter_class: OpenAIChatCompletionsAdapter
+  openai_model: c4ai-aya-expanse-32b
+  openai_base_url_env: COHERE_BASE_URL
+  openai_api_key_env: COHERE_API_KEY
+  openai_available_models_env: COHERE_MODELS
+  openai_extra_body:
+    max_tokens: 4096
+  prompt_template_path: players/prompts/prereg_deviation.txt
+  confidence_strategy: native
+  deterministic: false
+  best_effort: true
+- player_id: cohere-command-a-plus-pubbias
+  player_type: ai-model
+  quarantine:
+    since: '2026-11-12'
+    reason: new player under the recovery regime; awaiting blinded audit
+  player_version: cohere/command-a-plus-05-2026
+  instrument: cohere-command-a-plus-05-2026
+  adapter_class: OpenAIChatCompletionsAdapter
+  openai_model: command-a-plus-05-2026
+  openai_base_url_env: COHERE_BASE_URL
+  openai_api_key_env: COHERE_API_KEY
+  openai_available_models_env: COHERE_MODELS
+  openai_extra_body:
+    max_tokens: 64000
+  prompt_template_path: players/prompts/publication_bias_v2.txt
+  confidence_strategy: native
+  deterministic: false
+  best_effort: true
+- player_id: cohere-command-a-reasoning-pubbias
+  player_type: ai-model
+  quarantine:
+    since: '2026-11-12'
+    reason: new player under the recovery regime; awaiting blinded audit
+  player_version: cohere/command-a-reasoning-08-2025
+  instrument: cohere-command-a-reasoning-08-2025
+  adapter_class: OpenAIChatCompletionsAdapter
+  openai_model: command-a-reasoning-08-2025
+  openai_base_url_env: COHERE_BASE_URL
+  openai_api_key_env: COHERE_API_KEY
+  openai_available_models_env: COHERE_MODELS
+  openai_extra_body:
+    max_tokens: 32768
+  prompt_template_path: players/prompts/publication_bias_v2.txt
+  confidence_strategy: native
+  deterministic: false
+  best_effort: true
+- player_id: cohere-aya-expanse-32b-pubbias
+  player_type: ai-model
+  quarantine:
+    since: '2026-11-12'
+    reason: new player under the recovery regime; awaiting blinded audit
+  player_version: cohere/c4ai-aya-expanse-32b
+  instrument: cohere-c4ai-aya-expanse-32b
+  adapter_class: OpenAIChatCompletionsAdapter
+  openai_model: c4ai-aya-expanse-32b
+  openai_base_url_env: COHERE_BASE_URL
+  openai_api_key_env: COHERE_API_KEY
+  openai_available_models_env: COHERE_MODELS
+  openai_extra_body:
+    max_tokens: 4096
+  prompt_template_path: players/prompts/publication_bias_v2.txt
+  confidence_strategy: native
+  deterministic: false
+  best_effort: true
+- player_id: cohere-command-a-plus-refint
+  player_type: ai-model
+  quarantine:
+    since: '2026-11-12'
+    reason: new player under the recovery regime; awaiting blinded audit
+  player_version: cohere/command-a-plus-05-2026
+  instrument: cohere-command-a-plus-05-2026
+  adapter_class: OpenAIChatCompletionsAdapter
+  openai_model: command-a-plus-05-2026
+  openai_base_url_env: COHERE_BASE_URL
+  openai_api_key_env: COHERE_API_KEY
+  openai_available_models_env: COHERE_MODELS
+  openai_extra_body:
+    max_tokens: 64000
+  prompt_template_path: players/prompts/reference_integrity.txt
+  confidence_strategy: native
+  deterministic: false
+  best_effort: true
+- player_id: cohere-command-a-reasoning-refint
+  player_type: ai-model
+  quarantine:
+    since: '2026-11-12'
+    reason: new player under the recovery regime; awaiting blinded audit
+  player_version: cohere/command-a-reasoning-08-2025
+  instrument: cohere-command-a-reasoning-08-2025
+  adapter_class: OpenAIChatCompletionsAdapter
+  openai_model: command-a-reasoning-08-2025
+  openai_base_url_env: COHERE_BASE_URL
+  openai_api_key_env: COHERE_API_KEY
+  openai_available_models_env: COHERE_MODELS
+  openai_extra_body:
+    max_tokens: 32768
+  prompt_template_path: players/prompts/reference_integrity.txt
+  confidence_strategy: native
+  deterministic: false
+  best_effort: true
+- player_id: cohere-aya-expanse-32b-refint
+  player_type: ai-model
+  quarantine:
+    since: '2026-11-12'
+    reason: new player under the recovery regime; awaiting blinded audit
+  player_version: cohere/c4ai-aya-expanse-32b
+  instrument: cohere-c4ai-aya-expanse-32b
+  adapter_class: OpenAIChatCompletionsAdapter
+  openai_model: c4ai-aya-expanse-32b
+  openai_base_url_env: COHERE_BASE_URL
+  openai_api_key_env: COHERE_API_KEY
+  openai_available_models_env: COHERE_MODELS
+  openai_extra_body:
+    max_tokens: 4096
+  prompt_template_path: players/prompts/reference_integrity.txt
+  confidence_strategy: native
+  deterministic: false
+  best_effort: true
+- player_id: cohere-command-a-plus-replication
+  player_type: ai-model
+  quarantine:
+    since: '2026-11-12'
+    reason: new player under the recovery regime; awaiting blinded audit
+  player_version: cohere/command-a-plus-05-2026
+  instrument: cohere-command-a-plus-05-2026
+  adapter_class: OpenAIChatCompletionsAdapter
+  openai_model: command-a-plus-05-2026
+  openai_base_url_env: COHERE_BASE_URL
+  openai_api_key_env: COHERE_API_KEY
+  openai_available_models_env: COHERE_MODELS
+  openai_extra_body:
+    max_tokens: 64000
+  prompt_template_path: players/prompts/replication_lookup_model.txt
+  confidence_strategy: native
+  deterministic: false
+  best_effort: true
+- player_id: cohere-command-a-reasoning-replication
+  player_type: ai-model
+  quarantine:
+    since: '2026-11-12'
+    reason: new player under the recovery regime; awaiting blinded audit
+  player_version: cohere/command-a-reasoning-08-2025
+  instrument: cohere-command-a-reasoning-08-2025
+  adapter_class: OpenAIChatCompletionsAdapter
+  openai_model: command-a-reasoning-08-2025
+  openai_base_url_env: COHERE_BASE_URL
+  openai_api_key_env: COHERE_API_KEY
+  openai_available_models_env: COHERE_MODELS
+  openai_extra_body:
+    max_tokens: 32768
+  prompt_template_path: players/prompts/replication_lookup_model.txt
+  confidence_strategy: native
+  deterministic: false
+  best_effort: true
+- player_id: cohere-aya-expanse-32b-replication
+  player_type: ai-model
+  quarantine:
+    since: '2026-11-12'
+    reason: new player under the recovery regime; awaiting blinded audit
+  player_version: cohere/c4ai-aya-expanse-32b
+  instrument: cohere-c4ai-aya-expanse-32b
+  adapter_class: OpenAIChatCompletionsAdapter
+  openai_model: c4ai-aya-expanse-32b
+  openai_base_url_env: COHERE_BASE_URL
+  openai_api_key_env: COHERE_API_KEY
+  openai_available_models_env: COHERE_MODELS
+  openai_extra_body:
+    max_tokens: 4096
+  prompt_template_path: players/prompts/replication_lookup_model.txt
+  confidence_strategy: native
+  deterministic: false
+  best_effort: true
+- player_id: cohere-command-a-plus-reporting
+  player_type: ai-model
+  quarantine:
+    since: '2026-11-12'
+    reason: new player under the recovery regime; awaiting blinded audit
+  player_version: cohere/command-a-plus-05-2026
+  instrument: cohere-command-a-plus-05-2026
+  adapter_class: OpenAIChatCompletionsAdapter
+  openai_model: command-a-plus-05-2026
+  openai_base_url_env: COHERE_BASE_URL
+  openai_api_key_env: COHERE_API_KEY
+  openai_available_models_env: COHERE_MODELS
+  openai_extra_body:
+    max_tokens: 64000
+  prompt_template_path: players/prompts/reporting_completeness.txt
+  confidence_strategy: native
+  deterministic: false
+  best_effort: true
+- player_id: cohere-command-a-reasoning-reporting
+  player_type: ai-model
+  quarantine:
+    since: '2026-11-12'
+    reason: new player under the recovery regime; awaiting blinded audit
+  player_version: cohere/command-a-reasoning-08-2025
+  instrument: cohere-command-a-reasoning-08-2025
+  adapter_class: OpenAIChatCompletionsAdapter
+  openai_model: command-a-reasoning-08-2025
+  openai_base_url_env: COHERE_BASE_URL
+  openai_api_key_env: COHERE_API_KEY
+  openai_available_models_env: COHERE_MODELS
+  openai_extra_body:
+    max_tokens: 32768
+  prompt_template_path: players/prompts/reporting_completeness.txt
+  confidence_strategy: native
+  deterministic: false
+  best_effort: true
+- player_id: cohere-aya-expanse-32b-reporting
+  player_type: ai-model
+  quarantine:
+    since: '2026-11-12'
+    reason: new player under the recovery regime; awaiting blinded audit
+  player_version: cohere/c4ai-aya-expanse-32b
+  instrument: cohere-c4ai-aya-expanse-32b
+  adapter_class: OpenAIChatCompletionsAdapter
+  openai_model: c4ai-aya-expanse-32b
+  openai_base_url_env: COHERE_BASE_URL
+  openai_api_key_env: COHERE_API_KEY
+  openai_available_models_env: COHERE_MODELS
+  openai_extra_body:
+    max_tokens: 4096
+  prompt_template_path: players/prompts/reporting_completeness.txt
+  confidence_strategy: native
+  deterministic: false
+  best_effort: true
+- player_id: cohere-command-a-plus-repro
+  player_type: ai-model
+  quarantine:
+    since: '2026-11-12'
+    reason: new player under the recovery regime; awaiting blinded audit
+  player_version: cohere/command-a-plus-05-2026
+  instrument: cohere-command-a-plus-05-2026
+  adapter_class: OpenAIChatCompletionsAdapter
+  openai_model: command-a-plus-05-2026
+  openai_base_url_env: COHERE_BASE_URL
+  openai_api_key_env: COHERE_API_KEY
+  openai_available_models_env: COHERE_MODELS
+  openai_extra_body:
+    max_tokens: 64000
+  prompt_template_path: players/prompts/open_practices_repro.txt
+  confidence_strategy: native
+  deterministic: false
+  best_effort: true
+- player_id: cohere-command-a-reasoning-repro
+  player_type: ai-model
+  quarantine:
+    since: '2026-11-12'
+    reason: new player under the recovery regime; awaiting blinded audit
+  player_version: cohere/command-a-reasoning-08-2025
+  instrument: cohere-command-a-reasoning-08-2025
+  adapter_class: OpenAIChatCompletionsAdapter
+  openai_model: command-a-reasoning-08-2025
+  openai_base_url_env: COHERE_BASE_URL
+  openai_api_key_env: COHERE_API_KEY
+  openai_available_models_env: COHERE_MODELS
+  openai_extra_body:
+    max_tokens: 32768
+  prompt_template_path: players/prompts/open_practices_repro.txt
+  confidence_strategy: native
+  deterministic: false
+  best_effort: true
+- player_id: cohere-aya-expanse-32b-repro
+  player_type: ai-model
+  quarantine:
+    since: '2026-11-12'
+    reason: new player under the recovery regime; awaiting blinded audit
+  player_version: cohere/c4ai-aya-expanse-32b
+  instrument: cohere-c4ai-aya-expanse-32b
+  adapter_class: OpenAIChatCompletionsAdapter
+  openai_model: c4ai-aya-expanse-32b
+  openai_base_url_env: COHERE_BASE_URL
+  openai_api_key_env: COHERE_API_KEY
+  openai_available_models_env: COHERE_MODELS
+  openai_extra_body:
+    max_tokens: 4096
+  prompt_template_path: players/prompts/open_practices_repro.txt
+  confidence_strategy: native
+  deterministic: false
+  best_effort: true
+- player_id: cohere-command-a-plus-siglang
+  player_type: ai-model
+  quarantine:
+    since: '2026-11-12'
+    reason: new player under the recovery regime; awaiting blinded audit
+  player_version: cohere/command-a-plus-05-2026
+  instrument: cohere-command-a-plus-05-2026
+  adapter_class: OpenAIChatCompletionsAdapter
+  openai_model: command-a-plus-05-2026
+  openai_base_url_env: COHERE_BASE_URL
+  openai_api_key_env: COHERE_API_KEY
+  openai_available_models_env: COHERE_MODELS
+  openai_extra_body:
+    max_tokens: 64000
+  prompt_template_path: players/prompts/significance_language.txt
+  confidence_strategy: native
+  deterministic: false
+  best_effort: true
+- player_id: cohere-command-a-reasoning-siglang
+  player_type: ai-model
+  quarantine:
+    since: '2026-11-12'
+    reason: new player under the recovery regime; awaiting blinded audit
+  player_version: cohere/command-a-reasoning-08-2025
+  instrument: cohere-command-a-reasoning-08-2025
+  adapter_class: OpenAIChatCompletionsAdapter
+  openai_model: command-a-reasoning-08-2025
+  openai_base_url_env: COHERE_BASE_URL
+  openai_api_key_env: COHERE_API_KEY
+  openai_available_models_env: COHERE_MODELS
+  openai_extra_body:
+    max_tokens: 32768
+  prompt_template_path: players/prompts/significance_language.txt
+  confidence_strategy: native
+  deterministic: false
+  best_effort: true
+- player_id: cohere-aya-expanse-32b-siglang
+  player_type: ai-model
+  quarantine:
+    since: '2026-11-12'
+    reason: new player under the recovery regime; awaiting blinded audit
+  player_version: cohere/c4ai-aya-expanse-32b
+  instrument: cohere-c4ai-aya-expanse-32b
+  adapter_class: OpenAIChatCompletionsAdapter
+  openai_model: c4ai-aya-expanse-32b
+  openai_base_url_env: COHERE_BASE_URL
+  openai_api_key_env: COHERE_API_KEY
+  openai_available_models_env: COHERE_MODELS
+  openai_extra_body:
+    max_tokens: 4096
+  prompt_template_path: players/prompts/significance_language.txt
+  confidence_strategy: native
+  deterministic: false
+  best_effort: true
+- player_id: cohere-command-a-plus-sprite
+  player_type: ai-model
+  quarantine:
+    since: '2026-11-12'
+    reason: new player under the recovery regime; awaiting blinded audit
+  player_version: cohere/command-a-plus-05-2026
+  instrument: cohere-command-a-plus-05-2026
+  adapter_class: OpenAIChatCompletionsAdapter
+  openai_model: command-a-plus-05-2026
+  openai_base_url_env: COHERE_BASE_URL
+  openai_api_key_env: COHERE_API_KEY
+  openai_available_models_env: COHERE_MODELS
+  openai_extra_body:
+    max_tokens: 64000
+  prompt_template_path: players/prompts/sprite_plausibility_v2.txt
+  confidence_strategy: native
+  deterministic: false
+  best_effort: true
+- player_id: cohere-command-a-reasoning-sprite
+  player_type: ai-model
+  quarantine:
+    since: '2026-11-12'
+    reason: new player under the recovery regime; awaiting blinded audit
+  player_version: cohere/command-a-reasoning-08-2025
+  instrument: cohere-command-a-reasoning-08-2025
+  adapter_class: OpenAIChatCompletionsAdapter
+  openai_model: command-a-reasoning-08-2025
+  openai_base_url_env: COHERE_BASE_URL
+  openai_api_key_env: COHERE_API_KEY
+  openai_available_models_env: COHERE_MODELS
+  openai_extra_body:
+    max_tokens: 32768
+  prompt_template_path: players/prompts/sprite_plausibility_v2.txt
+  confidence_strategy: native
+  deterministic: false
+  best_effort: true
+- player_id: cohere-aya-expanse-32b-sprite
+  player_type: ai-model
+  quarantine:
+    since: '2026-11-12'
+    reason: new player under the recovery regime; awaiting blinded audit
+  player_version: cohere/c4ai-aya-expanse-32b
+  instrument: cohere-c4ai-aya-expanse-32b
+  adapter_class: OpenAIChatCompletionsAdapter
+  openai_model: c4ai-aya-expanse-32b
+  openai_base_url_env: COHERE_BASE_URL
+  openai_api_key_env: COHERE_API_KEY
+  openai_available_models_env: COHERE_MODELS
+  openai_extra_body:
+    max_tokens: 4096
+  prompt_template_path: players/prompts/sprite_plausibility_v2.txt
+  confidence_strategy: native
+  deterministic: false
+  best_effort: true
+- player_id: cohere-command-a-plus-stats
+  player_type: ai-model
+  quarantine:
+    since: '2026-11-12'
+    reason: new player under the recovery regime; awaiting blinded audit
+  player_version: cohere/command-a-plus-05-2026
+  instrument: cohere-command-a-plus-05-2026
+  adapter_class: OpenAIChatCompletionsAdapter
+  openai_model: command-a-plus-05-2026
+  openai_base_url_env: COHERE_BASE_URL
+  openai_api_key_env: COHERE_API_KEY
+  openai_available_models_env: COHERE_MODELS
+  openai_extra_body:
+    max_tokens: 64000
+  prompt_template_path: players/prompts/stats_extraction.txt
+  confidence_strategy: native
+  deterministic: false
+  best_effort: true
+- player_id: cohere-command-a-reasoning-stats
+  player_type: ai-model
+  quarantine:
+    since: '2026-11-12'
+    reason: new player under the recovery regime; awaiting blinded audit
+  player_version: cohere/command-a-reasoning-08-2025
+  instrument: cohere-command-a-reasoning-08-2025
+  adapter_class: OpenAIChatCompletionsAdapter
+  openai_model: command-a-reasoning-08-2025
+  openai_base_url_env: COHERE_BASE_URL
+  openai_api_key_env: COHERE_API_KEY
+  openai_available_models_env: COHERE_MODELS
+  openai_extra_body:
+    max_tokens: 32768
+  prompt_template_path: players/prompts/stats_extraction.txt
+  confidence_strategy: native
+  deterministic: false
+  best_effort: true
+- player_id: cohere-aya-expanse-32b-stats
+  player_type: ai-model
+  quarantine:
+    since: '2026-11-12'
+    reason: new player under the recovery regime; awaiting blinded audit
+  player_version: cohere/c4ai-aya-expanse-32b
+  instrument: cohere-c4ai-aya-expanse-32b
+  adapter_class: OpenAIChatCompletionsAdapter
+  openai_model: c4ai-aya-expanse-32b
+  openai_base_url_env: COHERE_BASE_URL
+  openai_api_key_env: COHERE_API_KEY
+  openai_available_models_env: COHERE_MODELS
+  openai_extra_body:
+    max_tokens: 4096
+  prompt_template_path: players/prompts/stats_extraction.txt
+  confidence_strategy: native
+  deterministic: false
+  best_effort: true
+- player_id: cohere-command-a-plus-transparency
+  player_type: ai-model
+  quarantine:
+    since: '2026-11-12'
+    reason: new player under the recovery regime; awaiting blinded audit
+  player_version: cohere/command-a-plus-05-2026
+  instrument: cohere-command-a-plus-05-2026
+  adapter_class: OpenAIChatCompletionsAdapter
+  openai_model: command-a-plus-05-2026
+  openai_base_url_env: COHERE_BASE_URL
+  openai_api_key_env: COHERE_API_KEY
+  openai_available_models_env: COHERE_MODELS
+  openai_extra_body:
+    max_tokens: 64000
+  prompt_template_path: players/prompts/transparency_statements.txt
+  confidence_strategy: native
+  deterministic: false
+  best_effort: true
+- player_id: cohere-command-a-reasoning-transparency
+  player_type: ai-model
+  quarantine:
+    since: '2026-11-12'
+    reason: new player under the recovery regime; awaiting blinded audit
+  player_version: cohere/command-a-reasoning-08-2025
+  instrument: cohere-command-a-reasoning-08-2025
+  adapter_class: OpenAIChatCompletionsAdapter
+  openai_model: command-a-reasoning-08-2025
+  openai_base_url_env: COHERE_BASE_URL
+  openai_api_key_env: COHERE_API_KEY
+  openai_available_models_env: COHERE_MODELS
+  openai_extra_body:
+    max_tokens: 32768
+  prompt_template_path: players/prompts/transparency_statements.txt
+  confidence_strategy: native
+  deterministic: false
+  best_effort: true
+- player_id: cohere-aya-expanse-32b-transparency
+  player_type: ai-model
+  quarantine:
+    since: '2026-11-12'
+    reason: new player under the recovery regime; awaiting blinded audit
+  player_version: cohere/c4ai-aya-expanse-32b
+  instrument: cohere-c4ai-aya-expanse-32b
+  adapter_class: OpenAIChatCompletionsAdapter
+  openai_model: c4ai-aya-expanse-32b
+  openai_base_url_env: COHERE_BASE_URL
+  openai_api_key_env: COHERE_API_KEY
+  openai_available_models_env: COHERE_MODELS
+  openai_extra_body:
+    max_tokens: 4096
+  prompt_template_path: players/prompts/transparency_statements.txt
+  confidence_strategy: native
+  deterministic: false
+  best_effort: true
+- player_id: cohere-command-a-plus-via-pdftotext-citations
+  player_type: ai-model
+  quarantine:
+    since: '2026-11-12'
+    reason: new player under the recovery regime; awaiting blinded audit
+  player_version: cohere/command-a-plus-05-2026
+  instrument: cohere-command-a-plus-05-2026
+  adapter_class: OpenAIChatCompletionsAdapter
+  openai_model: command-a-plus-05-2026
+  openai_base_url_env: COHERE_BASE_URL
+  openai_api_key_env: COHERE_API_KEY
+  openai_available_models_env: COHERE_MODELS
+  document_to_text: pdftotext
+  prompt_template_path: players/prompts/pdf_citation_matching_text.txt
+  openai_output_coercer: players.adapters.llm_pdf_citations:_coerce_citations
+  openai_extra_body:
+    max_tokens: 64000
+  confidence_strategy: native
+  deterministic: false
+  best_effort: true
+- player_id: cohere-command-a-reasoning-via-pdftotext-citations
+  player_type: ai-model
+  quarantine:
+    since: '2026-11-12'
+    reason: new player under the recovery regime; awaiting blinded audit
+  player_version: cohere/command-a-reasoning-08-2025
+  instrument: cohere-command-a-reasoning-08-2025
+  adapter_class: OpenAIChatCompletionsAdapter
+  openai_model: command-a-reasoning-08-2025
+  openai_base_url_env: COHERE_BASE_URL
+  openai_api_key_env: COHERE_API_KEY
+  openai_available_models_env: COHERE_MODELS
+  document_to_text: pdftotext
+  prompt_template_path: players/prompts/pdf_citation_matching_text.txt
+  openai_output_coercer: players.adapters.llm_pdf_citations:_coerce_citations
+  openai_extra_body:
+    max_tokens: 32768
+  confidence_strategy: native
+  deterministic: false
+  best_effort: true
+- player_id: cohere-aya-expanse-32b-via-pdftotext-citations
+  player_type: ai-model
+  quarantine:
+    since: '2026-11-12'
+    reason: new player under the recovery regime; awaiting blinded audit
+  player_version: cohere/c4ai-aya-expanse-32b
+  instrument: cohere-c4ai-aya-expanse-32b
+  adapter_class: OpenAIChatCompletionsAdapter
+  openai_model: c4ai-aya-expanse-32b
+  openai_base_url_env: COHERE_BASE_URL
+  openai_api_key_env: COHERE_API_KEY
+  openai_available_models_env: COHERE_MODELS
+  document_to_text: pdftotext
+  prompt_template_path: players/prompts/pdf_citation_matching_text.txt
+  openai_output_coercer: players.adapters.llm_pdf_citations:_coerce_citations
+  openai_extra_body:
+    max_tokens: 4096
+  confidence_strategy: native
+  deterministic: false
+  best_effort: true
+- player_id: cohere-command-a-plus-via-pdftotext-references
+  player_type: ai-model
+  quarantine:
+    since: '2026-11-12'
+    reason: new player under the recovery regime; awaiting blinded audit
+  player_version: cohere/command-a-plus-05-2026
+  instrument: cohere-command-a-plus-05-2026
+  adapter_class: OpenAIChatCompletionsAdapter
+  openai_model: command-a-plus-05-2026
+  openai_base_url_env: COHERE_BASE_URL
+  openai_api_key_env: COHERE_API_KEY
+  openai_available_models_env: COHERE_MODELS
+  document_to_text: pdftotext
+  prompt_template_path: players/prompts/pdf_reference_parsing_text.txt
+  openai_output_coercer: players.adapters.llm_pdf_references:_coerce_references
+  openai_extra_body:
+    max_tokens: 64000
+  confidence_strategy: native
+  deterministic: false
+  best_effort: true
+- player_id: cohere-command-a-reasoning-via-pdftotext-references
+  player_type: ai-model
+  quarantine:
+    since: '2026-11-12'
+    reason: new player under the recovery regime; awaiting blinded audit
+  player_version: cohere/command-a-reasoning-08-2025
+  instrument: cohere-command-a-reasoning-08-2025
+  adapter_class: OpenAIChatCompletionsAdapter
+  openai_model: command-a-reasoning-08-2025
+  openai_base_url_env: COHERE_BASE_URL
+  openai_api_key_env: COHERE_API_KEY
+  openai_available_models_env: COHERE_MODELS
+  document_to_text: pdftotext
+  prompt_template_path: players/prompts/pdf_reference_parsing_text.txt
+  openai_output_coercer: players.adapters.llm_pdf_references:_coerce_references
+  openai_extra_body:
+    max_tokens: 32768
+  confidence_strategy: native
+  deterministic: false
+  best_effort: true
+- player_id: cohere-aya-expanse-32b-via-pdftotext-references
+  player_type: ai-model
+  quarantine:
+    since: '2026-11-12'
+    reason: new player under the recovery regime; awaiting blinded audit
+  player_version: cohere/c4ai-aya-expanse-32b
+  instrument: cohere-c4ai-aya-expanse-32b
+  adapter_class: OpenAIChatCompletionsAdapter
+  openai_model: c4ai-aya-expanse-32b
+  openai_base_url_env: COHERE_BASE_URL
+  openai_api_key_env: COHERE_API_KEY
+  openai_available_models_env: COHERE_MODELS
+  document_to_text: pdftotext
+  prompt_template_path: players/prompts/pdf_reference_parsing_text.txt
+  openai_output_coercer: players.adapters.llm_pdf_references:_coerce_references
+  openai_extra_body:
+    max_tokens: 4096
+  confidence_strategy: native
+  deterministic: false
+  best_effort: true
+- player_id: cohere-command-a-plus-xlat
+  player_type: ai-model
+  quarantine:
+    since: '2026-11-12'
+    reason: new player under the recovery regime; awaiting blinded audit
+  player_version: cohere/command-a-plus-05-2026
+  instrument: cohere-command-a-plus-05-2026
+  adapter_class: OpenAIChatCompletionsAdapter
+  openai_model: command-a-plus-05-2026
+  openai_base_url_env: COHERE_BASE_URL
+  openai_api_key_env: COHERE_API_KEY
+  openai_available_models_env: COHERE_MODELS
+  openai_extra_body:
+    max_tokens: 64000
+  prompt_template_path: players/prompts/code_translation_r.txt
+  confidence_strategy: native
+  deterministic: false
+  best_effort: true
+- player_id: cohere-command-a-reasoning-xlat
+  player_type: ai-model
+  quarantine:
+    since: '2026-11-12'
+    reason: new player under the recovery regime; awaiting blinded audit
+  player_version: cohere/command-a-reasoning-08-2025
+  instrument: cohere-command-a-reasoning-08-2025
+  adapter_class: OpenAIChatCompletionsAdapter
+  openai_model: command-a-reasoning-08-2025
+  openai_base_url_env: COHERE_BASE_URL
+  openai_api_key_env: COHERE_API_KEY
+  openai_available_models_env: COHERE_MODELS
+  openai_extra_body:
+    max_tokens: 32768
+  prompt_template_path: players/prompts/code_translation_r.txt
+  confidence_strategy: native
+  deterministic: false
+  best_effort: true
+- player_id: cohere-aya-expanse-32b-xlat
+  player_type: ai-model
+  quarantine:
+    since: '2026-11-12'
+    reason: new player under the recovery regime; awaiting blinded audit
+  player_version: cohere/c4ai-aya-expanse-32b
+  instrument: cohere-c4ai-aya-expanse-32b
+  adapter_class: OpenAIChatCompletionsAdapter
+  openai_model: c4ai-aya-expanse-32b
+  openai_base_url_env: COHERE_BASE_URL
+  openai_api_key_env: COHERE_API_KEY
+  openai_available_models_env: COHERE_MODELS
+  openai_extra_body:
+    max_tokens: 4096
+  prompt_template_path: players/prompts/code_translation_r.txt
+  confidence_strategy: native
+  deterministic: false
+  best_effort: true
+- player_id: cohere-north-mini-code-xlat
+  player_type: ai-model
+  quarantine:
+    since: '2026-11-12'
+    reason: new player under the recovery regime; awaiting blinded audit
+  player_version: cohere/north-mini-code-1.0
+  instrument: cohere-north-mini-code-1-0
+  adapter_class: OpenAIChatCompletionsAdapter
+  openai_model: north-mini-code-1.0
+  openai_base_url_env: COHERE_BASE_URL
+  openai_api_key_env: COHERE_API_KEY
+  openai_available_models_env: COHERE_MODELS
+  openai_extra_body:
+    max_tokens: 64000
+  prompt_template_path: players/prompts/code_translation_r.txt
+  confidence_strategy: native
+  deterministic: false
+  best_effort: true
+- player_id: cohere-command-a-plus-zcurve
+  player_type: ai-model
+  quarantine:
+    since: '2026-11-12'
+    reason: new player under the recovery regime; awaiting blinded audit
+  player_version: cohere/command-a-plus-05-2026
+  instrument: cohere-command-a-plus-05-2026
+  adapter_class: OpenAIChatCompletionsAdapter
+  openai_model: command-a-plus-05-2026
+  openai_base_url_env: COHERE_BASE_URL
+  openai_api_key_env: COHERE_API_KEY
+  openai_available_models_env: COHERE_MODELS
+  openai_extra_body:
+    max_tokens: 64000
+  prompt_template_path: players/prompts/zcurve_evidential.txt
+  confidence_strategy: native
+  deterministic: false
+  best_effort: true
+- player_id: cohere-command-a-reasoning-zcurve
+  player_type: ai-model
+  quarantine:
+    since: '2026-11-12'
+    reason: new player under the recovery regime; awaiting blinded audit
+  player_version: cohere/command-a-reasoning-08-2025
+  instrument: cohere-command-a-reasoning-08-2025
+  adapter_class: OpenAIChatCompletionsAdapter
+  openai_model: command-a-reasoning-08-2025
+  openai_base_url_env: COHERE_BASE_URL
+  openai_api_key_env: COHERE_API_KEY
+  openai_available_models_env: COHERE_MODELS
+  openai_extra_body:
+    max_tokens: 32768
+  prompt_template_path: players/prompts/zcurve_evidential.txt
+  confidence_strategy: native
+  deterministic: false
+  best_effort: true
+- player_id: cohere-aya-expanse-32b-zcurve
+  player_type: ai-model
+  quarantine:
+    since: '2026-11-12'
+    reason: new player under the recovery regime; awaiting blinded audit
+  player_version: cohere/c4ai-aya-expanse-32b
+  instrument: cohere-c4ai-aya-expanse-32b
+  adapter_class: OpenAIChatCompletionsAdapter
+  openai_model: c4ai-aya-expanse-32b
+  openai_base_url_env: COHERE_BASE_URL
+  openai_api_key_env: COHERE_API_KEY
+  openai_available_models_env: COHERE_MODELS
+  openai_extra_body:
+    max_tokens: 4096
+  prompt_template_path: players/prompts/zcurve_evidential.txt
+  confidence_strategy: native
+  deterministic: false
+  best_effort: true
+- player_id: cohere-command-a-ccf
+  player_type: ai-model
+  player_version: cohere/command-a-03-2025
+  instrument: cohere-command-a-03-2025
+  quarantine:
+    since: '2026-11-12'
+    reason: new player under the recovery regime; awaiting blinded audit
+  adapter_class: OpenAIChatCompletionsAdapter
+  openai_model: command-a-03-2025
+  openai_base_url_env: COHERE_BASE_URL
+  openai_api_key_env: COHERE_API_KEY
+  openai_available_models_env: COHERE_MODELS
+  openai_extra_body:
+    max_tokens: 8192
+  prompt_template_path: arenas/citation-claim-fidelity-v1/prompts/v1.md
+  prompt_format: str.format
+  confidence_strategy: native
+  deterministic: false
+  best_effort: true
+- player_id: cohere-command-r-plus-ccf
+  player_type: ai-model
+  player_version: cohere/command-r-plus-08-2024
+  instrument: cohere-command-r-plus-08-2024
+  quarantine:
+    since: '2026-11-12'
+    reason: new player under the recovery regime; awaiting blinded audit
+  adapter_class: OpenAIChatCompletionsAdapter
+  openai_model: command-r-plus-08-2024
+  openai_base_url_env: COHERE_BASE_URL
+  openai_api_key_env: COHERE_API_KEY
+  openai_available_models_env: COHERE_MODELS
+  openai_extra_body:
+    max_tokens: 4096
+  prompt_template_path: arenas/citation-claim-fidelity-v1/prompts/v1.md
+  prompt_format: str.format
+  confidence_strategy: native
+  deterministic: false
+  best_effort: true
+- player_id: cohere-command-r7b-ccf
+  player_type: ai-model
+  player_version: cohere/command-r7b-12-2024
+  instrument: cohere-command-r7b-12-2024
+  quarantine:
+    since: '2026-11-12'
+    reason: new player under the recovery regime; awaiting blinded audit
+  adapter_class: OpenAIChatCompletionsAdapter
+  openai_model: command-r7b-12-2024
+  openai_base_url_env: COHERE_BASE_URL
+  openai_api_key_env: COHERE_API_KEY
+  openai_available_models_env: COHERE_MODELS
+  openai_extra_body:
+    max_tokens: 4096
+  prompt_template_path: arenas/citation-claim-fidelity-v1/prompts/v1.md
+  prompt_format: str.format
+  confidence_strategy: native
+  deterministic: false
+  best_effort: true
+- player_id: cohere-command-a-plus-ccf
+  player_type: ai-model
+  player_version: cohere/command-a-plus-05-2026
+  instrument: cohere-command-a-plus-05-2026
+  quarantine:
+    since: '2026-11-12'
+    reason: new player under the recovery regime; awaiting blinded audit
+  adapter_class: OpenAIChatCompletionsAdapter
+  openai_model: command-a-plus-05-2026
+  openai_base_url_env: COHERE_BASE_URL
+  openai_api_key_env: COHERE_API_KEY
+  openai_available_models_env: COHERE_MODELS
+  openai_extra_body:
+    max_tokens: 64000
+  prompt_template_path: arenas/citation-claim-fidelity-v1/prompts/v1.md
+  prompt_format: str.format
+  confidence_strategy: native
+  deterministic: false
+  best_effort: true
+- player_id: cohere-command-a-reasoning-ccf
+  player_type: ai-model
+  player_version: cohere/command-a-reasoning-08-2025
+  instrument: cohere-command-a-reasoning-08-2025
+  quarantine:
+    since: '2026-11-12'
+    reason: new player under the recovery regime; awaiting blinded audit
+  adapter_class: OpenAIChatCompletionsAdapter
+  openai_model: command-a-reasoning-08-2025
+  openai_base_url_env: COHERE_BASE_URL
+  openai_api_key_env: COHERE_API_KEY
+  openai_available_models_env: COHERE_MODELS
+  openai_extra_body:
+    max_tokens: 32768
+  prompt_template_path: arenas/citation-claim-fidelity-v1/prompts/v1.md
+  prompt_format: str.format
+  confidence_strategy: native
+  deterministic: false
+  best_effort: true
+- player_id: cohere-aya-expanse-32b-ccf
+  player_type: ai-model
+  player_version: cohere/c4ai-aya-expanse-32b
+  instrument: cohere-c4ai-aya-expanse-32b
+  quarantine:
+    since: '2026-11-12'
+    reason: new player under the recovery regime; awaiting blinded audit
+  adapter_class: OpenAIChatCompletionsAdapter
+  openai_model: c4ai-aya-expanse-32b
+  openai_base_url_env: COHERE_BASE_URL
+  openai_api_key_env: COHERE_API_KEY
+  openai_available_models_env: COHERE_MODELS
+  openai_extra_body:
+    max_tokens: 4096
+  prompt_template_path: arenas/citation-claim-fidelity-v1/prompts/v1.md
+  prompt_format: str.format
+  confidence_strategy: native
+  deterministic: false
+  best_effort: true
+- player_id: cohere-command-a-prereg-fullpaper
+  player_type: ai-model
+  player_version: cohere/command-a-03-2025
+  instrument: cohere-command-a-03-2025
+  quarantine:
+    since: '2026-11-15'
+    reason: new player under the recovery regime; awaiting blinded audit
+  adapter_class: OpenAIChatCompletionsAdapter
+  openai_model: command-a-03-2025
+  openai_base_url_env: COHERE_BASE_URL
+  openai_api_key_env: COHERE_API_KEY
+  openai_available_models_env: COHERE_MODELS
+  openai_extra_body:
+    max_tokens: 8192
+  prompt_template_path: players/prompts/prereg_deviation_fullpaper.txt
+  confidence_strategy: native
+  deterministic: false
+  best_effort: true
+- player_id: cohere-command-r7b-prereg-fullpaper
+  player_type: ai-model
+  player_version: cohere/command-r7b-12-2024
+  instrument: cohere-command-r7b-12-2024
+  quarantine:
+    since: '2026-11-15'
+    reason: new player under the recovery regime; awaiting blinded audit
+  adapter_class: OpenAIChatCompletionsAdapter
+  openai_model: command-r7b-12-2024
+  openai_base_url_env: COHERE_BASE_URL
+  openai_api_key_env: COHERE_API_KEY
+  openai_available_models_env: COHERE_MODELS
+  openai_extra_body:
+    max_tokens: 4096
+  prompt_template_path: players/prompts/prereg_deviation_fullpaper.txt
+  confidence_strategy: native
+  deterministic: false
+  best_effort: true
+- player_id: cohere-command-a-power-review
+  player_type: ai-model
+  player_version: cohere/command-a-03-2025
+  instrument: cohere-command-a-03-2025-prompt-20261022-7-bounded2
+  quarantine:
+    since: '2026-11-15'
+    reason: new player under the recovery regime; awaiting blinded audit
+  adapter_class: PowerReviewFreeAdapter
+  openai_model: command-a-03-2025
+  openai_base_url_env: COHERE_BASE_URL
+  openai_api_key_env: COHERE_API_KEY
+  openai_available_models_env: COHERE_MODELS
+  prompt_template_path: players/prompts/power_review_fingerprint.txt
+  confidence_strategy: native
+  deterministic: false
+  best_effort: true
+  openai_extra_body:
+    max_tokens: 8192
+    temperature: 0
+    response_format:
+      type: json_object
+- player_id: cohere-command-r7b-power-review
+  player_type: ai-model
+  player_version: cohere/command-r7b-12-2024
+  instrument: cohere-command-r7b-12-2024-prompt-20261022-7-bounded2
+  quarantine:
+    since: '2026-11-15'
+    reason: new player under the recovery regime; awaiting blinded audit
+  adapter_class: PowerReviewFreeAdapter
+  openai_model: command-r7b-12-2024
+  openai_base_url_env: COHERE_BASE_URL
+  openai_api_key_env: COHERE_API_KEY
+  openai_available_models_env: COHERE_MODELS
+  prompt_template_path: players/prompts/power_review_fingerprint.txt
+  confidence_strategy: native
+  deterministic: false
+  best_effort: true
+  openai_extra_body:
+    max_tokens: 4096
+    temperature: 0
+    response_format:
+      type: json_object
+- player_id: cohere-command-a-plus-prereg-fullpaper
+  player_type: ai-model
+  player_version: cohere/command-a-plus-05-2026
+  instrument: cohere-command-a-plus-05-2026
+  quarantine:
+    since: '2026-11-15'
+    reason: new player under the recovery regime; awaiting blinded audit
+  adapter_class: OpenAIChatCompletionsAdapter
+  openai_model: command-a-plus-05-2026
+  openai_base_url_env: COHERE_BASE_URL
+  openai_api_key_env: COHERE_API_KEY
+  openai_available_models_env: COHERE_MODELS
+  openai_extra_body:
+    max_tokens: 64000
+  prompt_template_path: players/prompts/prereg_deviation_fullpaper.txt
+  confidence_strategy: native
+  deterministic: false
+  best_effort: true
+- player_id: cohere-command-a-plus-power-review
+  player_type: ai-model
+  player_version: cohere/command-a-plus-05-2026
+  instrument: cohere-command-a-plus-05-2026-prompt-20261022-7-bounded2
+  quarantine:
+    since: '2026-11-16'
+    reason: new player under the recovery regime; awaiting blinded audit
+  adapter_class: PowerReviewFreeAdapter
+  openai_model: command-a-plus-05-2026
+  openai_base_url_env: COHERE_BASE_URL
+  openai_api_key_env: COHERE_API_KEY
+  openai_available_models_env: COHERE_MODELS
+  prompt_template_path: players/prompts/power_review_fingerprint.txt
+  confidence_strategy: native
+  deterministic: false
+  best_effort: true
+  openai_extra_body:
+    max_tokens: 64000
+    temperature: 0
+    response_format:
+      type: json_object
+- player_id: cohere-command-a-reasoning-prereg-fullpaper
+  player_type: ai-model
+  player_version: cohere/command-a-reasoning-08-2025
+  instrument: cohere-command-a-reasoning-08-2025
+  quarantine:
+    since: '2026-11-16'
+    reason: new player under the recovery regime; price pilot, awaiting blinded audit
+  adapter_class: OpenAIChatCompletionsAdapter
+  openai_model: command-a-reasoning-08-2025
+  openai_base_url_env: COHERE_BASE_URL
+  openai_api_key_env: COHERE_API_KEY
+  openai_available_models_env: COHERE_MODELS
+  openai_extra_body:
+    max_tokens: 32768
+  prompt_template_path: players/prompts/prereg_deviation_fullpaper.txt
+  confidence_strategy: native
+  deterministic: false
+  best_effort: true
+- player_id: cohere-command-a-plus-nothink-power-review
+  player_type: ai-model
+  player_version: cohere/command-a-plus-05-2026
+  instrument: cohere-command-a-plus-05-2026-nothink-prompt-20261022-7-bounded2
+  quarantine:
+    since: '2026-11-16'
+    reason: new player under the recovery regime; awaiting blinded audit
+  adapter_class: PowerReviewFreeAdapter
+  openai_model: command-a-plus-05-2026
+  openai_base_url_env: COHERE_BASE_URL
+  openai_api_key_env: COHERE_API_KEY
+  openai_available_models_env: COHERE_MODELS
+  prompt_template_path: players/prompts/power_review_fingerprint.txt
+  confidence_strategy: native
+  deterministic: false
+  best_effort: true
+  openai_extra_body:
+    max_tokens: 64000
+    temperature: 0
+    reasoning_effort: none
+    response_format:
+      type: json_object
+- player_id: cohere-command-a-reasoning-power-review
+  player_type: ai-model
+  player_version: cohere/command-a-reasoning-08-2025
+  instrument: cohere-command-a-reasoning-08-2025-prompt-20261022-7-bounded2
+  quarantine:
+    since: '2026-11-17'
+    reason: new player under the recovery regime; awaiting blinded audit
+  adapter_class: PowerReviewFreeAdapter
+  openai_model: command-a-reasoning-08-2025
+  openai_base_url_env: COHERE_BASE_URL
+  openai_api_key_env: COHERE_API_KEY
+  openai_available_models_env: COHERE_MODELS
+  prompt_template_path: players/prompts/power_review_fingerprint.txt
+  confidence_strategy: native
+  deterministic: false
+  best_effort: true
+  openai_extra_body:
+    max_tokens: 32768
+    temperature: 0
+    response_format:
+      type: json_object
+- player_id: cohere-command-a-via-pdftotext-sections
+  player_type: ai-model
+  quarantine:
+    since: '2026-11-18'
+    reason: new player under the recovery regime; awaiting blinded audit
+  player_version: cohere/command-a-03-2025
+  instrument: cohere-command-a-03-2025
+  adapter_class: OpenAIChatCompletionsAdapter
+  openai_model: command-a-03-2025
+  openai_base_url_env: COHERE_BASE_URL
+  openai_api_key_env: COHERE_API_KEY
+  openai_available_models_env: COHERE_MODELS
+  document_to_text: pdftotext
+  prompt_template_path: players/prompts/pdf_section_structure_text.txt
+  openai_output_coercer: players.adapters.llm_pdf_sections:_coerce_sections
+  openai_extra_body:
+    max_tokens: 8192
+  confidence_strategy: native
+  deterministic: false
+  best_effort: true
+- player_id: cohere-command-a-via-pdftotext-tables
+  player_type: ai-model
+  quarantine:
+    since: '2026-11-18'
+    reason: new player under the recovery regime; awaiting blinded audit
+  player_version: cohere/command-a-03-2025
+  instrument: cohere-command-a-03-2025
+  adapter_class: OpenAIChatCompletionsAdapter
+  openai_model: command-a-03-2025
+  openai_base_url_env: COHERE_BASE_URL
+  openai_api_key_env: COHERE_API_KEY
+  openai_available_models_env: COHERE_MODELS
+  document_to_text: pdftotext
+  prompt_template_path: players/prompts/pdf_table_extraction_text.txt
+  openai_output_coercer: players.adapters.llm_pdf_tables:_coerce_tables
+  openai_extra_body:
+    max_tokens: 8192
+  confidence_strategy: native
+  deterministic: false
+  best_effort: true
+- player_id: cohere-command-a-via-pdftotext-statspdf
+  player_type: ai-model
+  quarantine:
+    since: '2026-11-18'
+    reason: new player under the recovery regime; awaiting blinded audit
+  player_version: cohere/command-a-03-2025
+  instrument: cohere-command-a-03-2025
+  adapter_class: OpenAIChatCompletionsAdapter
+  openai_model: command-a-03-2025
+  openai_base_url_env: COHERE_BASE_URL
+  openai_api_key_env: COHERE_API_KEY
+  openai_available_models_env: COHERE_MODELS
+  document_to_text: pdftotext
+  prompt_template_path: arenas/stats-from-pdf-v1/prompts/v1-text.md
+  openai_output_coercer: players.adapters.llm_stats_pdf:coerce_stats_pdf
+  openai_extra_body:
+    max_tokens: 8192
+  confidence_strategy: native
+  deterministic: false
+  best_effort: true
+- player_id: cohere-command-r-plus-via-pdftotext-citations
+  player_type: ai-model
+  quarantine:
+    since: '2026-11-18'
+    reason: new player under the recovery regime; awaiting blinded audit
+  player_version: cohere/command-r-plus-08-2024
+  instrument: cohere-command-r-plus-08-2024
+  adapter_class: OpenAIChatCompletionsAdapter
+  openai_model: command-r-plus-08-2024
+  openai_base_url_env: COHERE_BASE_URL
+  openai_api_key_env: COHERE_API_KEY
+  openai_available_models_env: COHERE_MODELS
+  document_to_text: pdftotext
+  prompt_template_path: players/prompts/pdf_citation_matching_text.txt
+  openai_output_coercer: players.adapters.llm_pdf_citations:_coerce_citations
+  openai_extra_body:
+    max_tokens: 4096
+  confidence_strategy: native
+  deterministic: false
+  best_effort: true
+- player_id: cohere-command-r-plus-via-pdftotext-references
+  player_type: ai-model
+  quarantine:
+    since: '2026-11-18'
+    reason: new player under the recovery regime; awaiting blinded audit
+  player_version: cohere/command-r-plus-08-2024
+  instrument: cohere-command-r-plus-08-2024
+  adapter_class: OpenAIChatCompletionsAdapter
+  openai_model: command-r-plus-08-2024
+  openai_base_url_env: COHERE_BASE_URL
+  openai_api_key_env: COHERE_API_KEY
+  openai_available_models_env: COHERE_MODELS
+  document_to_text: pdftotext
+  prompt_template_path: players/prompts/pdf_reference_parsing_text.txt
+  openai_output_coercer: players.adapters.llm_pdf_references:_coerce_references
+  openai_extra_body:
+    max_tokens: 4096
+  confidence_strategy: native
+  deterministic: false
+  best_effort: true
+- player_id: cohere-command-r-plus-via-pdftotext-sections
+  player_type: ai-model
+  quarantine:
+    since: '2026-11-18'
+    reason: new player under the recovery regime; awaiting blinded audit
+  player_version: cohere/command-r-plus-08-2024
+  instrument: cohere-command-r-plus-08-2024
+  adapter_class: OpenAIChatCompletionsAdapter
+  openai_model: command-r-plus-08-2024
+  openai_base_url_env: COHERE_BASE_URL
+  openai_api_key_env: COHERE_API_KEY
+  openai_available_models_env: COHERE_MODELS
+  document_to_text: pdftotext
+  prompt_template_path: players/prompts/pdf_section_structure_text.txt
+  openai_output_coercer: players.adapters.llm_pdf_sections:_coerce_sections
+  openai_extra_body:
+    max_tokens: 4096
+  confidence_strategy: native
+  deterministic: false
+  best_effort: true
+- player_id: cohere-command-r-plus-via-pdftotext-tables
+  player_type: ai-model
+  quarantine:
+    since: '2026-11-18'
+    reason: new player under the recovery regime; awaiting blinded audit
+  player_version: cohere/command-r-plus-08-2024
+  instrument: cohere-command-r-plus-08-2024
+  adapter_class: OpenAIChatCompletionsAdapter
+  openai_model: command-r-plus-08-2024
+  openai_base_url_env: COHERE_BASE_URL
+  openai_api_key_env: COHERE_API_KEY
+  openai_available_models_env: COHERE_MODELS
+  document_to_text: pdftotext
+  prompt_template_path: players/prompts/pdf_table_extraction_text.txt
+  openai_output_coercer: players.adapters.llm_pdf_tables:_coerce_tables
+  openai_extra_body:
+    max_tokens: 4096
+  confidence_strategy: native
+  deterministic: false
+  best_effort: true
+- player_id: cohere-command-r-plus-via-pdftotext-statspdf
+  player_type: ai-model
+  quarantine:
+    since: '2026-11-18'
+    reason: new player under the recovery regime; awaiting blinded audit
+  player_version: cohere/command-r-plus-08-2024
+  instrument: cohere-command-r-plus-08-2024
+  adapter_class: OpenAIChatCompletionsAdapter
+  openai_model: command-r-plus-08-2024
+  openai_base_url_env: COHERE_BASE_URL
+  openai_api_key_env: COHERE_API_KEY
+  openai_available_models_env: COHERE_MODELS
+  document_to_text: pdftotext
+  prompt_template_path: arenas/stats-from-pdf-v1/prompts/v1-text.md
+  openai_output_coercer: players.adapters.llm_stats_pdf:coerce_stats_pdf
+  openai_extra_body:
+    max_tokens: 4096
+  confidence_strategy: native
+  deterministic: false
+  best_effort: true
+- player_id: cohere-command-r7b-via-pdftotext-sections
+  player_type: ai-model
+  quarantine:
+    since: '2026-11-18'
+    reason: new player under the recovery regime; awaiting blinded audit
+  player_version: cohere/command-r7b-12-2024
+  instrument: cohere-command-r7b-12-2024
+  adapter_class: OpenAIChatCompletionsAdapter
+  openai_model: command-r7b-12-2024
+  openai_base_url_env: COHERE_BASE_URL
+  openai_api_key_env: COHERE_API_KEY
+  openai_available_models_env: COHERE_MODELS
+  document_to_text: pdftotext
+  prompt_template_path: players/prompts/pdf_section_structure_text.txt
+  openai_output_coercer: players.adapters.llm_pdf_sections:_coerce_sections
+  openai_extra_body:
+    max_tokens: 4096
+  confidence_strategy: native
+  deterministic: false
+  best_effort: true
+- player_id: cohere-command-r7b-via-pdftotext-tables
+  player_type: ai-model
+  quarantine:
+    since: '2026-11-18'
+    reason: new player under the recovery regime; awaiting blinded audit
+  player_version: cohere/command-r7b-12-2024
+  instrument: cohere-command-r7b-12-2024
+  adapter_class: OpenAIChatCompletionsAdapter
+  openai_model: command-r7b-12-2024
+  openai_base_url_env: COHERE_BASE_URL
+  openai_api_key_env: COHERE_API_KEY
+  openai_available_models_env: COHERE_MODELS
+  document_to_text: pdftotext
+  prompt_template_path: players/prompts/pdf_table_extraction_text.txt
+  openai_output_coercer: players.adapters.llm_pdf_tables:_coerce_tables
+  openai_extra_body:
+    max_tokens: 4096
+  confidence_strategy: native
+  deterministic: false
+  best_effort: true
+- player_id: cohere-command-r7b-via-pdftotext-statspdf
+  player_type: ai-model
+  quarantine:
+    since: '2026-11-18'
+    reason: new player under the recovery regime; awaiting blinded audit
+  player_version: cohere/command-r7b-12-2024
+  instrument: cohere-command-r7b-12-2024
+  adapter_class: OpenAIChatCompletionsAdapter
+  openai_model: command-r7b-12-2024
+  openai_base_url_env: COHERE_BASE_URL
+  openai_api_key_env: COHERE_API_KEY
+  openai_available_models_env: COHERE_MODELS
+  document_to_text: pdftotext
+  prompt_template_path: arenas/stats-from-pdf-v1/prompts/v1-text.md
+  openai_output_coercer: players.adapters.llm_stats_pdf:coerce_stats_pdf
+  openai_extra_body:
+    max_tokens: 4096
+  confidence_strategy: native
+  deterministic: false
+  best_effort: true
+- player_id: cohere-command-a-plus-via-pdftotext-sections
+  player_type: ai-model
+  quarantine:
+    since: '2026-11-18'
+    reason: new player under the recovery regime; awaiting blinded audit
+  player_version: cohere/command-a-plus-05-2026
+  instrument: cohere-command-a-plus-05-2026
+  adapter_class: OpenAIChatCompletionsAdapter
+  openai_model: command-a-plus-05-2026
+  openai_base_url_env: COHERE_BASE_URL
+  openai_api_key_env: COHERE_API_KEY
+  openai_available_models_env: COHERE_MODELS
+  document_to_text: pdftotext
+  prompt_template_path: players/prompts/pdf_section_structure_text.txt
+  openai_output_coercer: players.adapters.llm_pdf_sections:_coerce_sections
+  openai_extra_body:
+    max_tokens: 64000
+  confidence_strategy: native
+  deterministic: false
+  best_effort: true
+- player_id: cohere-command-a-plus-via-pdftotext-tables
+  player_type: ai-model
+  quarantine:
+    since: '2026-11-18'
+    reason: new player under the recovery regime; awaiting blinded audit
+  player_version: cohere/command-a-plus-05-2026
+  instrument: cohere-command-a-plus-05-2026
+  adapter_class: OpenAIChatCompletionsAdapter
+  openai_model: command-a-plus-05-2026
+  openai_base_url_env: COHERE_BASE_URL
+  openai_api_key_env: COHERE_API_KEY
+  openai_available_models_env: COHERE_MODELS
+  document_to_text: pdftotext
+  prompt_template_path: players/prompts/pdf_table_extraction_text.txt
+  openai_output_coercer: players.adapters.llm_pdf_tables:_coerce_tables
+  openai_extra_body:
+    max_tokens: 64000
+  confidence_strategy: native
+  deterministic: false
+  best_effort: true
+- player_id: cohere-command-a-plus-via-pdftotext-statspdf
+  player_type: ai-model
+  quarantine:
+    since: '2026-11-18'
+    reason: new player under the recovery regime; awaiting blinded audit
+  player_version: cohere/command-a-plus-05-2026
+  instrument: cohere-command-a-plus-05-2026
+  adapter_class: OpenAIChatCompletionsAdapter
+  openai_model: command-a-plus-05-2026
+  openai_base_url_env: COHERE_BASE_URL
+  openai_api_key_env: COHERE_API_KEY
+  openai_available_models_env: COHERE_MODELS
+  document_to_text: pdftotext
+  prompt_template_path: arenas/stats-from-pdf-v1/prompts/v1-text.md
+  openai_output_coercer: players.adapters.llm_stats_pdf:coerce_stats_pdf
+  openai_extra_body:
+    max_tokens: 64000
+  confidence_strategy: native
+  deterministic: false
+  best_effort: true
+- player_id: cohere-command-a-reasoning-via-pdftotext-sections
+  player_type: ai-model
+  quarantine:
+    since: '2026-11-18'
+    reason: new player under the recovery regime; awaiting blinded audit
+  player_version: cohere/command-a-reasoning-08-2025
+  instrument: cohere-command-a-reasoning-08-2025
+  adapter_class: OpenAIChatCompletionsAdapter
+  openai_model: command-a-reasoning-08-2025
+  openai_base_url_env: COHERE_BASE_URL
+  openai_api_key_env: COHERE_API_KEY
+  openai_available_models_env: COHERE_MODELS
+  document_to_text: pdftotext
+  prompt_template_path: players/prompts/pdf_section_structure_text.txt
+  openai_output_coercer: players.adapters.llm_pdf_sections:_coerce_sections
+  openai_extra_body:
+    max_tokens: 32768
+  confidence_strategy: native
+  deterministic: false
+  best_effort: true
+- player_id: cohere-command-a-reasoning-via-pdftotext-tables
+  player_type: ai-model
+  quarantine:
+    since: '2026-11-18'
+    reason: new player under the recovery regime; awaiting blinded audit
+  player_version: cohere/command-a-reasoning-08-2025
+  instrument: cohere-command-a-reasoning-08-2025
+  adapter_class: OpenAIChatCompletionsAdapter
+  openai_model: command-a-reasoning-08-2025
+  openai_base_url_env: COHERE_BASE_URL
+  openai_api_key_env: COHERE_API_KEY
+  openai_available_models_env: COHERE_MODELS
+  document_to_text: pdftotext
+  prompt_template_path: players/prompts/pdf_table_extraction_text.txt
+  openai_output_coercer: players.adapters.llm_pdf_tables:_coerce_tables
+  openai_extra_body:
+    max_tokens: 32768
+  confidence_strategy: native
+  deterministic: false
+  best_effort: true
+- player_id: cohere-command-a-reasoning-via-pdftotext-statspdf
+  player_type: ai-model
+  quarantine:
+    since: '2026-11-18'
+    reason: new player under the recovery regime; awaiting blinded audit
+  player_version: cohere/command-a-reasoning-08-2025
+  instrument: cohere-command-a-reasoning-08-2025
+  adapter_class: OpenAIChatCompletionsAdapter
+  openai_model: command-a-reasoning-08-2025
+  openai_base_url_env: COHERE_BASE_URL
+  openai_api_key_env: COHERE_API_KEY
+  openai_available_models_env: COHERE_MODELS
+  document_to_text: pdftotext
+  prompt_template_path: arenas/stats-from-pdf-v1/prompts/v1-text.md
+  openai_output_coercer: players.adapters.llm_stats_pdf:coerce_stats_pdf
+  openai_extra_body:
+    max_tokens: 32768
+  confidence_strategy: native
+  deterministic: false
+  best_effort: true
 - player_id: idv1-claude-haiku-5-5-medium
   player_type: ai-model
   player_version: claude-cli/claude-haiku-5-5
@@ -22138,3 +23909,1897 @@
   quarantine:
     since: '2026-11-04'
     reason: new player under the recovery regime; awaiting blinded audit. Local open-weight GGUF model run on the uni desktop (llama.cpp, host-exempt)
+- player_id: gemini-3-5-flash-lite-native-pcurve
+  player_type: ai-model
+  player_version: gemini-3.5-flash-lite
+  instrument: gemini-3-5-flash-lite-native-default-thinking-seed7
+  quarantine:
+    since: '2026-11-19'
+    reason: new player under the recovery regime; awaiting blinded audit
+  adapter_class: GeminiGenerateContentAdapter
+  gemini_model: gemini-3.5-flash-lite
+  gemini_api_key_env: GEMINI_API_KEY
+  gemini_temperature: 0
+  gemini_seed: 7
+  gemini_max_output_tokens: 8192
+  gemini_response_json: true
+  prompt_template_path: players/prompts/pcurve_evidential.txt
+  prompt_format: replace
+  confidence_strategy: native
+  deterministic: false
+- player_id: gemini-3-5-flash-lite-native-pubbias
+  player_type: ai-model
+  player_version: gemini-3.5-flash-lite
+  instrument: gemini-3-5-flash-lite-native-default-thinking-seed7
+  quarantine:
+    since: '2026-11-19'
+    reason: new player under the recovery regime; awaiting blinded audit
+  adapter_class: GeminiGenerateContentAdapter
+  gemini_model: gemini-3.5-flash-lite
+  gemini_api_key_env: GEMINI_API_KEY
+  gemini_temperature: 0
+  gemini_seed: 7
+  gemini_max_output_tokens: 8192
+  gemini_response_json: true
+  prompt_template_path: players/prompts/publication_bias_v2.txt
+  prompt_format: replace
+  confidence_strategy: native
+  deterministic: false
+- player_id: gemini-3-5-flash-lite-native-sprite
+  player_type: ai-model
+  player_version: gemini-3.5-flash-lite
+  instrument: gemini-3-5-flash-lite-native-default-thinking-seed7
+  quarantine:
+    since: '2026-11-19'
+    reason: new player under the recovery regime; awaiting blinded audit
+  adapter_class: GeminiGenerateContentAdapter
+  gemini_model: gemini-3.5-flash-lite
+  gemini_api_key_env: GEMINI_API_KEY
+  gemini_temperature: 0
+  gemini_seed: 7
+  gemini_max_output_tokens: 8192
+  gemini_response_json: true
+  prompt_template_path: players/prompts/sprite_plausibility_v2.txt
+  prompt_format: replace
+  confidence_strategy: native
+  deterministic: false
+- player_id: gemini-3-5-flash-lite-native-grim
+  player_type: ai-model
+  player_version: gemini-3.5-flash-lite
+  instrument: gemini-3-5-flash-lite-native-default-thinking-seed7
+  quarantine:
+    since: '2026-11-19'
+    reason: new player under the recovery regime; awaiting blinded audit
+  adapter_class: GeminiGenerateContentAdapter
+  gemini_model: gemini-3.5-flash-lite
+  gemini_api_key_env: GEMINI_API_KEY
+  gemini_temperature: 0
+  gemini_seed: 7
+  gemini_max_output_tokens: 8192
+  gemini_response_json: true
+  prompt_template_path: players/prompts/grim_consistency.txt
+  prompt_format: replace
+  confidence_strategy: native
+  deterministic: false
+- player_id: gemini-3-5-flash-lite-native-zcurve
+  player_type: ai-model
+  player_version: gemini-3.5-flash-lite
+  instrument: gemini-3-5-flash-lite-native-default-thinking-seed7
+  quarantine:
+    since: '2026-11-19'
+    reason: new player under the recovery regime; awaiting blinded audit
+  adapter_class: GeminiGenerateContentAdapter
+  gemini_model: gemini-3.5-flash-lite
+  gemini_api_key_env: GEMINI_API_KEY
+  gemini_temperature: 0
+  gemini_seed: 7
+  gemini_max_output_tokens: 8192
+  gemini_response_json: true
+  prompt_template_path: players/prompts/zcurve_evidential.txt
+  prompt_format: replace
+  confidence_strategy: native
+  deterministic: false
+- player_id: gemini-3-5-flash-lite-native-xlat
+  player_type: ai-model
+  player_version: gemini-3.5-flash-lite
+  instrument: gemini-3-5-flash-lite-native-default-thinking-seed7
+  quarantine:
+    since: '2026-11-19'
+    reason: new player under the recovery regime; awaiting blinded audit
+  adapter_class: GeminiGenerateContentAdapter
+  gemini_model: gemini-3.5-flash-lite
+  gemini_api_key_env: GEMINI_API_KEY
+  gemini_temperature: 0
+  gemini_seed: 7
+  gemini_max_output_tokens: 16384
+  gemini_response_json: true
+  prompt_template_path: players/prompts/code_translation_r.txt
+  prompt_format: replace
+  confidence_strategy: native
+  deterministic: false
+- player_id: gemini-3-5-flash-lite-native-repro
+  player_type: ai-model
+  player_version: gemini-3.5-flash-lite
+  instrument: gemini-3-5-flash-lite-native-default-thinking-seed7
+  quarantine:
+    since: '2026-11-19'
+    reason: new player under the recovery regime; awaiting blinded audit
+  adapter_class: GeminiGenerateContentAdapter
+  gemini_model: gemini-3.5-flash-lite
+  gemini_api_key_env: GEMINI_API_KEY
+  gemini_temperature: 0
+  gemini_seed: 7
+  gemini_max_output_tokens: 8192
+  gemini_response_json: true
+  prompt_template_path: players/prompts/open_practices_repro.txt
+  prompt_format: replace
+  confidence_strategy: native
+  deterministic: false
+- player_id: gemini-3-5-flash-lite-native-replookup
+  player_type: ai-model
+  player_version: gemini-3.5-flash-lite
+  instrument: gemini-3-5-flash-lite-native-default-thinking-seed7
+  quarantine:
+    since: '2026-11-19'
+    reason: new player under the recovery regime; awaiting blinded audit
+  adapter_class: GeminiGenerateContentAdapter
+  gemini_model: gemini-3.5-flash-lite
+  gemini_api_key_env: GEMINI_API_KEY
+  gemini_temperature: 0
+  gemini_seed: 7
+  gemini_max_output_tokens: 8192
+  gemini_response_json: true
+  prompt_template_path: players/prompts/replication_lookup_model.txt
+  prompt_format: replace
+  confidence_strategy: native
+  deterministic: false
+- player_id: gemini-3-5-flash-lite-native-power
+  player_type: ai-model
+  player_version: gemini-3.5-flash-lite
+  instrument: gemini-3-5-flash-lite-native-default-thinking-seed7
+  quarantine:
+    since: '2026-11-19'
+    reason: new player under the recovery regime; awaiting blinded audit
+  adapter_class: GeminiGenerateContentAdapter
+  gemini_model: gemini-3.5-flash-lite
+  gemini_api_key_env: GEMINI_API_KEY
+  gemini_temperature: 0
+  gemini_seed: 7
+  gemini_max_output_tokens: 8192
+  gemini_response_json: true
+  prompt_template_path: players/prompts/power_reporting.txt
+  prompt_format: replace
+  confidence_strategy: native
+  deterministic: false
+- player_id: gemini-3-5-flash-lite-native-siglang
+  player_type: ai-model
+  player_version: gemini-3.5-flash-lite
+  instrument: gemini-3-5-flash-lite-native-default-thinking-seed7
+  quarantine:
+    since: '2026-11-19'
+    reason: new player under the recovery regime; awaiting blinded audit
+  adapter_class: GeminiGenerateContentAdapter
+  gemini_model: gemini-3.5-flash-lite
+  gemini_api_key_env: GEMINI_API_KEY
+  gemini_temperature: 0
+  gemini_seed: 7
+  gemini_max_output_tokens: 8192
+  gemini_response_json: true
+  prompt_template_path: players/prompts/significance_language.txt
+  prompt_format: replace
+  confidence_strategy: native
+  deterministic: false
+- player_id: gemini-3-5-flash-lite-native-esconvert
+  player_type: ai-model
+  player_version: gemini-3.5-flash-lite
+  instrument: gemini-3-5-flash-lite-native-default-thinking-seed7
+  quarantine:
+    since: '2026-11-19'
+    reason: new player under the recovery regime; awaiting blinded audit
+  adapter_class: GeminiGenerateContentAdapter
+  gemini_model: gemini-3.5-flash-lite
+  gemini_api_key_env: GEMINI_API_KEY
+  gemini_temperature: 0
+  gemini_seed: 7
+  gemini_max_output_tokens: 8192
+  gemini_response_json: true
+  prompt_template_path: players/prompts/effect_size_conversion.txt
+  prompt_format: replace
+  confidence_strategy: native
+  deterministic: false
+- player_id: gemini-3-5-flash-lite-native-refint
+  player_type: ai-model
+  player_version: gemini-3.5-flash-lite
+  instrument: gemini-3-5-flash-lite-native-default-thinking-seed7
+  quarantine:
+    since: '2026-11-19'
+    reason: new player under the recovery regime; awaiting blinded audit
+  adapter_class: GeminiGenerateContentAdapter
+  gemini_model: gemini-3.5-flash-lite
+  gemini_api_key_env: GEMINI_API_KEY
+  gemini_temperature: 0
+  gemini_seed: 7
+  gemini_max_output_tokens: 8192
+  gemini_response_json: true
+  prompt_template_path: players/prompts/reference_integrity.txt
+  prompt_format: replace
+  confidence_strategy: native
+  deterministic: false
+- player_id: gemini-3-5-flash-lite-native-reporting
+  player_type: ai-model
+  player_version: gemini-3.5-flash-lite
+  instrument: gemini-3-5-flash-lite-native-default-thinking-seed7
+  quarantine:
+    since: '2026-11-19'
+    reason: new player under the recovery regime; awaiting blinded audit
+  adapter_class: GeminiGenerateContentAdapter
+  gemini_model: gemini-3.5-flash-lite
+  gemini_api_key_env: GEMINI_API_KEY
+  gemini_temperature: 0
+  gemini_seed: 7
+  gemini_max_output_tokens: 8192
+  gemini_response_json: true
+  prompt_template_path: players/prompts/reporting_completeness.txt
+  prompt_format: replace
+  confidence_strategy: native
+  deterministic: false
+- player_id: gemini-3-5-flash-lite-native-transparency
+  player_type: ai-model
+  player_version: gemini-3.5-flash-lite
+  instrument: gemini-3-5-flash-lite-native-default-thinking-seed7
+  quarantine:
+    since: '2026-11-19'
+    reason: new player under the recovery regime; awaiting blinded audit
+  adapter_class: GeminiGenerateContentAdapter
+  gemini_model: gemini-3.5-flash-lite
+  gemini_api_key_env: GEMINI_API_KEY
+  gemini_temperature: 0
+  gemini_seed: 7
+  gemini_max_output_tokens: 8192
+  gemini_response_json: true
+  prompt_template_path: players/prompts/transparency_statements.txt
+  prompt_format: replace
+  confidence_strategy: native
+  deterministic: false
+- player_id: gemini-3-5-flash-lite-native-pregextract
+  player_type: ai-model
+  player_version: gemini-3.5-flash-lite
+  instrument: gemini-3-5-flash-lite-native-default-thinking-seed7
+  quarantine:
+    since: '2026-11-19'
+    reason: new player under the recovery regime; awaiting blinded audit
+  adapter_class: GeminiGenerateContentAdapter
+  gemini_model: gemini-3.5-flash-lite
+  gemini_api_key_env: GEMINI_API_KEY
+  gemini_temperature: 0
+  gemini_seed: 7
+  gemini_max_output_tokens: 8192
+  gemini_response_json: true
+  prompt_template_path: players/prompts/prereg_extraction.txt
+  prompt_format: replace
+  confidence_strategy: native
+  deterministic: false
+- player_id: gemini-3-5-flash-lite-native-prereg
+  player_type: ai-model
+  player_version: gemini-3.5-flash-lite
+  instrument: gemini-3-5-flash-lite-native-default-thinking-seed7
+  quarantine:
+    since: '2026-11-19'
+    reason: new player under the recovery regime; awaiting blinded audit
+  adapter_class: GeminiGenerateContentAdapter
+  gemini_model: gemini-3.5-flash-lite
+  gemini_api_key_env: GEMINI_API_KEY
+  gemini_temperature: 0
+  gemini_seed: 7
+  gemini_max_output_tokens: 8192
+  gemini_response_json: true
+  prompt_template_path: players/prompts/prereg_deviation.txt
+  prompt_format: replace
+  confidence_strategy: native
+  deterministic: false
+- player_id: gemini-3-1-flash-lite-native-pcurve
+  player_type: ai-model
+  player_version: gemini-3.1-flash-lite
+  instrument: gemini-3-1-flash-lite-native-default-thinking-seed7
+  quarantine:
+    since: '2026-11-19'
+    reason: new player under the recovery regime; awaiting blinded audit
+  adapter_class: GeminiGenerateContentAdapter
+  gemini_model: gemini-3.1-flash-lite
+  gemini_api_key_env: GEMINI_API_KEY
+  gemini_temperature: 0
+  gemini_seed: 7
+  gemini_max_output_tokens: 65536
+  gemini_response_json: true
+  prompt_template_path: players/prompts/pcurve_evidential.txt
+  prompt_format: replace
+  confidence_strategy: native
+  deterministic: false
+- player_id: gemini-3-1-flash-lite-native-pubbias
+  player_type: ai-model
+  player_version: gemini-3.1-flash-lite
+  instrument: gemini-3-1-flash-lite-native-default-thinking-seed7
+  quarantine:
+    since: '2026-11-19'
+    reason: new player under the recovery regime; awaiting blinded audit
+  adapter_class: GeminiGenerateContentAdapter
+  gemini_model: gemini-3.1-flash-lite
+  gemini_api_key_env: GEMINI_API_KEY
+  gemini_temperature: 0
+  gemini_seed: 7
+  gemini_max_output_tokens: 8192
+  gemini_response_json: true
+  prompt_template_path: players/prompts/publication_bias_v2.txt
+  prompt_format: replace
+  confidence_strategy: native
+  deterministic: false
+- player_id: gemini-3-1-flash-lite-native-sprite
+  player_type: ai-model
+  player_version: gemini-3.1-flash-lite
+  instrument: gemini-3-1-flash-lite-native-default-thinking-seed7
+  quarantine:
+    since: '2026-11-19'
+    reason: new player under the recovery regime; awaiting blinded audit
+  adapter_class: GeminiGenerateContentAdapter
+  gemini_model: gemini-3.1-flash-lite
+  gemini_api_key_env: GEMINI_API_KEY
+  gemini_temperature: 0
+  gemini_seed: 7
+  gemini_max_output_tokens: 8192
+  gemini_response_json: true
+  prompt_template_path: players/prompts/sprite_plausibility_v2.txt
+  prompt_format: replace
+  confidence_strategy: native
+  deterministic: false
+- player_id: gemini-3-1-flash-lite-native-grim
+  player_type: ai-model
+  player_version: gemini-3.1-flash-lite
+  instrument: gemini-3-1-flash-lite-native-default-thinking-seed7
+  quarantine:
+    since: '2026-11-19'
+    reason: new player under the recovery regime; awaiting blinded audit
+  adapter_class: GeminiGenerateContentAdapter
+  gemini_model: gemini-3.1-flash-lite
+  gemini_api_key_env: GEMINI_API_KEY
+  gemini_temperature: 0
+  gemini_seed: 7
+  gemini_max_output_tokens: 8192
+  gemini_response_json: true
+  prompt_template_path: players/prompts/grim_consistency.txt
+  prompt_format: replace
+  confidence_strategy: native
+  deterministic: false
+- player_id: gemini-3-1-flash-lite-native-zcurve
+  player_type: ai-model
+  player_version: gemini-3.1-flash-lite
+  instrument: gemini-3-1-flash-lite-native-default-thinking-seed7
+  quarantine:
+    since: '2026-11-19'
+    reason: new player under the recovery regime; awaiting blinded audit
+  adapter_class: GeminiGenerateContentAdapter
+  gemini_model: gemini-3.1-flash-lite
+  gemini_api_key_env: GEMINI_API_KEY
+  gemini_temperature: 0
+  gemini_seed: 7
+  gemini_max_output_tokens: 8192
+  gemini_response_json: true
+  prompt_template_path: players/prompts/zcurve_evidential.txt
+  prompt_format: replace
+  confidence_strategy: native
+  deterministic: false
+- player_id: gemini-3-1-flash-lite-native-xlat
+  player_type: ai-model
+  player_version: gemini-3.1-flash-lite
+  instrument: gemini-3-1-flash-lite-native-default-thinking-seed7
+  quarantine:
+    since: '2026-11-19'
+    reason: new player under the recovery regime; awaiting blinded audit
+  adapter_class: GeminiGenerateContentAdapter
+  gemini_model: gemini-3.1-flash-lite
+  gemini_api_key_env: GEMINI_API_KEY
+  gemini_temperature: 0
+  gemini_seed: 7
+  gemini_max_output_tokens: 16384
+  gemini_response_json: true
+  prompt_template_path: players/prompts/code_translation_r.txt
+  prompt_format: replace
+  confidence_strategy: native
+  deterministic: false
+- player_id: gemini-3-1-flash-lite-native-repro
+  player_type: ai-model
+  player_version: gemini-3.1-flash-lite
+  instrument: gemini-3-1-flash-lite-native-default-thinking-seed7
+  quarantine:
+    since: '2026-11-19'
+    reason: new player under the recovery regime; awaiting blinded audit
+  adapter_class: GeminiGenerateContentAdapter
+  gemini_model: gemini-3.1-flash-lite
+  gemini_api_key_env: GEMINI_API_KEY
+  gemini_temperature: 0
+  gemini_seed: 7
+  gemini_max_output_tokens: 8192
+  gemini_response_json: true
+  prompt_template_path: players/prompts/open_practices_repro.txt
+  prompt_format: replace
+  confidence_strategy: native
+  deterministic: false
+- player_id: gemini-3-1-flash-lite-native-replookup
+  player_type: ai-model
+  player_version: gemini-3.1-flash-lite
+  instrument: gemini-3-1-flash-lite-native-default-thinking-seed7
+  quarantine:
+    since: '2026-11-19'
+    reason: new player under the recovery regime; awaiting blinded audit
+  adapter_class: GeminiGenerateContentAdapter
+  gemini_model: gemini-3.1-flash-lite
+  gemini_api_key_env: GEMINI_API_KEY
+  gemini_temperature: 0
+  gemini_seed: 7
+  gemini_max_output_tokens: 8192
+  gemini_response_json: true
+  prompt_template_path: players/prompts/replication_lookup_model.txt
+  prompt_format: replace
+  confidence_strategy: native
+  deterministic: false
+- player_id: gemini-3-1-flash-lite-native-power
+  player_type: ai-model
+  player_version: gemini-3.1-flash-lite
+  instrument: gemini-3-1-flash-lite-native-default-thinking-seed7
+  quarantine:
+    since: '2026-11-19'
+    reason: new player under the recovery regime; awaiting blinded audit
+  adapter_class: GeminiGenerateContentAdapter
+  gemini_model: gemini-3.1-flash-lite
+  gemini_api_key_env: GEMINI_API_KEY
+  gemini_temperature: 0
+  gemini_seed: 7
+  gemini_max_output_tokens: 8192
+  gemini_response_json: true
+  prompt_template_path: players/prompts/power_reporting.txt
+  prompt_format: replace
+  confidence_strategy: native
+  deterministic: false
+- player_id: gemini-3-1-flash-lite-native-siglang
+  player_type: ai-model
+  player_version: gemini-3.1-flash-lite
+  instrument: gemini-3-1-flash-lite-native-default-thinking-seed7
+  quarantine:
+    since: '2026-11-19'
+    reason: new player under the recovery regime; awaiting blinded audit
+  adapter_class: GeminiGenerateContentAdapter
+  gemini_model: gemini-3.1-flash-lite
+  gemini_api_key_env: GEMINI_API_KEY
+  gemini_temperature: 0
+  gemini_seed: 7
+  gemini_max_output_tokens: 8192
+  gemini_response_json: true
+  prompt_template_path: players/prompts/significance_language.txt
+  prompt_format: replace
+  confidence_strategy: native
+  deterministic: false
+- player_id: gemini-3-1-flash-lite-native-esconvert
+  player_type: ai-model
+  player_version: gemini-3.1-flash-lite
+  instrument: gemini-3-1-flash-lite-native-default-thinking-seed7
+  quarantine:
+    since: '2026-11-19'
+    reason: new player under the recovery regime; awaiting blinded audit
+  adapter_class: GeminiGenerateContentAdapter
+  gemini_model: gemini-3.1-flash-lite
+  gemini_api_key_env: GEMINI_API_KEY
+  gemini_temperature: 0
+  gemini_seed: 7
+  gemini_max_output_tokens: 8192
+  gemini_response_json: true
+  prompt_template_path: players/prompts/effect_size_conversion.txt
+  prompt_format: replace
+  confidence_strategy: native
+  deterministic: false
+- player_id: gemini-3-1-flash-lite-native-refint
+  player_type: ai-model
+  player_version: gemini-3.1-flash-lite
+  instrument: gemini-3-1-flash-lite-native-default-thinking-seed7
+  quarantine:
+    since: '2026-11-19'
+    reason: new player under the recovery regime; awaiting blinded audit
+  adapter_class: GeminiGenerateContentAdapter
+  gemini_model: gemini-3.1-flash-lite
+  gemini_api_key_env: GEMINI_API_KEY
+  gemini_temperature: 0
+  gemini_seed: 7
+  gemini_max_output_tokens: 8192
+  gemini_response_json: true
+  prompt_template_path: players/prompts/reference_integrity.txt
+  prompt_format: replace
+  confidence_strategy: native
+  deterministic: false
+- player_id: gemini-3-1-flash-lite-native-reporting
+  player_type: ai-model
+  player_version: gemini-3.1-flash-lite
+  instrument: gemini-3-1-flash-lite-native-default-thinking-seed7
+  quarantine:
+    since: '2026-11-19'
+    reason: new player under the recovery regime; awaiting blinded audit
+  adapter_class: GeminiGenerateContentAdapter
+  gemini_model: gemini-3.1-flash-lite
+  gemini_api_key_env: GEMINI_API_KEY
+  gemini_temperature: 0
+  gemini_seed: 7
+  gemini_max_output_tokens: 8192
+  gemini_response_json: true
+  prompt_template_path: players/prompts/reporting_completeness.txt
+  prompt_format: replace
+  confidence_strategy: native
+  deterministic: false
+- player_id: gemini-3-1-flash-lite-native-transparency
+  player_type: ai-model
+  player_version: gemini-3.1-flash-lite
+  instrument: gemini-3-1-flash-lite-native-default-thinking-seed7
+  quarantine:
+    since: '2026-11-19'
+    reason: new player under the recovery regime; awaiting blinded audit
+  adapter_class: GeminiGenerateContentAdapter
+  gemini_model: gemini-3.1-flash-lite
+  gemini_api_key_env: GEMINI_API_KEY
+  gemini_temperature: 0
+  gemini_seed: 7
+  gemini_max_output_tokens: 8192
+  gemini_response_json: true
+  prompt_template_path: players/prompts/transparency_statements.txt
+  prompt_format: replace
+  confidence_strategy: native
+  deterministic: false
+- player_id: gemini-3-1-flash-lite-native-pregextract
+  player_type: ai-model
+  player_version: gemini-3.1-flash-lite
+  instrument: gemini-3-1-flash-lite-native-default-thinking-seed7
+  quarantine:
+    since: '2026-11-19'
+    reason: new player under the recovery regime; awaiting blinded audit
+  adapter_class: GeminiGenerateContentAdapter
+  gemini_model: gemini-3.1-flash-lite
+  gemini_api_key_env: GEMINI_API_KEY
+  gemini_temperature: 0
+  gemini_seed: 7
+  gemini_max_output_tokens: 8192
+  gemini_response_json: true
+  prompt_template_path: players/prompts/prereg_extraction.txt
+  prompt_format: replace
+  confidence_strategy: native
+  deterministic: false
+- player_id: gemini-3-1-flash-lite-native-prereg
+  player_type: ai-model
+  player_version: gemini-3.1-flash-lite
+  instrument: gemini-3-1-flash-lite-native-default-thinking-seed7
+  quarantine:
+    since: '2026-11-19'
+    reason: new player under the recovery regime; awaiting blinded audit
+  adapter_class: GeminiGenerateContentAdapter
+  gemini_model: gemini-3.1-flash-lite
+  gemini_api_key_env: GEMINI_API_KEY
+  gemini_temperature: 0
+  gemini_seed: 7
+  gemini_max_output_tokens: 8192
+  gemini_response_json: true
+  prompt_template_path: players/prompts/prereg_deviation.txt
+  prompt_format: replace
+  confidence_strategy: native
+  deterministic: false
+- player_id: gemini-2-5-flash-lite-native-pcurve
+  player_type: ai-model
+  player_version: gemini-2.5-flash-lite
+  instrument: gemini-2-5-flash-lite-native-default-thinking-seed7
+  quarantine:
+    since: '2026-11-19'
+    reason: new player under the recovery regime; awaiting blinded audit
+  adapter_class: GeminiGenerateContentAdapter
+  gemini_model: gemini-2.5-flash-lite
+  gemini_api_key_env: GEMINI_API_KEY
+  gemini_temperature: 0
+  gemini_seed: 7
+  gemini_max_output_tokens: 8192
+  gemini_response_json: true
+  prompt_template_path: players/prompts/pcurve_evidential.txt
+  prompt_format: replace
+  confidence_strategy: native
+  deterministic: false
+- player_id: gemini-2-5-flash-lite-native-pubbias
+  player_type: ai-model
+  player_version: gemini-2.5-flash-lite
+  instrument: gemini-2-5-flash-lite-native-default-thinking-seed7
+  quarantine:
+    since: '2026-11-19'
+    reason: new player under the recovery regime; awaiting blinded audit
+  adapter_class: GeminiGenerateContentAdapter
+  gemini_model: gemini-2.5-flash-lite
+  gemini_api_key_env: GEMINI_API_KEY
+  gemini_temperature: 0
+  gemini_seed: 7
+  gemini_max_output_tokens: 8192
+  gemini_response_json: true
+  prompt_template_path: players/prompts/publication_bias_v2.txt
+  prompt_format: replace
+  confidence_strategy: native
+  deterministic: false
+- player_id: gemini-2-5-flash-lite-native-sprite
+  player_type: ai-model
+  player_version: gemini-2.5-flash-lite
+  instrument: gemini-2-5-flash-lite-native-default-thinking-seed7
+  quarantine:
+    since: '2026-11-19'
+    reason: new player under the recovery regime; awaiting blinded audit
+  adapter_class: GeminiGenerateContentAdapter
+  gemini_model: gemini-2.5-flash-lite
+  gemini_api_key_env: GEMINI_API_KEY
+  gemini_temperature: 0
+  gemini_seed: 7
+  gemini_max_output_tokens: 8192
+  gemini_response_json: true
+  prompt_template_path: players/prompts/sprite_plausibility_v2.txt
+  prompt_format: replace
+  confidence_strategy: native
+  deterministic: false
+- player_id: gemini-2-5-flash-lite-native-grim
+  player_type: ai-model
+  player_version: gemini-2.5-flash-lite
+  instrument: gemini-2-5-flash-lite-native-default-thinking-seed7
+  quarantine:
+    since: '2026-11-19'
+    reason: new player under the recovery regime; awaiting blinded audit
+  adapter_class: GeminiGenerateContentAdapter
+  gemini_model: gemini-2.5-flash-lite
+  gemini_api_key_env: GEMINI_API_KEY
+  gemini_temperature: 0
+  gemini_seed: 7
+  gemini_max_output_tokens: 8192
+  gemini_response_json: true
+  prompt_template_path: players/prompts/grim_consistency.txt
+  prompt_format: replace
+  confidence_strategy: native
+  deterministic: false
+- player_id: gemini-2-5-flash-lite-native-zcurve
+  player_type: ai-model
+  player_version: gemini-2.5-flash-lite
+  instrument: gemini-2-5-flash-lite-native-default-thinking-seed7
+  quarantine:
+    since: '2026-11-19'
+    reason: new player under the recovery regime; awaiting blinded audit
+  adapter_class: GeminiGenerateContentAdapter
+  gemini_model: gemini-2.5-flash-lite
+  gemini_api_key_env: GEMINI_API_KEY
+  gemini_temperature: 0
+  gemini_seed: 7
+  gemini_max_output_tokens: 8192
+  gemini_response_json: true
+  prompt_template_path: players/prompts/zcurve_evidential.txt
+  prompt_format: replace
+  confidence_strategy: native
+  deterministic: false
+- player_id: gemini-2-5-flash-lite-native-xlat
+  player_type: ai-model
+  player_version: gemini-2.5-flash-lite
+  instrument: gemini-2-5-flash-lite-native-default-thinking-seed7
+  quarantine:
+    since: '2026-11-19'
+    reason: new player under the recovery regime; awaiting blinded audit
+  adapter_class: GeminiGenerateContentAdapter
+  gemini_model: gemini-2.5-flash-lite
+  gemini_api_key_env: GEMINI_API_KEY
+  gemini_temperature: 0
+  gemini_seed: 7
+  gemini_max_output_tokens: 16384
+  gemini_response_json: true
+  prompt_template_path: players/prompts/code_translation_r.txt
+  prompt_format: replace
+  confidence_strategy: native
+  deterministic: false
+- player_id: gemini-2-5-flash-lite-native-repro
+  player_type: ai-model
+  player_version: gemini-2.5-flash-lite
+  instrument: gemini-2-5-flash-lite-native-default-thinking-seed7
+  quarantine:
+    since: '2026-11-19'
+    reason: new player under the recovery regime; awaiting blinded audit
+  adapter_class: GeminiGenerateContentAdapter
+  gemini_model: gemini-2.5-flash-lite
+  gemini_api_key_env: GEMINI_API_KEY
+  gemini_temperature: 0
+  gemini_seed: 7
+  gemini_max_output_tokens: 8192
+  gemini_response_json: true
+  prompt_template_path: players/prompts/open_practices_repro.txt
+  prompt_format: replace
+  confidence_strategy: native
+  deterministic: false
+- player_id: gemini-2-5-flash-lite-native-replookup
+  player_type: ai-model
+  player_version: gemini-2.5-flash-lite
+  instrument: gemini-2-5-flash-lite-native-default-thinking-seed7
+  quarantine:
+    since: '2026-11-19'
+    reason: new player under the recovery regime; awaiting blinded audit
+  adapter_class: GeminiGenerateContentAdapter
+  gemini_model: gemini-2.5-flash-lite
+  gemini_api_key_env: GEMINI_API_KEY
+  gemini_temperature: 0
+  gemini_seed: 7
+  gemini_max_output_tokens: 8192
+  gemini_response_json: true
+  prompt_template_path: players/prompts/replication_lookup_model.txt
+  prompt_format: replace
+  confidence_strategy: native
+  deterministic: false
+- player_id: gemini-2-5-flash-lite-native-power
+  player_type: ai-model
+  player_version: gemini-2.5-flash-lite
+  instrument: gemini-2-5-flash-lite-native-default-thinking-seed7
+  quarantine:
+    since: '2026-11-19'
+    reason: new player under the recovery regime; awaiting blinded audit
+  adapter_class: GeminiGenerateContentAdapter
+  gemini_model: gemini-2.5-flash-lite
+  gemini_api_key_env: GEMINI_API_KEY
+  gemini_temperature: 0
+  gemini_seed: 7
+  gemini_max_output_tokens: 8192
+  gemini_response_json: true
+  prompt_template_path: players/prompts/power_reporting.txt
+  prompt_format: replace
+  confidence_strategy: native
+  deterministic: false
+- player_id: gemini-2-5-flash-lite-native-siglang
+  player_type: ai-model
+  player_version: gemini-2.5-flash-lite
+  instrument: gemini-2-5-flash-lite-native-default-thinking-seed7
+  quarantine:
+    since: '2026-11-19'
+    reason: new player under the recovery regime; awaiting blinded audit
+  adapter_class: GeminiGenerateContentAdapter
+  gemini_model: gemini-2.5-flash-lite
+  gemini_api_key_env: GEMINI_API_KEY
+  gemini_temperature: 0
+  gemini_seed: 7
+  gemini_max_output_tokens: 8192
+  gemini_response_json: true
+  prompt_template_path: players/prompts/significance_language.txt
+  prompt_format: replace
+  confidence_strategy: native
+  deterministic: false
+- player_id: gemini-2-5-flash-lite-native-esconvert
+  player_type: ai-model
+  player_version: gemini-2.5-flash-lite
+  instrument: gemini-2-5-flash-lite-native-default-thinking-seed7
+  quarantine:
+    since: '2026-11-19'
+    reason: new player under the recovery regime; awaiting blinded audit
+  adapter_class: GeminiGenerateContentAdapter
+  gemini_model: gemini-2.5-flash-lite
+  gemini_api_key_env: GEMINI_API_KEY
+  gemini_temperature: 0
+  gemini_seed: 7
+  gemini_max_output_tokens: 8192
+  gemini_response_json: true
+  prompt_template_path: players/prompts/effect_size_conversion.txt
+  prompt_format: replace
+  confidence_strategy: native
+  deterministic: false
+- player_id: gemini-2-5-flash-lite-native-refint
+  player_type: ai-model
+  player_version: gemini-2.5-flash-lite
+  instrument: gemini-2-5-flash-lite-native-default-thinking-seed7
+  quarantine:
+    since: '2026-11-19'
+    reason: new player under the recovery regime; awaiting blinded audit
+  adapter_class: GeminiGenerateContentAdapter
+  gemini_model: gemini-2.5-flash-lite
+  gemini_api_key_env: GEMINI_API_KEY
+  gemini_temperature: 0
+  gemini_seed: 7
+  gemini_max_output_tokens: 8192
+  gemini_response_json: true
+  prompt_template_path: players/prompts/reference_integrity.txt
+  prompt_format: replace
+  confidence_strategy: native
+  deterministic: false
+- player_id: gemini-2-5-flash-lite-native-reporting
+  player_type: ai-model
+  player_version: gemini-2.5-flash-lite
+  instrument: gemini-2-5-flash-lite-native-default-thinking-seed7
+  quarantine:
+    since: '2026-11-19'
+    reason: new player under the recovery regime; awaiting blinded audit
+  adapter_class: GeminiGenerateContentAdapter
+  gemini_model: gemini-2.5-flash-lite
+  gemini_api_key_env: GEMINI_API_KEY
+  gemini_temperature: 0
+  gemini_seed: 7
+  gemini_max_output_tokens: 8192
+  gemini_response_json: true
+  prompt_template_path: players/prompts/reporting_completeness.txt
+  prompt_format: replace
+  confidence_strategy: native
+  deterministic: false
+- player_id: gemini-2-5-flash-lite-native-transparency
+  player_type: ai-model
+  player_version: gemini-2.5-flash-lite
+  instrument: gemini-2-5-flash-lite-native-default-thinking-seed7
+  quarantine:
+    since: '2026-11-19'
+    reason: new player under the recovery regime; awaiting blinded audit
+  adapter_class: GeminiGenerateContentAdapter
+  gemini_model: gemini-2.5-flash-lite
+  gemini_api_key_env: GEMINI_API_KEY
+  gemini_temperature: 0
+  gemini_seed: 7
+  gemini_max_output_tokens: 8192
+  gemini_response_json: true
+  prompt_template_path: players/prompts/transparency_statements.txt
+  prompt_format: replace
+  confidence_strategy: native
+  deterministic: false
+- player_id: gemini-2-5-flash-lite-native-pregextract
+  player_type: ai-model
+  player_version: gemini-2.5-flash-lite
+  instrument: gemini-2-5-flash-lite-native-default-thinking-seed7
+  quarantine:
+    since: '2026-11-19'
+    reason: new player under the recovery regime; awaiting blinded audit
+  adapter_class: GeminiGenerateContentAdapter
+  gemini_model: gemini-2.5-flash-lite
+  gemini_api_key_env: GEMINI_API_KEY
+  gemini_temperature: 0
+  gemini_seed: 7
+  gemini_max_output_tokens: 8192
+  gemini_response_json: true
+  prompt_template_path: players/prompts/prereg_extraction.txt
+  prompt_format: replace
+  confidence_strategy: native
+  deterministic: false
+- player_id: gemini-2-5-flash-lite-native-prereg
+  player_type: ai-model
+  player_version: gemini-2.5-flash-lite
+  instrument: gemini-2-5-flash-lite-native-default-thinking-seed7
+  quarantine:
+    since: '2026-11-19'
+    reason: new player under the recovery regime; awaiting blinded audit
+  adapter_class: GeminiGenerateContentAdapter
+  gemini_model: gemini-2.5-flash-lite
+  gemini_api_key_env: GEMINI_API_KEY
+  gemini_temperature: 0
+  gemini_seed: 7
+  gemini_max_output_tokens: 8192
+  gemini_response_json: true
+  prompt_template_path: players/prompts/prereg_deviation.txt
+  prompt_format: replace
+  confidence_strategy: native
+  deterministic: false
+- player_id: gemini-3-6-flash-native-low-pcurve
+  player_type: ai-model
+  player_version: gemini-3.6-flash
+  instrument: gemini-3-6-flash-native-thinking-low-seed7
+  quarantine:
+    since: '2026-11-19'
+    reason: new player under the recovery regime; awaiting blinded audit
+  adapter_class: GeminiGenerateContentAdapter
+  gemini_model: gemini-3.6-flash
+  gemini_api_key_env: GEMINI_API_KEY
+  gemini_temperature: 0
+  gemini_seed: 7
+  gemini_thinking_level: low
+  gemini_max_output_tokens: 8192
+  gemini_response_json: true
+  prompt_template_path: players/prompts/pcurve_evidential.txt
+  prompt_format: replace
+  confidence_strategy: native
+  deterministic: false
+- player_id: gemini-3-6-flash-native-low-pubbias
+  player_type: ai-model
+  player_version: gemini-3.6-flash
+  instrument: gemini-3-6-flash-native-thinking-low-seed7
+  quarantine:
+    since: '2026-11-19'
+    reason: new player under the recovery regime; awaiting blinded audit
+  adapter_class: GeminiGenerateContentAdapter
+  gemini_model: gemini-3.6-flash
+  gemini_api_key_env: GEMINI_API_KEY
+  gemini_temperature: 0
+  gemini_seed: 7
+  gemini_thinking_level: low
+  gemini_max_output_tokens: 8192
+  gemini_response_json: true
+  prompt_template_path: players/prompts/publication_bias_v2.txt
+  prompt_format: replace
+  confidence_strategy: native
+  deterministic: false
+- player_id: gemini-3-6-flash-native-low-sprite
+  player_type: ai-model
+  player_version: gemini-3.6-flash
+  instrument: gemini-3-6-flash-native-thinking-low-seed7
+  quarantine:
+    since: '2026-11-19'
+    reason: new player under the recovery regime; awaiting blinded audit
+  adapter_class: GeminiGenerateContentAdapter
+  gemini_model: gemini-3.6-flash
+  gemini_api_key_env: GEMINI_API_KEY
+  gemini_temperature: 0
+  gemini_seed: 7
+  gemini_thinking_level: low
+  gemini_max_output_tokens: 8192
+  gemini_response_json: true
+  prompt_template_path: players/prompts/sprite_plausibility_v2.txt
+  prompt_format: replace
+  confidence_strategy: native
+  deterministic: false
+- player_id: gemini-3-6-flash-native-low-grim
+  player_type: ai-model
+  player_version: gemini-3.6-flash
+  instrument: gemini-3-6-flash-native-thinking-low-seed7
+  quarantine:
+    since: '2026-11-19'
+    reason: new player under the recovery regime; awaiting blinded audit
+  adapter_class: GeminiGenerateContentAdapter
+  gemini_model: gemini-3.6-flash
+  gemini_api_key_env: GEMINI_API_KEY
+  gemini_temperature: 0
+  gemini_seed: 7
+  gemini_thinking_level: low
+  gemini_max_output_tokens: 8192
+  gemini_response_json: true
+  prompt_template_path: players/prompts/grim_consistency.txt
+  prompt_format: replace
+  confidence_strategy: native
+  deterministic: false
+- player_id: gemini-3-6-flash-native-low-zcurve
+  player_type: ai-model
+  player_version: gemini-3.6-flash
+  instrument: gemini-3-6-flash-native-thinking-low-seed7
+  quarantine:
+    since: '2026-11-19'
+    reason: new player under the recovery regime; awaiting blinded audit
+  adapter_class: GeminiGenerateContentAdapter
+  gemini_model: gemini-3.6-flash
+  gemini_api_key_env: GEMINI_API_KEY
+  gemini_temperature: 0
+  gemini_seed: 7
+  gemini_thinking_level: low
+  gemini_max_output_tokens: 8192
+  gemini_response_json: true
+  prompt_template_path: players/prompts/zcurve_evidential.txt
+  prompt_format: replace
+  confidence_strategy: native
+  deterministic: false
+- player_id: gemini-2-5-flash-native-pcurve
+  player_type: ai-model
+  player_version: gemini-2.5-flash
+  instrument: gemini-2-5-flash-native-scimeto-settings
+  quarantine:
+    since: '2026-11-19'
+    reason: new player under the recovery regime; awaiting blinded audit
+  adapter_class: GeminiGenerateContentAdapter
+  gemini_model: gemini-2.5-flash
+  gemini_api_key_env: GEMINI_API_KEY
+  gemini_temperature: 0
+  gemini_max_output_tokens: 16384
+  gemini_response_json: true
+  prompt_template_path: players/prompts/pcurve_evidential.txt
+  prompt_format: replace
+  confidence_strategy: native
+  deterministic: false
+- player_id: gemini-2-5-flash-native-pubbias
+  player_type: ai-model
+  player_version: gemini-2.5-flash
+  instrument: gemini-2-5-flash-native-scimeto-settings
+  quarantine:
+    since: '2026-11-19'
+    reason: new player under the recovery regime; awaiting blinded audit
+  adapter_class: GeminiGenerateContentAdapter
+  gemini_model: gemini-2.5-flash
+  gemini_api_key_env: GEMINI_API_KEY
+  gemini_temperature: 0
+  gemini_max_output_tokens: 16384
+  gemini_response_json: true
+  prompt_template_path: players/prompts/publication_bias_v2.txt
+  prompt_format: replace
+  confidence_strategy: native
+  deterministic: false
+- player_id: gemini-2-5-flash-native-sprite
+  player_type: ai-model
+  player_version: gemini-2.5-flash
+  instrument: gemini-2-5-flash-native-scimeto-settings
+  quarantine:
+    since: '2026-11-19'
+    reason: new player under the recovery regime; awaiting blinded audit
+  adapter_class: GeminiGenerateContentAdapter
+  gemini_model: gemini-2.5-flash
+  gemini_api_key_env: GEMINI_API_KEY
+  gemini_temperature: 0
+  gemini_max_output_tokens: 16384
+  gemini_response_json: true
+  prompt_template_path: players/prompts/sprite_plausibility_v2.txt
+  prompt_format: replace
+  confidence_strategy: native
+  deterministic: false
+- player_id: gemini-2-5-flash-native-grim
+  player_type: ai-model
+  player_version: gemini-2.5-flash
+  instrument: gemini-2-5-flash-native-scimeto-settings
+  quarantine:
+    since: '2026-11-19'
+    reason: new player under the recovery regime; awaiting blinded audit
+  adapter_class: GeminiGenerateContentAdapter
+  gemini_model: gemini-2.5-flash
+  gemini_api_key_env: GEMINI_API_KEY
+  gemini_temperature: 0
+  gemini_max_output_tokens: 16384
+  gemini_response_json: true
+  prompt_template_path: players/prompts/grim_consistency.txt
+  prompt_format: replace
+  confidence_strategy: native
+  deterministic: false
+- player_id: gemini-2-5-flash-native-zcurve
+  player_type: ai-model
+  player_version: gemini-2.5-flash
+  instrument: gemini-2-5-flash-native-scimeto-settings
+  quarantine:
+    since: '2026-11-19'
+    reason: new player under the recovery regime; awaiting blinded audit
+  adapter_class: GeminiGenerateContentAdapter
+  gemini_model: gemini-2.5-flash
+  gemini_api_key_env: GEMINI_API_KEY
+  gemini_temperature: 0
+  gemini_max_output_tokens: 16384
+  gemini_response_json: true
+  prompt_template_path: players/prompts/zcurve_evidential.txt
+  prompt_format: replace
+  confidence_strategy: native
+  deterministic: false
+- player_id: gemini-3-5-flash-lite-native-high-pcurve
+  player_type: ai-model
+  player_version: gemini-3.5-flash-lite
+  instrument: gemini-3-5-flash-lite-native-thinking-high-seed7
+  quarantine:
+    since: '2026-11-20'
+    reason: new player under the recovery regime; awaiting blinded audit
+  adapter_class: GeminiGenerateContentAdapter
+  gemini_model: gemini-3.5-flash-lite
+  gemini_api_key_env: GEMINI_API_KEY
+  gemini_temperature: 0
+  gemini_seed: 7
+  gemini_thinking_level: high
+  gemini_max_output_tokens: 16384
+  gemini_response_json: true
+  prompt_template_path: players/prompts/pcurve_evidential.txt
+  prompt_format: replace
+  confidence_strategy: native
+  deterministic: false
+- player_id: gemini-3-5-flash-lite-native-high-pubbias
+  player_type: ai-model
+  player_version: gemini-3.5-flash-lite
+  instrument: gemini-3-5-flash-lite-native-thinking-high-seed7
+  quarantine:
+    since: '2026-11-20'
+    reason: new player under the recovery regime; awaiting blinded audit
+  adapter_class: GeminiGenerateContentAdapter
+  gemini_model: gemini-3.5-flash-lite
+  gemini_api_key_env: GEMINI_API_KEY
+  gemini_temperature: 0
+  gemini_seed: 7
+  gemini_thinking_level: high
+  gemini_max_output_tokens: 16384
+  gemini_response_json: true
+  prompt_template_path: players/prompts/publication_bias_v2.txt
+  prompt_format: replace
+  confidence_strategy: native
+  deterministic: false
+- player_id: gemini-3-5-flash-lite-native-high-sprite
+  player_type: ai-model
+  player_version: gemini-3.5-flash-lite
+  instrument: gemini-3-5-flash-lite-native-thinking-high-seed7
+  quarantine:
+    since: '2026-11-20'
+    reason: new player under the recovery regime; awaiting blinded audit
+  adapter_class: GeminiGenerateContentAdapter
+  gemini_model: gemini-3.5-flash-lite
+  gemini_api_key_env: GEMINI_API_KEY
+  gemini_temperature: 0
+  gemini_seed: 7
+  gemini_thinking_level: high
+  gemini_max_output_tokens: 16384
+  gemini_response_json: true
+  prompt_template_path: players/prompts/sprite_plausibility_v2.txt
+  prompt_format: replace
+  confidence_strategy: native
+  deterministic: false
+- player_id: gemini-3-5-flash-lite-native-high-grim
+  player_type: ai-model
+  player_version: gemini-3.5-flash-lite
+  instrument: gemini-3-5-flash-lite-native-thinking-high-seed7
+  quarantine:
+    since: '2026-11-20'
+    reason: new player under the recovery regime; awaiting blinded audit
+  adapter_class: GeminiGenerateContentAdapter
+  gemini_model: gemini-3.5-flash-lite
+  gemini_api_key_env: GEMINI_API_KEY
+  gemini_temperature: 0
+  gemini_seed: 7
+  gemini_thinking_level: high
+  gemini_max_output_tokens: 16384
+  gemini_response_json: true
+  prompt_template_path: players/prompts/grim_consistency.txt
+  prompt_format: replace
+  confidence_strategy: native
+  deterministic: false
+- player_id: gemini-3-5-flash-lite-native-high-zcurve
+  player_type: ai-model
+  player_version: gemini-3.5-flash-lite
+  instrument: gemini-3-5-flash-lite-native-thinking-high-seed7
+  quarantine:
+    since: '2026-11-20'
+    reason: new player under the recovery regime; awaiting blinded audit
+  adapter_class: GeminiGenerateContentAdapter
+  gemini_model: gemini-3.5-flash-lite
+  gemini_api_key_env: GEMINI_API_KEY
+  gemini_temperature: 0
+  gemini_seed: 7
+  gemini_thinking_level: high
+  gemini_max_output_tokens: 16384
+  gemini_response_json: true
+  prompt_template_path: players/prompts/zcurve_evidential.txt
+  prompt_format: replace
+  confidence_strategy: native
+  deterministic: false
+- player_id: gemini-3-5-flash-lite-native-medium-pcurve
+  player_type: ai-model
+  player_version: gemini-3.5-flash-lite
+  instrument: gemini-3-5-flash-lite-native-thinking-medium-seed7
+  quarantine:
+    since: '2026-11-20'
+    reason: new player under the recovery regime; awaiting blinded audit
+  adapter_class: GeminiGenerateContentAdapter
+  gemini_model: gemini-3.5-flash-lite
+  gemini_api_key_env: GEMINI_API_KEY
+  gemini_temperature: 0
+  gemini_seed: 7
+  gemini_thinking_level: medium
+  gemini_max_output_tokens: 16384
+  gemini_response_json: true
+  prompt_template_path: players/prompts/pcurve_evidential.txt
+  prompt_format: replace
+  confidence_strategy: native
+  deterministic: false
+- player_id: gemini-3-5-flash-lite-native-medium-pubbias
+  player_type: ai-model
+  player_version: gemini-3.5-flash-lite
+  instrument: gemini-3-5-flash-lite-native-thinking-medium-seed7
+  quarantine:
+    since: '2026-11-20'
+    reason: new player under the recovery regime; awaiting blinded audit
+  adapter_class: GeminiGenerateContentAdapter
+  gemini_model: gemini-3.5-flash-lite
+  gemini_api_key_env: GEMINI_API_KEY
+  gemini_temperature: 0
+  gemini_seed: 7
+  gemini_thinking_level: medium
+  gemini_max_output_tokens: 16384
+  gemini_response_json: true
+  prompt_template_path: players/prompts/publication_bias_v2.txt
+  prompt_format: replace
+  confidence_strategy: native
+  deterministic: false
+- player_id: gemini-3-5-flash-lite-native-medium-sprite
+  player_type: ai-model
+  player_version: gemini-3.5-flash-lite
+  instrument: gemini-3-5-flash-lite-native-thinking-medium-seed7
+  quarantine:
+    since: '2026-11-20'
+    reason: new player under the recovery regime; awaiting blinded audit
+  adapter_class: GeminiGenerateContentAdapter
+  gemini_model: gemini-3.5-flash-lite
+  gemini_api_key_env: GEMINI_API_KEY
+  gemini_temperature: 0
+  gemini_seed: 7
+  gemini_thinking_level: medium
+  gemini_max_output_tokens: 16384
+  gemini_response_json: true
+  prompt_template_path: players/prompts/sprite_plausibility_v2.txt
+  prompt_format: replace
+  confidence_strategy: native
+  deterministic: false
+- player_id: gemini-3-5-flash-lite-native-medium-grim
+  player_type: ai-model
+  player_version: gemini-3.5-flash-lite
+  instrument: gemini-3-5-flash-lite-native-thinking-medium-seed7
+  quarantine:
+    since: '2026-11-20'
+    reason: new player under the recovery regime; awaiting blinded audit
+  adapter_class: GeminiGenerateContentAdapter
+  gemini_model: gemini-3.5-flash-lite
+  gemini_api_key_env: GEMINI_API_KEY
+  gemini_temperature: 0
+  gemini_seed: 7
+  gemini_thinking_level: medium
+  gemini_max_output_tokens: 16384
+  gemini_response_json: true
+  prompt_template_path: players/prompts/grim_consistency.txt
+  prompt_format: replace
+  confidence_strategy: native
+  deterministic: false
+- player_id: gemini-3-5-flash-lite-native-medium-zcurve
+  player_type: ai-model
+  player_version: gemini-3.5-flash-lite
+  instrument: gemini-3-5-flash-lite-native-thinking-medium-seed7
+  quarantine:
+    since: '2026-11-20'
+    reason: new player under the recovery regime; awaiting blinded audit
+  adapter_class: GeminiGenerateContentAdapter
+  gemini_model: gemini-3.5-flash-lite
+  gemini_api_key_env: GEMINI_API_KEY
+  gemini_temperature: 0
+  gemini_seed: 7
+  gemini_thinking_level: medium
+  gemini_max_output_tokens: 16384
+  gemini_response_json: true
+  prompt_template_path: players/prompts/zcurve_evidential.txt
+  prompt_format: replace
+  confidence_strategy: native
+  deterministic: false
+- player_id: gemini-3-1-flash-lite-native-high-pcurve
+  player_type: ai-model
+  player_version: gemini-3.1-flash-lite
+  instrument: gemini-3-1-flash-lite-native-thinking-high-seed7
+  quarantine:
+    since: '2026-11-20'
+    reason: new player under the recovery regime; awaiting blinded audit
+  adapter_class: GeminiGenerateContentAdapter
+  gemini_model: gemini-3.1-flash-lite
+  gemini_api_key_env: GEMINI_API_KEY
+  gemini_temperature: 0
+  gemini_seed: 7
+  gemini_thinking_level: high
+  gemini_max_output_tokens: 16384
+  gemini_response_json: true
+  prompt_template_path: players/prompts/pcurve_evidential.txt
+  prompt_format: replace
+  confidence_strategy: native
+  deterministic: false
+- player_id: gemini-3-1-flash-lite-native-high-pubbias
+  player_type: ai-model
+  player_version: gemini-3.1-flash-lite
+  instrument: gemini-3-1-flash-lite-native-thinking-high-seed7
+  quarantine:
+    since: '2026-11-20'
+    reason: new player under the recovery regime; awaiting blinded audit
+  adapter_class: GeminiGenerateContentAdapter
+  gemini_model: gemini-3.1-flash-lite
+  gemini_api_key_env: GEMINI_API_KEY
+  gemini_temperature: 0
+  gemini_seed: 7
+  gemini_thinking_level: high
+  gemini_max_output_tokens: 16384
+  gemini_response_json: true
+  prompt_template_path: players/prompts/publication_bias_v2.txt
+  prompt_format: replace
+  confidence_strategy: native
+  deterministic: false
+- player_id: gemini-3-1-flash-lite-native-high-sprite
+  player_type: ai-model
+  player_version: gemini-3.1-flash-lite
+  instrument: gemini-3-1-flash-lite-native-thinking-high-seed7
+  quarantine:
+    since: '2026-11-20'
+    reason: new player under the recovery regime; awaiting blinded audit
+  adapter_class: GeminiGenerateContentAdapter
+  gemini_model: gemini-3.1-flash-lite
+  gemini_api_key_env: GEMINI_API_KEY
+  gemini_temperature: 0
+  gemini_seed: 7
+  gemini_thinking_level: high
+  gemini_max_output_tokens: 16384
+  gemini_response_json: true
+  prompt_template_path: players/prompts/sprite_plausibility_v2.txt
+  prompt_format: replace
+  confidence_strategy: native
+  deterministic: false
+- player_id: gemini-3-1-flash-lite-native-high-grim
+  player_type: ai-model
+  player_version: gemini-3.1-flash-lite
+  instrument: gemini-3-1-flash-lite-native-thinking-high-seed7
+  quarantine:
+    since: '2026-11-20'
+    reason: new player under the recovery regime; awaiting blinded audit
+  adapter_class: GeminiGenerateContentAdapter
+  gemini_model: gemini-3.1-flash-lite
+  gemini_api_key_env: GEMINI_API_KEY
+  gemini_temperature: 0
+  gemini_seed: 7
+  gemini_thinking_level: high
+  gemini_max_output_tokens: 16384
+  gemini_response_json: true
+  prompt_template_path: players/prompts/grim_consistency.txt
+  prompt_format: replace
+  confidence_strategy: native
+  deterministic: false
+- player_id: gemini-3-1-flash-lite-native-high-zcurve
+  player_type: ai-model
+  player_version: gemini-3.1-flash-lite
+  instrument: gemini-3-1-flash-lite-native-thinking-high-seed7
+  quarantine:
+    since: '2026-11-20'
+    reason: new player under the recovery regime; awaiting blinded audit
+  adapter_class: GeminiGenerateContentAdapter
+  gemini_model: gemini-3.1-flash-lite
+  gemini_api_key_env: GEMINI_API_KEY
+  gemini_temperature: 0
+  gemini_seed: 7
+  gemini_thinking_level: high
+  gemini_max_output_tokens: 16384
+  gemini_response_json: true
+  prompt_template_path: players/prompts/zcurve_evidential.txt
+  prompt_format: replace
+  confidence_strategy: native
+  deterministic: false
+- player_id: gemini-3-1-flash-lite-native-medium-pcurve
+  player_type: ai-model
+  player_version: gemini-3.1-flash-lite
+  instrument: gemini-3-1-flash-lite-native-thinking-medium-seed7
+  quarantine:
+    since: '2026-11-20'
+    reason: new player under the recovery regime; awaiting blinded audit
+  adapter_class: GeminiGenerateContentAdapter
+  gemini_model: gemini-3.1-flash-lite
+  gemini_api_key_env: GEMINI_API_KEY
+  gemini_temperature: 0
+  gemini_seed: 7
+  gemini_thinking_level: medium
+  gemini_max_output_tokens: 16384
+  gemini_response_json: true
+  prompt_template_path: players/prompts/pcurve_evidential.txt
+  prompt_format: replace
+  confidence_strategy: native
+  deterministic: false
+- player_id: gemini-3-1-flash-lite-native-medium-pubbias
+  player_type: ai-model
+  player_version: gemini-3.1-flash-lite
+  instrument: gemini-3-1-flash-lite-native-thinking-medium-seed7
+  quarantine:
+    since: '2026-11-20'
+    reason: new player under the recovery regime; awaiting blinded audit
+  adapter_class: GeminiGenerateContentAdapter
+  gemini_model: gemini-3.1-flash-lite
+  gemini_api_key_env: GEMINI_API_KEY
+  gemini_temperature: 0
+  gemini_seed: 7
+  gemini_thinking_level: medium
+  gemini_max_output_tokens: 16384
+  gemini_response_json: true
+  prompt_template_path: players/prompts/publication_bias_v2.txt
+  prompt_format: replace
+  confidence_strategy: native
+  deterministic: false
+- player_id: gemini-3-1-flash-lite-native-medium-sprite
+  player_type: ai-model
+  player_version: gemini-3.1-flash-lite
+  instrument: gemini-3-1-flash-lite-native-thinking-medium-seed7
+  quarantine:
+    since: '2026-11-20'
+    reason: new player under the recovery regime; awaiting blinded audit
+  adapter_class: GeminiGenerateContentAdapter
+  gemini_model: gemini-3.1-flash-lite
+  gemini_api_key_env: GEMINI_API_KEY
+  gemini_temperature: 0
+  gemini_seed: 7
+  gemini_thinking_level: medium
+  gemini_max_output_tokens: 16384
+  gemini_response_json: true
+  prompt_template_path: players/prompts/sprite_plausibility_v2.txt
+  prompt_format: replace
+  confidence_strategy: native
+  deterministic: false
+- player_id: gemini-3-1-flash-lite-native-medium-grim
+  player_type: ai-model
+  player_version: gemini-3.1-flash-lite
+  instrument: gemini-3-1-flash-lite-native-thinking-medium-seed7
+  quarantine:
+    since: '2026-11-20'
+    reason: new player under the recovery regime; awaiting blinded audit
+  adapter_class: GeminiGenerateContentAdapter
+  gemini_model: gemini-3.1-flash-lite
+  gemini_api_key_env: GEMINI_API_KEY
+  gemini_temperature: 0
+  gemini_seed: 7
+  gemini_thinking_level: medium
+  gemini_max_output_tokens: 16384
+  gemini_response_json: true
+  prompt_template_path: players/prompts/grim_consistency.txt
+  prompt_format: replace
+  confidence_strategy: native
+  deterministic: false
+- player_id: gemini-3-1-flash-lite-native-medium-zcurve
+  player_type: ai-model
+  player_version: gemini-3.1-flash-lite
+  instrument: gemini-3-1-flash-lite-native-thinking-medium-seed7
+  quarantine:
+    since: '2026-11-20'
+    reason: new player under the recovery regime; awaiting blinded audit
+  adapter_class: GeminiGenerateContentAdapter
+  gemini_model: gemini-3.1-flash-lite
+  gemini_api_key_env: GEMINI_API_KEY
+  gemini_temperature: 0
+  gemini_seed: 7
+  gemini_thinking_level: medium
+  gemini_max_output_tokens: 16384
+  gemini_response_json: true
+  prompt_template_path: players/prompts/zcurve_evidential.txt
+  prompt_format: replace
+  confidence_strategy: native
+  deterministic: false
+- player_id: gemini-3-flash-preview-native-low-pcurve
+  player_type: ai-model
+  player_version: gemini-3-flash-preview
+  instrument: gemini-3-flash-preview-native-thinking-low-seed7
+  quarantine:
+    since: '2026-11-20'
+    reason: new player under the recovery regime; awaiting blinded audit
+  adapter_class: GeminiGenerateContentAdapter
+  gemini_model: gemini-3-flash-preview
+  gemini_api_key_env: GEMINI_API_KEY
+  gemini_temperature: 0
+  gemini_seed: 7
+  gemini_thinking_level: low
+  gemini_max_output_tokens: 16384
+  gemini_response_json: true
+  prompt_template_path: players/prompts/pcurve_evidential.txt
+  prompt_format: replace
+  confidence_strategy: native
+  deterministic: false
+- player_id: gemini-3-flash-preview-native-low-pubbias
+  player_type: ai-model
+  player_version: gemini-3-flash-preview
+  instrument: gemini-3-flash-preview-native-thinking-low-seed7
+  quarantine:
+    since: '2026-11-20'
+    reason: new player under the recovery regime; awaiting blinded audit
+  adapter_class: GeminiGenerateContentAdapter
+  gemini_model: gemini-3-flash-preview
+  gemini_api_key_env: GEMINI_API_KEY
+  gemini_temperature: 0
+  gemini_seed: 7
+  gemini_thinking_level: low
+  gemini_max_output_tokens: 16384
+  gemini_response_json: true
+  prompt_template_path: players/prompts/publication_bias_v2.txt
+  prompt_format: replace
+  confidence_strategy: native
+  deterministic: false
+- player_id: gemini-3-flash-preview-native-low-sprite
+  player_type: ai-model
+  player_version: gemini-3-flash-preview
+  instrument: gemini-3-flash-preview-native-thinking-low-seed7
+  quarantine:
+    since: '2026-11-20'
+    reason: new player under the recovery regime; awaiting blinded audit
+  adapter_class: GeminiGenerateContentAdapter
+  gemini_model: gemini-3-flash-preview
+  gemini_api_key_env: GEMINI_API_KEY
+  gemini_temperature: 0
+  gemini_seed: 7
+  gemini_thinking_level: low
+  gemini_max_output_tokens: 16384
+  gemini_response_json: true
+  prompt_template_path: players/prompts/sprite_plausibility_v2.txt
+  prompt_format: replace
+  confidence_strategy: native
+  deterministic: false
+- player_id: gemini-3-flash-preview-native-low-grim
+  player_type: ai-model
+  player_version: gemini-3-flash-preview
+  instrument: gemini-3-flash-preview-native-thinking-low-seed7
+  quarantine:
+    since: '2026-11-20'
+    reason: new player under the recovery regime; awaiting blinded audit
+  adapter_class: GeminiGenerateContentAdapter
+  gemini_model: gemini-3-flash-preview
+  gemini_api_key_env: GEMINI_API_KEY
+  gemini_temperature: 0
+  gemini_seed: 7
+  gemini_thinking_level: low
+  gemini_max_output_tokens: 16384
+  gemini_response_json: true
+  prompt_template_path: players/prompts/grim_consistency.txt
+  prompt_format: replace
+  confidence_strategy: native
+  deterministic: false
+- player_id: gemini-3-flash-preview-native-low-zcurve
+  player_type: ai-model
+  player_version: gemini-3-flash-preview
+  instrument: gemini-3-flash-preview-native-thinking-low-seed7
+  quarantine:
+    since: '2026-11-20'
+    reason: new player under the recovery regime; awaiting blinded audit
+  adapter_class: GeminiGenerateContentAdapter
+  gemini_model: gemini-3-flash-preview
+  gemini_api_key_env: GEMINI_API_KEY
+  gemini_temperature: 0
+  gemini_seed: 7
+  gemini_thinking_level: low
+  gemini_max_output_tokens: 16384
+  gemini_response_json: true
+  prompt_template_path: players/prompts/zcurve_evidential.txt
+  prompt_format: replace
+  confidence_strategy: native
+  deterministic: false
+- player_id: gemini-3-flash-preview-native-high-pcurve
+  player_type: ai-model
+  player_version: gemini-3-flash-preview
+  instrument: gemini-3-flash-preview-native-thinking-high-seed7
+  quarantine:
+    since: '2026-11-20'
+    reason: new player under the recovery regime; awaiting blinded audit
+  adapter_class: GeminiGenerateContentAdapter
+  gemini_model: gemini-3-flash-preview
+  gemini_api_key_env: GEMINI_API_KEY
+  gemini_temperature: 0
+  gemini_seed: 7
+  gemini_thinking_level: high
+  gemini_max_output_tokens: 16384
+  gemini_response_json: true
+  prompt_template_path: players/prompts/pcurve_evidential.txt
+  prompt_format: replace
+  confidence_strategy: native
+  deterministic: false
+- player_id: gemini-3-flash-preview-native-high-pubbias
+  player_type: ai-model
+  player_version: gemini-3-flash-preview
+  instrument: gemini-3-flash-preview-native-thinking-high-seed7
+  quarantine:
+    since: '2026-11-20'
+    reason: new player under the recovery regime; awaiting blinded audit
+  adapter_class: GeminiGenerateContentAdapter
+  gemini_model: gemini-3-flash-preview
+  gemini_api_key_env: GEMINI_API_KEY
+  gemini_temperature: 0
+  gemini_seed: 7
+  gemini_thinking_level: high
+  gemini_max_output_tokens: 16384
+  gemini_response_json: true
+  prompt_template_path: players/prompts/publication_bias_v2.txt
+  prompt_format: replace
+  confidence_strategy: native
+  deterministic: false
+- player_id: gemini-3-flash-preview-native-high-sprite
+  player_type: ai-model
+  player_version: gemini-3-flash-preview
+  instrument: gemini-3-flash-preview-native-thinking-high-seed7
+  quarantine:
+    since: '2026-11-20'
+    reason: new player under the recovery regime; awaiting blinded audit
+  adapter_class: GeminiGenerateContentAdapter
+  gemini_model: gemini-3-flash-preview
+  gemini_api_key_env: GEMINI_API_KEY
+  gemini_temperature: 0
+  gemini_seed: 7
+  gemini_thinking_level: high
+  gemini_max_output_tokens: 16384
+  gemini_response_json: true
+  prompt_template_path: players/prompts/sprite_plausibility_v2.txt
+  prompt_format: replace
+  confidence_strategy: native
+  deterministic: false
+- player_id: gemini-3-flash-preview-native-high-grim
+  player_type: ai-model
+  player_version: gemini-3-flash-preview
+  instrument: gemini-3-flash-preview-native-thinking-high-seed7
+  quarantine:
+    since: '2026-11-20'
+    reason: new player under the recovery regime; awaiting blinded audit
+  adapter_class: GeminiGenerateContentAdapter
+  gemini_model: gemini-3-flash-preview
+  gemini_api_key_env: GEMINI_API_KEY
+  gemini_temperature: 0
+  gemini_seed: 7
+  gemini_thinking_level: high
+  gemini_max_output_tokens: 16384
+  gemini_response_json: true
+  prompt_template_path: players/prompts/grim_consistency.txt
+  prompt_format: replace
+  confidence_strategy: native
+  deterministic: false
+- player_id: gemini-3-flash-preview-native-high-zcurve
+  player_type: ai-model
+  player_version: gemini-3-flash-preview
+  instrument: gemini-3-flash-preview-native-thinking-high-seed7
+  quarantine:
+    since: '2026-11-20'
+    reason: new player under the recovery regime; awaiting blinded audit
+  adapter_class: GeminiGenerateContentAdapter
+  gemini_model: gemini-3-flash-preview
+  gemini_api_key_env: GEMINI_API_KEY
+  gemini_temperature: 0
+  gemini_seed: 7
+  gemini_thinking_level: high
+  gemini_max_output_tokens: 16384
+  gemini_response_json: true
+  prompt_template_path: players/prompts/zcurve_evidential.txt
+  prompt_format: replace
+  confidence_strategy: native
+  deterministic: false
+- player_id: gemini-3-5-flash-native-low-pcurve
+  player_type: ai-model
+  player_version: gemini-3.5-flash
+  instrument: gemini-3-5-flash-native-thinking-low-seed7
+  quarantine:
+    since: '2026-11-20'
+    reason: new player under the recovery regime; awaiting blinded audit
+  adapter_class: GeminiGenerateContentAdapter
+  gemini_model: gemini-3.5-flash
+  gemini_api_key_env: GEMINI_API_KEY
+  gemini_temperature: 0
+  gemini_seed: 7
+  gemini_thinking_level: low
+  gemini_max_output_tokens: 16384
+  gemini_response_json: true
+  prompt_template_path: players/prompts/pcurve_evidential.txt
+  prompt_format: replace
+  confidence_strategy: native
+  deterministic: false
+- player_id: gemini-3-5-flash-native-low-pubbias
+  player_type: ai-model
+  player_version: gemini-3.5-flash
+  instrument: gemini-3-5-flash-native-thinking-low-seed7
+  quarantine:
+    since: '2026-11-20'
+    reason: new player under the recovery regime; awaiting blinded audit
+  adapter_class: GeminiGenerateContentAdapter
+  gemini_model: gemini-3.5-flash
+  gemini_api_key_env: GEMINI_API_KEY
+  gemini_temperature: 0
+  gemini_seed: 7
+  gemini_thinking_level: low
+  gemini_max_output_tokens: 16384
+  gemini_response_json: true
+  prompt_template_path: players/prompts/publication_bias_v2.txt
+  prompt_format: replace
+  confidence_strategy: native
+  deterministic: false
+- player_id: gemini-3-5-flash-native-low-sprite
+  player_type: ai-model
+  player_version: gemini-3.5-flash
+  instrument: gemini-3-5-flash-native-thinking-low-seed7
+  quarantine:
+    since: '2026-11-20'
+    reason: new player under the recovery regime; awaiting blinded audit
+  adapter_class: GeminiGenerateContentAdapter
+  gemini_model: gemini-3.5-flash
+  gemini_api_key_env: GEMINI_API_KEY
+  gemini_temperature: 0
+  gemini_seed: 7
+  gemini_thinking_level: low
+  gemini_max_output_tokens: 16384
+  gemini_response_json: true
+  prompt_template_path: players/prompts/sprite_plausibility_v2.txt
+  prompt_format: replace
+  confidence_strategy: native
+  deterministic: false
+- player_id: gemini-3-5-flash-native-low-grim
+  player_type: ai-model
+  player_version: gemini-3.5-flash
+  instrument: gemini-3-5-flash-native-thinking-low-seed7
+  quarantine:
+    since: '2026-11-20'
+    reason: new player under the recovery regime; awaiting blinded audit
+  adapter_class: GeminiGenerateContentAdapter
+  gemini_model: gemini-3.5-flash
+  gemini_api_key_env: GEMINI_API_KEY
+  gemini_temperature: 0
+  gemini_seed: 7
+  gemini_thinking_level: low
+  gemini_max_output_tokens: 16384
+  gemini_response_json: true
+  prompt_template_path: players/prompts/grim_consistency.txt
+  prompt_format: replace
+  confidence_strategy: native
+  deterministic: false
+- player_id: gemini-3-5-flash-native-low-zcurve
+  player_type: ai-model
+  player_version: gemini-3.5-flash
+  instrument: gemini-3-5-flash-native-thinking-low-seed7
+  quarantine:
+    since: '2026-11-20'
+    reason: new player under the recovery regime; awaiting blinded audit
+  adapter_class: GeminiGenerateContentAdapter
+  gemini_model: gemini-3.5-flash
+  gemini_api_key_env: GEMINI_API_KEY
+  gemini_temperature: 0
+  gemini_seed: 7
+  gemini_thinking_level: low
+  gemini_max_output_tokens: 16384
+  gemini_response_json: true
+  prompt_template_path: players/prompts/zcurve_evidential.txt
+  prompt_format: replace
+  confidence_strategy: native
+  deterministic: false
+- player_id: gemini-3-5-flash-native-high-pcurve
+  player_type: ai-model
+  player_version: gemini-3.5-flash
+  instrument: gemini-3-5-flash-native-thinking-high-seed7
+  quarantine:
+    since: '2026-11-20'
+    reason: new player under the recovery regime; awaiting blinded audit
+  adapter_class: GeminiGenerateContentAdapter
+  gemini_model: gemini-3.5-flash
+  gemini_api_key_env: GEMINI_API_KEY
+  gemini_temperature: 0
+  gemini_seed: 7
+  gemini_thinking_level: high
+  gemini_max_output_tokens: 16384
+  gemini_response_json: true
+  prompt_template_path: players/prompts/pcurve_evidential.txt
+  prompt_format: replace
+  confidence_strategy: native
+  deterministic: false
+- player_id: gemini-3-5-flash-native-high-pubbias
+  player_type: ai-model
+  player_version: gemini-3.5-flash
+  instrument: gemini-3-5-flash-native-thinking-high-seed7
+  quarantine:
+    since: '2026-11-20'
+    reason: new player under the recovery regime; awaiting blinded audit
+  adapter_class: GeminiGenerateContentAdapter
+  gemini_model: gemini-3.5-flash
+  gemini_api_key_env: GEMINI_API_KEY
+  gemini_temperature: 0
+  gemini_seed: 7
+  gemini_thinking_level: high
+  gemini_max_output_tokens: 16384
+  gemini_response_json: true
+  prompt_template_path: players/prompts/publication_bias_v2.txt
+  prompt_format: replace
+  confidence_strategy: native
+  deterministic: false
+- player_id: gemini-3-5-flash-native-high-sprite
+  player_type: ai-model
+  player_version: gemini-3.5-flash
+  instrument: gemini-3-5-flash-native-thinking-high-seed7
+  quarantine:
+    since: '2026-11-20'
+    reason: new player under the recovery regime; awaiting blinded audit
+  adapter_class: GeminiGenerateContentAdapter
+  gemini_model: gemini-3.5-flash
+  gemini_api_key_env: GEMINI_API_KEY
+  gemini_temperature: 0
+  gemini_seed: 7
+  gemini_thinking_level: high
+  gemini_max_output_tokens: 16384
+  gemini_response_json: true
+  prompt_template_path: players/prompts/sprite_plausibility_v2.txt
+  prompt_format: replace
+  confidence_strategy: native
+  deterministic: false
+- player_id: gemini-3-5-flash-native-high-grim
+  player_type: ai-model
+  player_version: gemini-3.5-flash
+  instrument: gemini-3-5-flash-native-thinking-high-seed7
+  quarantine:
+    since: '2026-11-20'
+    reason: new player under the recovery regime; awaiting blinded audit
+  adapter_class: GeminiGenerateContentAdapter
+  gemini_model: gemini-3.5-flash
+  gemini_api_key_env: GEMINI_API_KEY
+  gemini_temperature: 0
+  gemini_seed: 7
+  gemini_thinking_level: high
+  gemini_max_output_tokens: 16384
+  gemini_response_json: true
+  prompt_template_path: players/prompts/grim_consistency.txt
+  prompt_format: replace
+  confidence_strategy: native
+  deterministic: false
+- player_id: gemini-3-5-flash-native-high-zcurve
+  player_type: ai-model
+  player_version: gemini-3.5-flash
+  instrument: gemini-3-5-flash-native-thinking-high-seed7
+  quarantine:
+    since: '2026-11-20'
+    reason: new player under the recovery regime; awaiting blinded audit
+  adapter_class: GeminiGenerateContentAdapter
+  gemini_model: gemini-3.5-flash
+  gemini_api_key_env: GEMINI_API_KEY
+  gemini_temperature: 0
+  gemini_seed: 7
+  gemini_thinking_level: high
+  gemini_max_output_tokens: 16384
+  gemini_response_json: true
+  prompt_template_path: players/prompts/zcurve_evidential.txt
+  prompt_format: replace
+  confidence_strategy: native
+  deterministic: false
+- player_id: gemini-4-hydrogen-native-pcurve
+  player_type: ai-model
+  player_version: gemini-4-hydrogen
+  instrument: gemini-4-hydrogen-native-default-thinking-seed7
+  quarantine:
+    since: '2026-11-20'
+    reason: new player under the recovery regime; awaiting blinded audit
+  adapter_class: GeminiGenerateContentAdapter
+  gemini_model: gemini-4-hydrogen
+  gemini_api_key_env: GEMINI_API_KEY
+  gemini_temperature: 0
+  gemini_seed: 7
+  gemini_max_output_tokens: 16384
+  gemini_response_json: true
+  prompt_template_path: players/prompts/pcurve_evidential.txt
+  prompt_format: replace
+  confidence_strategy: native
+  deterministic: false
+- player_id: gemini-4-hydrogen-native-pubbias
+  player_type: ai-model
+  player_version: gemini-4-hydrogen
+  instrument: gemini-4-hydrogen-native-default-thinking-seed7
+  quarantine:
+    since: '2026-11-20'
+    reason: new player under the recovery regime; awaiting blinded audit
+  adapter_class: GeminiGenerateContentAdapter
+  gemini_model: gemini-4-hydrogen
+  gemini_api_key_env: GEMINI_API_KEY
+  gemini_temperature: 0
+  gemini_seed: 7
+  gemini_max_output_tokens: 16384
+  gemini_response_json: true
+  prompt_template_path: players/prompts/publication_bias_v2.txt
+  prompt_format: replace
+  confidence_strategy: native
+  deterministic: false
+- player_id: gemini-4-hydrogen-native-sprite
+  player_type: ai-model
+  player_version: gemini-4-hydrogen
+  instrument: gemini-4-hydrogen-native-default-thinking-seed7
+  quarantine:
+    since: '2026-11-20'
+    reason: new player under the recovery regime; awaiting blinded audit
+  adapter_class: GeminiGenerateContentAdapter
+  gemini_model: gemini-4-hydrogen
+  gemini_api_key_env: GEMINI_API_KEY
+  gemini_temperature: 0
+  gemini_seed: 7
+  gemini_max_output_tokens: 16384
+  gemini_response_json: true
+  prompt_template_path: players/prompts/sprite_plausibility_v2.txt
+  prompt_format: replace
+  confidence_strategy: native
+  deterministic: false
+- player_id: gemini-4-hydrogen-native-grim
+  player_type: ai-model
+  player_version: gemini-4-hydrogen
+  instrument: gemini-4-hydrogen-native-default-thinking-seed7
+  quarantine:
+    since: '2026-11-20'
+    reason: new player under the recovery regime; awaiting blinded audit
+  adapter_class: GeminiGenerateContentAdapter
+  gemini_model: gemini-4-hydrogen
+  gemini_api_key_env: GEMINI_API_KEY
+  gemini_temperature: 0
+  gemini_seed: 7
+  gemini_max_output_tokens: 16384
+  gemini_response_json: true
+  prompt_template_path: players/prompts/grim_consistency.txt
+  prompt_format: replace
+  confidence_strategy: native
+  deterministic: false
+- player_id: gemini-4-hydrogen-native-zcurve
+  player_type: ai-model
+  player_version: gemini-4-hydrogen
+  instrument: gemini-4-hydrogen-native-default-thinking-seed7
+  quarantine:
+    since: '2026-11-20'
+    reason: new player under the recovery regime; awaiting blinded audit
+  adapter_class: GeminiGenerateContentAdapter
+  gemini_model: gemini-4-hydrogen
+  gemini_api_key_env: GEMINI_API_KEY
+  gemini_temperature: 0
+  gemini_seed: 7
+  gemini_max_output_tokens: 16384
+  gemini_response_json: true
+  prompt_template_path: players/prompts/zcurve_evidential.txt
+  prompt_format: replace
+  confidence_strategy: native
+  deterministic: false

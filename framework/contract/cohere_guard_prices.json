@@ -1,0 +1,24 @@
+{
+  "$comment": [
+    "CEILING prices (USD per 1M tokens) used ONLY by framework/cohere_spend.py to bound and book",
+    "Cohere grant spend. They are deliberately at or ABOVE the best available price so the local",
+    "ledger over-states spend. They are NOT published cost figures; framework/contract/pricing.json",
+    "remains the published table. Cohere does not publish per-token prices for current Command",
+    "models (cohere.com/pricing, checked 2026-11-12, lists only legacy rows, e.g. Command R+ 08-2024",
+    "$2.50/$10.00). Rows for models with no known price are set high until a pilot's dashboard",
+    "delta measures them; lower a row only with that measurement recorded here."
+  ],
+  "checked_on": "2026-11-12",
+  "usd_per_1m": {
+    "command-a-03-2025": {"input": 3.0, "output": 12.0, "basis": "third-party $2.50/$10.00 +20%"},
+    "command-r-plus-08-2024": {"input": 3.0, "output": 12.0, "basis": "Cohere legacy page $2.50/$10.00 +20%"},
+    "command-r7b-12-2024": {"input": 0.1, "output": 0.4, "basis": "third-party $0.0375/$0.15, rounded up"},
+    "command-r-08-2024": {"input": 0.6, "output": 2.0, "basis": "legacy Command R $0.50/$1.50, rounded up"},
+    "command-a-plus-05-2026": {"input": 6.0, "output": 24.0, "basis": "UNPRICED by Cohere. Dashboard 2026-11-16 billed 186,860 in / 248,512 out (15 calls, 2026-11-15, matching our ledger exactly) at 0.00 USD. Kept at this ceiling on purpose: a free price can end without notice"},
+    "command-a-reasoning-08-2025": {"input": 6.0, "output": 24.0, "basis": "UNPRICED by Cohere. Dashboard 2026-11-16 billed 42,127 in / 5,829 out (3 calls, 2026-11-16, matching our ledger exactly) at 0.00 USD. Kept at this ceiling on purpose: a free price can end without notice"},
+    "command-a-vision-07-2025": {"input": 6.0, "output": 24.0, "basis": "UNPRICED; provisional ceiling until a dashboard delta"},
+    "c4ai-aya-expanse-32b": {"input": 1.0, "output": 3.0, "basis": "Cohere legacy page $0.50/$1.50 x2"},
+    "north-mini-code-1.0": {"input": 6.0, "output": 24.0, "basis": "UNPRICED; provisional ceiling until a dashboard delta"},
+    "c4ai-aya-vision-32b": {"input": 6.0, "output": 24.0, "basis": "NO PRICE CHECKED (player idv1-cohere-aya-vision-32b arrived from main in the 2026-11-26 merge); provisional ceiling until a dashboard delta"}
+  }
+}

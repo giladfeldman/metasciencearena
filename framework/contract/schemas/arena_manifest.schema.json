@@ -70,6 +70,16 @@
       "type": "string",
       "description": "Must match the leaf's output_to_judge."
     },
+    "input_route": {
+      "type": "string",
+      "enum": ["pdf", "pdftotext"],
+      "description": "What every player's model reads (framework/input_route.py, owner decision 2026-11-27). pdf: the document itself (a model reading the PDF, or a tool pipeline running its own extractor). pdftotext: the framework converts the PDF with pdftotext and the model reads that text. Declared = enforced before any adapter is built; players on another route belong on another arena."
+    },
+    "text_route_of": {
+      "type": "string",
+      "minLength": 1,
+      "description": "This arena is the text-route sibling of the named PDF arena: the same documents, difficulty and answer key (framework/text_route_arena.py, proved by framework/tests/test_text_route_arenas.py), read as pdftotext text."
+    },
     "runner": {
       "type": "string",
       "enum": [

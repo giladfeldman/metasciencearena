@@ -9,7 +9,9 @@ path actually calls:
                                   shells out to `codex exec` (the owner's ChatGPT
                                   subscription — no API key, no API cost), and
                                   returns an OpenAI chat-completion envelope.
-  * POST /v1/embeddings        -> embeds inputs with sentence-transformers
+  * POST /v1/embeddings        -> forwards to a pinned upstream model when the adapter
+                                  set EMBED_FORWARD (adding the input_type it needs);
+                                  otherwise embeds inputs with sentence-transformers
                                   (all-MiniLM-L6-v2) when importable, else a
                                   deterministic hashing-based pseudo-embedding
                                   fallback (degraded retrieval, but offline).
@@ -212,6 +214,88 @@ def _simple_tokens(text: str) -> list[str]:
     return out
 
 
+#: Set by RegcheckShimAdapter.prepare() for an embeddings route that must pass through the
+#: shim (fresh for every player, never inherited): {"url", "api_key", "model", "input_type"}.
+#: None = embed locally (sentence-transformers, else the hashing stand-in). nemotron-3.5-
+#: embed-1b refuses a request without input_type, which RegCheck does not send (d-c4f975).
+EMBED_FORWARD: dict | None = None
+#: Forwards that failed after every retry since the adapter last reset it (per task).
+#: RegCheck swallows some embeddings errors (its targeted search degrades to a literal
+#: scan), so the adapter errors the task when this is non-zero (consult 2026-11-27 r1).
+EMBED_FAILURES = 0
+#: Judge (chat) calls that failed during the current task: RegCheck turns each into a
+#: degraded dimension, which would otherwise score as missed (consult 2026-11-27 r2).
+CHAT_FAILURES = 0
+#: Task generation: a call still in flight from an earlier task never counts against the
+#: current one (consult 2026-11-27 r2, finding 2). Bumped by new_task().
+TASK_GEN = 0
+#: Waits before each retry of a transient forward failure (429, 5xx, timeout, connection).
+_FORWARD_BACKOFF_S = (5, 20)
+
+
+def new_task() -> None:
+    """Start a task: reset the per-task failure counters and call blocks."""
+    global EMBED_FAILURES, CHAT_FAILURES, TASK_GEN
+    with _CALL_LOCK:
+        TASK_GEN += 1
+        EMBED_FAILURES = 0
+        CHAT_FAILURES = 0
+        CALL_BLOCKS.clear()
+
+
+def _count_failure(kind: str, gen: int) -> None:
+    global EMBED_FAILURES, CHAT_FAILURES
+    with _CALL_LOCK:
+        if gen != TASK_GEN:
+            return
+        if kind == "embed":
+            EMBED_FAILURES += 1
+        else:
+            CHAT_FAILURES += 1
+
+
+def _transient(exc: Exception) -> bool:
+    import urllib.error
+
+    if isinstance(exc, urllib.error.HTTPError):
+        return exc.code == 429 or exc.code >= 500
+    return isinstance(exc, (urllib.error.URLError, TimeoutError, ConnectionError, OSError))
+
+
+def _nim_post(url: str, payload: dict, api_key: str) -> dict:
+    import urllib.request
+
+    req = urllib.request.Request(url, data=json.dumps(payload).encode("utf-8"), method="POST",
+                                 headers={"Content-Type": "application/json",
+                                          "Authorization": f"Bearer {api_key}"})
+    with urllib.request.urlopen(req, timeout=120) as resp:
+        return json.loads(resp.read().decode("utf-8"))
+
+
+def forward_embeddings(inputs: list[str], cfg: dict) -> tuple[list[list[float]], dict]:
+    """Embed through the pinned upstream model. Any failure raises (the handler answers
+    500 and RegCheck's run fails into an errored record); never a local fallback."""
+    gen = TASK_GEN
+    payload = {"input": list(inputs), "model": cfg["model"], "input_type": cfg["input_type"],
+               "encoding_format": "float"}
+    url = cfg["url"].rstrip("/") + "/embeddings"
+    for wait_s in (*_FORWARD_BACKOFF_S, None):
+        try:
+            data = _nim_post(url, payload, cfg["api_key"])
+            break
+        except Exception as exc:
+            if wait_s is None or not _transient(exc):
+                _count_failure("embed", gen)
+                raise
+            time.sleep(wait_s)
+    rows = sorted(data.get("data") or [], key=lambda d: d["index"])
+    if [d["index"] for d in rows] != list(range(len(inputs))):
+        _count_failure("embed", gen)
+        raise RuntimeError(f"embeddings upstream returned {len(rows)} vectors "
+                           f"for {len(inputs)} inputs")
+    return [list(map(float, d["embedding"])) for d in rows], (data.get("usage") or {})
+
+
 def embed_texts(inputs: list[str]) -> list[list[float]]:
     model = _get_st_model()
     if model is not None:
@@ -279,7 +363,12 @@ class _Handler(BaseHTTPRequestHandler):
         model = body.get("model") or "gpt-5"
         want_json = (body.get("response_format") or {}).get("type") == "json_object"
         prompt = _messages_to_prompt(messages, want_json=want_json)
-        answer = codex_complete(prompt, want_json=want_json)
+        gen = TASK_GEN
+        try:
+            answer = codex_complete(prompt, want_json=want_json)
+        except Exception:
+            _count_failure("chat", gen)
+            raise
         prompt_tokens = max(1, len(prompt) // 4)
         completion_tokens = max(1, len(answer) // 4)
         return {
@@ -311,12 +400,19 @@ class _Handler(BaseHTTPRequestHandler):
             inputs = ["".join(map(str, x)) if isinstance(x, list) else str(x) for x in raw_input]
         else:
             inputs = [str(raw_input)]
-        vectors = embed_texts(inputs)
+        usage = None
+        if EMBED_FORWARD:
+            vectors, usage = forward_embeddings(inputs, EMBED_FORWARD)
+            model = EMBED_FORWARD["model"]
+        else:
+            vectors = embed_texts(inputs)
         data = [
             {"object": "embedding", "index": i, "embedding": vec}
             for i, vec in enumerate(vectors)
         ]
         total = sum(max(1, len(t) // 4) for t in inputs)
+        if usage and usage.get("prompt_tokens"):
+            total = int(usage["prompt_tokens"])
         return {
             "object": "list",
             "data": data,

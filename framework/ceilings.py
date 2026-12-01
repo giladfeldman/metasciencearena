@@ -54,8 +54,8 @@ CEILINGS_PATH = REPO / "framework" / "contract" / "provider_ceilings.json"
 
 #: `response_meta.finish_reason` values meaning "stopped at the output ceiling".
 #: OpenAI-compatible providers say "length"; Anthropic (API and Claude CLI) says
-#: "max_tokens". Checking only "length" hid every Claude truncation (2026-10-23).
-TRUNCATED_FINISH_REASONS = frozenset({"length", "max_tokens"})
+#: "max_tokens"; Gemini generateContent returns uppercase "MAX_TOKENS".
+TRUNCATED_FINISH_REASONS = frozenset({"length", "max_tokens", "MAX_TOKENS"})
 
 
 def is_truncated(meta: dict | None) -> bool:
@@ -123,10 +123,18 @@ def stopped_at_sent_ceiling(rec: dict) -> bool | None:
     module's own test files passed.
     """
     sent = sent_ceiling(rec)
-    used = (rec.get("usage") or {}).get("completion_tokens")
+    usage = rec.get("usage") or {}
+    used = usage.get("completion_tokens")
     if sent is None or not isinstance(used, int) or isinstance(used, bool):
         return None
-    return used == sent
+    if used == sent:
+        return True
+    # Gemini generateContent counts thoughtsTokenCount (`reasoning_tokens`) against
+    # maxOutputTokens while keeping candidatesTokenCount (`completion_tokens`) separate.
+    reasoning = usage.get("reasoning_tokens")
+    if isinstance(reasoning, int) and not isinstance(reasoning, bool) and (used + reasoning) >= sent:
+        return True
+    return False
 
 
 def measured_ceilings(path: Path | None = None) -> tuple[dict, str]:

@@ -40,6 +40,14 @@ REGISTRY = REPO / "players" / "registry.yaml"
 
 #: A YAML key whose NAME looks like it holds a credential.
 _CREDENTIAL_KEY = re.compile(r"(key|token|secret|password|passwd|credential)", re.I)
+#: "keywords" contains "key" but names retrieval terms, not a secret (the RegCheck
+#: `regcheck_keywords: borrowed` arm switch). Only that whole word is removed before
+#: matching, so `api_key`, `keyword_key` and `secret_keywords_token` still fire.
+_NOT_A_SECRET_WORD = re.compile(r"keywords?", re.I)
+
+
+def _names_a_credential(key: str) -> bool:
+    return bool(_CREDENTIAL_KEY.search(_NOT_A_SECRET_WORD.sub("", key)))
 #: What an env-var NAME looks like. A real credential does not.
 _ENV_VAR_NAME = re.compile(r"^[A-Z][A-Z0-9_]*$")
 
@@ -71,7 +79,7 @@ def test_registry_declares_credentials_by_env_var_name_never_by_value():
     """
     offenders: list[str] = []
     for dotted, key, value in _walk(_registry()):
-        if not _CREDENTIAL_KEY.search(key) or not isinstance(value, str):
+        if not _names_a_credential(key) or not isinstance(value, str):
             continue
         if not key.endswith("_env"):
             offenders.append(
@@ -227,6 +235,61 @@ def test_every_published_prompt_hash_resolves_to_a_prompt_file():
     )
 
 
+#: Template files that are NOT the question. Their adapters build the whole prompt from a
+#: versioned library and stamp its version and contract digest on every record
+#: (output._instrument.prompt_version / contract_sha256): power_review_cli.txt is the bare
+#: {{INPUT_TEXT}} slot a CLI receives the library prompt through (players/adapters/
+#: power_review_cli.py joins system + task into one message), and power_review_fingerprint.txt
+#: names the library for the API route (players/adapters/power_review_free.py sends the same
+#: two parts as system and user messages). Both call powerbench.review.assistant.assistant_prompt
+#: (2026-11-27, d-f98d9f). Two shim files on one board count as ONE instrument only while every
+#: record there names one (prompt_version, contract_sha256); two library versions stay two.
+_LIBRARY_PROMPT_SHIMS = {"power_review_cli.txt": "powerbench.review.assistant",
+                         "power_review_fingerprint.txt": "powerbench.review.assistant"}
+
+
+def _library_prompt_ids() -> dict[tuple[str, str], set[tuple]]:
+    """(arena, task_set) -> {(prompt_version, contract_sha256)} stamped by library-prompt adapters."""
+    out: dict[tuple[str, str], set[tuple]] = defaultdict(set)
+    for path in REPO.glob("arenas/power-review-*/runs/*/*.jsonl"):
+        if any(part.startswith("_") for part in path.parts) or ".raw." in path.name:
+            continue
+        for line in path.read_text(encoding="utf-8").splitlines():
+            if not line.strip():
+                continue
+            rec = json.loads(line)
+            inst = ((rec.get("output") or {}).get("_instrument") or {}) if isinstance(rec.get("output"), dict) else {}
+            if "prompt_version" in inst or "contract_sha256" in inst:
+                out[(rec.get("arena_id", "?"), rec.get("task_set_version", "?"))].add(
+                    (inst.get("prompt_version"), inst.get("contract_sha256")))
+    return out
+
+
+def _collapse_library_shims(by_file: dict, library_ids: set) -> dict:
+    """Merge shim template files of ONE library into one instrument when the board's records
+    name exactly one library prompt version and contract; otherwise leave them apart."""
+    libs = {_LIBRARY_PROMPT_SHIMS[p.name] for p in by_file if p.name in _LIBRARY_PROMPT_SHIMS}
+    if len(libs) != 1 or len(library_ids) != 1:
+        return by_file
+    (lib,) = libs
+    merged: dict = {}
+    for path, players in by_file.items():
+        key = Path(f"library:{lib}") if path.name in _LIBRARY_PROMPT_SHIMS else path
+        merged.setdefault(key, set()).update(players)
+    return merged
+
+
+def test_library_prompt_shims_merge_only_under_one_library_version():
+    """Two-sided: one (version, contract) merges the two shims; two versions, or a real
+    template beside a shim, stay separate instruments."""
+    cli, fp, real = Path("power_review_cli.txt"), Path("power_review_fingerprint.txt"), Path("other.txt")
+    one = {("2026-10-31.1", "8935183f")}
+    assert len(_collapse_library_shims({cli: {"a"}, fp: {"b"}}, one)) == 1
+    assert len(_collapse_library_shims({cli: {"a"}, fp: {"b"}}, one | {("2026-12-01.1", "aaaa")})) == 2
+    assert len(_collapse_library_shims({cli: {"a"}, fp: {"b"}}, set())) == 2
+    assert len(_collapse_library_shims({cli: {"a"}, real: {"b"}}, one)) == 2
+
+
 def _group_players_by_template(by_sha: dict, known: dict) -> dict:
     """Collapse recorded hashes onto the TEMPLATE FILE each one identifies.
 
@@ -262,11 +325,13 @@ def test_one_arena_and_task_set_never_mixes_prompt_templates():
     than an uncontrolled variable.
     """
     known = _prompt_hashes()
+    library_ids = _library_prompt_ids()
     mixed: list[str] = []
     for (arena, version), by_sha in sorted(_record_prompt_hashes().items()):
         # Group by FILE, not by hash string: one template can legitimately appear
         # under two digests across the 2026-08-19 normalisation fix.
-        by_file = _group_players_by_template(by_sha, known)
+        by_file = _collapse_library_shims(_group_players_by_template(by_sha, known),
+                                          library_ids.get((arena, version), set()))
         if len(by_file) <= 1:
             continue
         detail = "; ".join(
@@ -559,3 +624,9 @@ def test_the_run_default_trials_matches_what_every_published_record_uses():
         return
     ns = p.parse_args(["run", "--arena", "a", "--task-set", "v1", "--players", "p"])
     assert ns.trials == 1, f"--trials defaults to {ns.trials}, but every published record uses 1"
+
+
+def test_keywords_field_is_not_a_credential_but_real_secrets_still_fire():
+    assert not _names_a_credential("regcheck_keywords")
+    for k in ("api_key", "openai_api_key", "regcheck_keywords_token", "secret", "password"):
+        assert _names_a_credential(k), k

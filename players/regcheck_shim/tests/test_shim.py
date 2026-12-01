@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import json
 import threading
+import urllib.error
 import urllib.request
 
 import pytest
@@ -53,6 +54,9 @@ def running_shim(monkeypatch):
     monkeypatch.setenv("REGCHECK_SHIM_NO_ST", "1")
     monkeypatch.setattr(openai_shim, "_ST_TRIED", False)
     monkeypatch.setattr(openai_shim, "_ST_MODEL", None)
+    monkeypatch.setattr(openai_shim, "EMBED_FORWARD", None, raising=False)
+    monkeypatch.setattr(openai_shim, "EMBED_FAILURES", 0, raising=False)
+    monkeypatch.setattr(openai_shim, "_FORWARD_BACKOFF_S", (0, 0), raising=False)
     monkeypatch.setattr(openai_shim, "codex_complete", lambda prompt, **kw: "STUBBED")
     server = openai_shim.make_server(port=0)
     port = server.server_address[1]
@@ -155,3 +159,97 @@ def test_codex_runs_contained_with_the_prompt_on_stdin(monkeypatch):
     # ("--skip-git-repo-check cannot be used multiple times"), which the fake hid.
     flags = [a for a in argv if a.startswith("--")]
     assert len(flags) == len(set(flags)), flags
+
+
+# d-c4f975: NIM retired nemotron-3-embed-1b (410 Gone, 2026-11-23). Its successor
+# nemotron-3.5-embed-1b refuses a request without input_type, which RegCheck never sends,
+# so the shim forwards RegCheck's embeddings requests and adds it.
+_FWD = {"url": "https://integrate.api.nvidia.com/v1", "api_key": "nvapi-test",
+        "model": "nvidia/nemotron-3.5-embed-1b", "input_type": "query"}
+
+
+def test_embeddings_forward_to_the_pinned_model_with_input_type(monkeypatch, running_shim):
+    seen = {}
+
+    def fake_post(url, payload, api_key):
+        seen.update(url=url, payload=payload, api_key=api_key)
+        # upstream may answer out of order; the shim must restore input order
+        return {"data": [{"index": 1, "embedding": [0.0, 1.0]},
+                         {"index": 0, "embedding": [1.0, 0.0]}],
+                "usage": {"prompt_tokens": 7, "total_tokens": 7}}
+
+    monkeypatch.setattr(openai_shim, "EMBED_FORWARD", dict(_FWD))
+    monkeypatch.setattr(openai_shim, "_nim_post", fake_post)
+    out = _post(running_shim, "/v1/embeddings",
+                {"input": ["passage one", "query two"], "model": "whatever-regcheck-sent"})
+    assert seen["url"] == "https://integrate.api.nvidia.com/v1/embeddings"
+    assert seen["api_key"] == "nvapi-test"
+    assert seen["payload"] == {"input": ["passage one", "query two"],
+                               "model": "nvidia/nemotron-3.5-embed-1b",
+                               "input_type": "query", "encoding_format": "float"}
+    assert [d["embedding"] for d in out["data"]] == [[1.0, 0.0], [0.0, 1.0]]
+    assert out["model"] == "nvidia/nemotron-3.5-embed-1b"
+
+
+@pytest.mark.parametrize("failure", ["raise", "short"])
+def test_a_failed_forward_is_an_error_never_the_hashing_stand_in(monkeypatch, running_shim,
+                                                                failure):
+    def fake_post(url, payload, api_key):
+        if failure == "raise":
+            raise RuntimeError("HTTP 410 Gone")
+        return {"data": [{"index": 0, "embedding": [1.0]}]}  # 1 vector for 2 inputs
+
+    monkeypatch.setattr(openai_shim, "EMBED_FORWARD", dict(_FWD))
+    monkeypatch.setattr(openai_shim, "_nim_post", fake_post)
+    with pytest.raises(urllib.error.HTTPError) as err:
+        _post(running_shim, "/v1/embeddings", {"input": ["a", "b"], "model": "m"})
+    assert err.value.code == 500
+    assert openai_shim.EMBED_FAILURES == 1  # counted, so the adapter errors the task
+
+
+# Consult 2026-11-27 round 2 (Sonnet), finding 1: a permanent error (410 retired, 401, 400)
+# is not retried; a 429 / 5xx / timeout is.
+def _http_error(code):
+    return urllib.error.HTTPError("u", code, "x", {}, None)
+
+
+@pytest.mark.parametrize("code,calls", [(410, 1), (401, 1), (400, 1), (429, 3), (503, 3)])
+def test_only_transient_forward_errors_are_retried(monkeypatch, code, calls):
+    seen = []
+
+    def failing(url, payload, api_key):
+        seen.append(1)
+        raise _http_error(code)
+
+    monkeypatch.setattr(openai_shim, "_nim_post", failing)
+    monkeypatch.setattr(openai_shim, "_FORWARD_BACKOFF_S", (0, 0))
+    monkeypatch.setattr(openai_shim, "EMBED_FAILURES", 0)
+    with pytest.raises(urllib.error.HTTPError):
+        openai_shim.forward_embeddings(["x"], dict(_FWD))
+    assert len(seen) == calls and openai_shim.EMBED_FAILURES == 1
+
+
+# Finding 2: a forward still in flight when the next task starts must not error that task.
+def test_a_failure_from_an_earlier_task_generation_is_not_counted(monkeypatch):
+    def late(url, payload, api_key):
+        openai_shim.new_task()  # the adapter moved on to the next task meanwhile
+        raise _http_error(410)
+
+    monkeypatch.setattr(openai_shim, "_nim_post", late)
+    openai_shim.new_task()
+    with pytest.raises(urllib.error.HTTPError):
+        openai_shim.forward_embeddings(["x"], dict(_FWD))
+    assert openai_shim.EMBED_FAILURES == 0
+
+
+# Finding 3: a failed judge (codex) call makes RegCheck write a degraded dimension; count it
+# so the adapter errors the task instead of scoring the dimension as missed.
+def test_a_failed_chat_call_is_counted(monkeypatch, running_shim):
+    def boom(prompt, **kw):
+        raise RuntimeError("codex exited 1")
+
+    monkeypatch.setattr(openai_shim, "codex_complete", boom)
+    openai_shim.new_task()
+    with pytest.raises(urllib.error.HTTPError) as err:
+        _post(running_shim, "/v1/chat/completions", {"messages": [{"role": "user", "content": "x"}]})
+    assert err.value.code == 500 and openai_shim.CHAT_FAILURES == 1

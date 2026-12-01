@@ -246,7 +246,7 @@ def test_the_runner_stamps_player_identity_on_every_record_it_writes():
     """
     src = (REPO / "framework" / "runner.py").read_text(encoding="utf-8")
     assert 'record["player_identity"] = identity.record_identity(entry)' in src
-    m = re.search(r"^RECORD_SCHEMA_VERSION = (\d+)$", src, re.MULTILINE)
+    m = re.search(r"^RECORD_SCHEMA_VERSION = (\d+)\s*(?:#.*)?$", src, re.MULTILINE)
     assert m and int(m.group(1)) >= 10
 
 
@@ -419,3 +419,17 @@ def test_revealed_only_contradicted_by_a_private_split_raises(tmp_path, contradi
     (a / "arena.yaml").write_text(text, encoding="utf-8")
     with pytest.raises(ValueError, match="revealed_only"):
         _declared_revealed_only(a)
+
+
+def test_gemini_entries_differing_only_in_seed_may_carry_two_instrument_names():
+    """Rule B's shape reads the Gemini sampling knobs (review 2026-11-28): same model and
+    adapter, seed 7 vs no seed, are two instruments, not a split.
+    """
+    from framework.identity import audit_registry
+    base = {"player_type": "ai-model", "player_version": "gemini-x", "adapter_class": "GeminiGenerateContentAdapter",
+            "gemini_model": "gemini-x", "gemini_temperature": 0}
+    a = {**base, "player_id": "a", "instrument": "gx-seed7", "gemini_seed": 7}
+    b = {**base, "player_id": "b", "instrument": "gx-noseed"}
+    assert audit_registry([a, b]) == []
+    c = {**base, "player_id": "c", "instrument": "gx-other", "gemini_seed": 7}
+    assert audit_registry([a, c]), "identical sampling under two names must still be reported"

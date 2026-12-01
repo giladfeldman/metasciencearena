@@ -43,6 +43,15 @@ WEAK_LEGACY_2026_11_12 = frozenset({
 })
 
 
+#: Owner-approved 2026-11-27 (d-d82d01): two task sets in use from 2026-11-06 that the
+#: 2026-11-12 list omitted. Not a widening of the rule: both predate it. Kept as fingerprints
+#: because both arenas are unlisted and this file is published.
+WEAK_LEGACY_FINGERPRINTS_2026_11_27 = frozenset({
+    "254254fbbc9ac1d28f758384f29f6821",
+    "dc89fee946f013afd4b5a6ed55a17604",
+})
+
+
 def _seed_files():
     for f in sorted((ROOT / "arenas").glob("*/task_sets/*/.private_seed")):
         yield f.parts[-4], f.parts[-2], "site", f
@@ -60,6 +69,7 @@ def test_the_legacy_list_only_shrinks():
     # Frozen in the source as of 2026-11-12: 30 site seeds, 1 Kaggle seed, the PDF universe.
     assert private_seed.WEAK_LEGACY <= WEAK_LEGACY_2026_11_12
     assert len(WEAK_LEGACY_2026_11_12) == 32
+    assert private_seed.WEAK_LEGACY_FINGERPRINTS <= WEAK_LEGACY_FINGERPRINTS_2026_11_27
     assert all(k in {"site", "kaggle", "pdfu"} for _, _, k in private_seed.WEAK_LEGACY)
 
 
@@ -69,7 +79,7 @@ def test_every_seed_on_disk_is_strong_or_listed(arena, task_set, kind, path):
     seed = int(path.read_text(encoding="utf-8").strip())
     private_seed.check(arena, task_set, kind, seed)
     if private_seed.is_strong(seed):
-        assert (arena, task_set, kind) not in private_seed.WEAK_LEGACY, \
+        assert not private_seed.is_legacy(arena, task_set, kind), \
             f"{arena} {task_set} {kind} is strong now: remove it from WEAK_LEGACY"
 
 
@@ -156,3 +166,12 @@ def test_a_legacy_weak_site_seed_never_reaches_a_kaggle_export(monkeypatch, tmp_
         export_kaggle.export_private_seed(arena, "v1")
     monkeypatch.setattr(cli, "_resolve_seed", lambda *a, **k: 2**127 + 3)
     assert export_kaggle.export_private_seed(arena, "v1") == (2**127 + 3, "site private split")
+
+
+def test_legacy_fingerprints_match_a_real_seed_on_disk():
+    """Each fingerprint must name a seed file that exists (else it is dead weight), two-sided."""
+    if not SEEDS:
+        pytest.skip("no private seeds in this checkout (they are gitignored)")
+    on_disk = {private_seed.legacy_fingerprint(a, v, k) for a, v, k, _ in SEEDS}
+    assert private_seed.WEAK_LEGACY_FINGERPRINTS <= on_disk
+    assert private_seed.legacy_fingerprint("grim-consistency-v1", "v2", "site")         not in private_seed.WEAK_LEGACY_FINGERPRINTS

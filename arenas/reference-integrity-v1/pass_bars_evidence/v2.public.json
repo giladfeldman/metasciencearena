@@ -1,7 +1,7 @@
 {
   "arena_id": "reference-integrity-v1",
   "task_set": "v2",
-  "evaluated": "2026-11-26T21:43:00+00:00",
+  "evaluated": "2026-11-29T16:18:41+00:00",
   "attestation": "self-attested: written by the operator's own instrument run; the fingerprint shows the bars and the code it covers are unchanged since, not that the run took place. Re-run `python -m framework.pass_bars <arena> <task set> --instrument` to check it.",
   "bars_sha256": "f2523755d81c87324f3eac7befd937592f49b2f8a4f8ddd4e1faa53889cae4ac",
   "public_files": {
@@ -19,9 +19,9 @@
     "framework/kaggle_replay.py": "06ebf9772b21d7307deb3deb6bce641c93589a88b02387435a3bebf853b933fa",
     "framework/pass_bars.py": "851228da338b7f1398fc09e3d333738643e6869c7a535921c9a3a60049a889f6",
     "framework/paths.py": "77e370de35b9572be0a8e827e69b251633bc35b77ee017d0e26f01e679439d02",
-    "framework/publish.py": "6beedf848250035292588e7da47ddc0302edb1a9cda1ed9acc25b7acd8710c00",
+    "framework/publish.py": "f32dd8e5441dc62a450d5e22c0fbd638e542fb4c3d9c0a2aba3139f326487bcb",
     "framework/rescore.py": "7b34f775f141247e4101d543ce59d22eb4cf7ec47d68bebb0dfc7c71aa0721f6",
-    "framework/runner.py": "6592ca017f7c4bd8acc92c59099f3f5378bd8415f68453224a040db1dc2ab468",
+    "framework/runner.py": "88b2b91f9f51146642a10994bc8ce7ff1f11fd7b68c4345cda6e248d67021a0e",
     "framework/tests/test_v2_reference_answers.py": "a1f2601097100fafb8cccbbaa1dadd91b9c37d06f6a38e0b6904e9e9295bcfcf",
     "framework/validity.py": "3ef28e33d8b12fd94a5f9a0908da818f8a3537cffe5fa7f87f94fce8a11d19e5"
   },

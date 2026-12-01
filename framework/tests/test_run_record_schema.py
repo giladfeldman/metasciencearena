@@ -127,6 +127,12 @@ SHAPE_FINGERPRINT_BY_VERSION = {
     # closure; required by a schema_version>=15 conditional) and the rescore labels
     # regraded_rejected_output / kept_error (framework/rescore.py).
     15: "0621e9f7881805af1c9898ffd5fdfbb3d569bc769c561d85db4f0e79fac34a0f",
+    # v16 (2026-11-27, d-92f197) added usage.reasoning_tokens (Gemini thoughtsTokenCount).
+    16: "12769507793a14dbda425f4241c9ef6b8c9819f24079f35648e6a42acaee4c92",
+    # v17 (2026-11-29) added the optional top-level moved_from (scripts/move_text_route_records.py):
+    # a record moved unchanged to the text-route sibling keeps its original arena, task set and input hash.
+    # Built on this branch as v16; renumbered at the merge because main's v16 (reasoning_tokens) shipped first.
+    17: "864612e142c5f283979b7adc45a309d6e50d8a131d77df7ef329a65162bd1ce3",
 }
 
 

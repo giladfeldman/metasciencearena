@@ -138,7 +138,20 @@ def inference_config(entry: dict) -> dict | None:
 #: split -- but deliberately NOT of `inference_config`, whose digest is stamped on records:
 #: adding them there would give new runs of an existing instrument a digest its earlier
 #: records lack, which `audit_records` reports as one name covering two instruments.
-EFFORT_KEYS = ("anthropic_effort", "codex_effort")
+EFFORT_KEYS = ("anthropic_effort", "codex_effort", "gemini_thinking_level")
+
+
+#: Gemini sampling keys (players/adapters/gemini_native.py). Part of rule B's SHAPE only: two
+#: Gemini entries that differ in seed are not the same instrument, so they may carry different
+#: names. NOT yet read by rule A (`_declared_settings`): doing so flags two pre-existing
+#: entries on one instrument and needs an owner rename decision (debt: Gemini sampling blind
+#: spot in rule A). Mirror: leaderboard-app/scripts/lib/identity.mjs geminiSampling.
+GEMINI_SAMPLING_KEYS = ("gemini_temperature", "gemini_seed", "gemini_response_json")
+
+
+def gemini_sampling(entry: dict) -> str | None:
+    parts = [f"{k}={entry[k]}" for k in GEMINI_SAMPLING_KEYS if entry.get(k) is not None]
+    return " ".join(parts) or None
 
 
 def declared_effort(entry: dict) -> str | None:
@@ -262,16 +275,19 @@ def audit_registry(entries: list[dict]) -> list[str]:
             continue
         by_instrument.setdefault(inst, []).append(e)
         shape = (e.get("player_version"), _declared_settings(e),
-                 e.get("adapter_class"), declared_effort(e))
+                 e.get("adapter_class"), declared_effort(e), gemini_sampling(e))
         by_shape.setdefault(shape, []).append(e)
 
     for inst, group in sorted(by_instrument.items()):
-        configs = {_declared_settings(e) for e in group}
+        configs = {(_declared_settings(e), declared_effort(e)) for e in group}
         if len(configs) > 1:
             ids = ", ".join(sorted(str(e.get("player_id")) for e in group))
+            rendered = sorted(
+                f"{c} {eff}".strip() if eff else c for c, eff in configs
+            )
             problems.append(
                 f"instrument {inst!r} is declared on entries with {len(configs)} "
-                f"DIFFERENT inference configs: {sorted(configs)}. Entries: {ids}. "
+                f"DIFFERENT inference configs: {rendered}. Entries: {ids}. "
                 "Same instrument means same settings -- give the arms distinct "
                 "instrument names (e.g. ...-rlow / ...-rhigh).")
 

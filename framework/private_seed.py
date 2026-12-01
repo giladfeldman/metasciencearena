@@ -46,6 +46,27 @@ WEAK_LEGACY: frozenset[tuple[str, str, str]] = frozenset({
     ("pdf-universe", "shared", "pdfu"),
 })
 
+#: Legacy entries for arenas that are unlisted (off the public board). Their ids may not appear
+#: in a published file (the public manifest drops any file naming an unlisted arena, and this
+#: module is imported by published code), so they are kept as blake2b-128 fingerprints of
+#: "arena|task set|kind". Owner-approved 2026-11-27 (d-d82d01): two task sets used from
+#: 2026-11-06, before this rule, and omitted from the 2026-11-12 list; re-seeding would change
+#: their private manuscripts. May only shrink, like WEAK_LEGACY.
+WEAK_LEGACY_FINGERPRINTS: frozenset[str] = frozenset({
+    "254254fbbc9ac1d28f758384f29f6821",
+    "dc89fee946f013afd4b5a6ed55a17604",
+})
+
+
+def legacy_fingerprint(arena_id: str, task_set: str, kind: str) -> str:
+    import hashlib
+    return hashlib.blake2b(f"{arena_id}|{task_set}|{kind}".encode(), digest_size=16).hexdigest()
+
+
+def is_legacy(arena_id: str, task_set: str, kind: str) -> bool:
+    return ((arena_id, task_set, kind) in WEAK_LEGACY
+            or legacy_fingerprint(arena_id, task_set, kind) in WEAK_LEGACY_FINGERPRINTS)
+
 
 class WeakPrivateSeed(ValueError):
     """A private split would be generated from a seed small enough to search."""
@@ -57,7 +78,7 @@ def is_strong(seed: int) -> bool:
 
 def check(arena_id: str, task_set: str, kind: str, seed: int) -> None:
     """Refuse a weak seed unless (arena, task set, kind) is a listed legacy one."""
-    if is_strong(seed) or (arena_id, task_set, kind) in WEAK_LEGACY:
+    if is_strong(seed) or is_legacy(arena_id, task_set, kind):
         return
     raise WeakPrivateSeed(
         f"REFUSING the {kind} private seed of {arena_id} {task_set}: it is below 2**63, so the "

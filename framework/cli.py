@@ -601,7 +601,8 @@ def _raw_sidecars(run_file: Path) -> list[Path]:
 
 def _raw_run_ids(run_file: Path) -> set[str]:
     from framework import run_env
-    return {r.get("run_id") for p in _raw_sidecars(run_file) if p.exists() for r in run_env.read_raw(p)}
+    return {r.get("run_id") for p in _raw_sidecars(run_file) if p.exists() for r in run_env.read_raw(p)
+            if not run_env.is_error_body(r.get("raw_response"))}
 
 
 def _record_was_answered(rec: dict, raw_ids: set[str]) -> bool:
@@ -610,8 +611,8 @@ def _record_was_answered(rec: dict, raw_ids: set[str]) -> bool:
     Either the arena schema rejected the answer (output_schema_violation), or the
     adapter could not parse it -- which reaches the record only as a bare
     RuntimeError, but the provider's HTTP-200 response was kept as a raw (the
-    runner stores a raw for every answered call, and none for a 429 / 5xx /
-    timeout; measured 2026-10-15: 0 of 97 quota errors and 28 of 28 schema
+    runner stores a raw for every answered call; a 429 / 5xx raw is an error body,
+    which `_raw_run_ids` skips, and none for a timeout; measured 2026-10-15: 0 of 97 quota errors and 28 of 28 schema
     violations had one). Re-playing such a task re-samples the model.
     """
     if _record_has_a_verdict(rec):

@@ -68,6 +68,20 @@ def _scorer(arena_dir: Path):
     return runner._import_arena_module(arena_dir, "scorer")
 
 
+def _text_route_parent(arena_dir: Path) -> str | None:
+    """The PDF arena a text-route sibling serves (arena.yaml ``text_route_of``), else None.
+
+    A sibling (framework/text_route_arena.py, owner decision 2026-11-27) runs its parent's
+    scorer module itself -- framework/tests/test_text_route_arenas.py proves ``score is`` the
+    parent's -- so it stamps the parent's formula ids. That is the one legitimate sharing: the
+    formula IS the same, and arena_id + input_route keep the two boards apart."""
+    import yaml
+    path = arena_dir / "arena.yaml"   # a draft arena has only arena.draft.yaml
+    m = (yaml.safe_load(path.read_text(encoding="utf-8")) or {}) if path.is_file() else {}
+    parent = m.get("text_route_of")
+    return parent if isinstance(parent, str) and parent else None
+
+
 def _declared_ids(arena_dir: Path) -> list[str]:
     """Every formula name this arena can stamp, from either declaration style."""
     mod = _scorer(arena_dir)
@@ -127,17 +141,35 @@ def test_a_declared_formula_id_is_not_the_placeholder(arena_dir: Path):
 
 
 def test_formula_ids_are_unique_across_arenas():
-    seen: dict[str, str] = {}
-    clashes: list[str] = []
-    for d in _arena_dirs():
-        for fid in _declared_ids(d):
-            if fid in seen and seen[fid] != d.name:
-                clashes.append(f"{fid}: {seen[fid]} and {d.name}")
-            seen[fid] = d.name
+    clashes = _formula_id_clashes({d.name: (_declared_ids(d), _text_route_parent(d)) for d in _arena_dirs()})
     assert not clashes, (
         "two arenas share a formula_id, so their records look comparable and are "
         "not: " + "; ".join(clashes)
     )
+
+
+def _formula_id_clashes(arenas: dict[str, tuple[list[str], str | None]]) -> list[str]:
+    """{arena: (formula ids, text_route_of parent)} -> clash lines. Only a sibling and the
+    exact parent it names may share ids."""
+    owners: dict[str, set[str]] = {}
+    for name, (ids, _) in arenas.items():
+        for fid in ids:
+            owners.setdefault(fid, set()).add(name)
+    clashes = []
+    for fid, names in sorted(owners.items()):
+        roots = {arenas[n][1] or n for n in names}   # a sibling counts as its parent
+        if len(names) > 1 and (len(roots) > 1 or not (roots & names)):
+            clashes.append(f"{fid}: {' and '.join(sorted(names))}")
+    return clashes
+
+
+def test_only_a_text_sibling_and_its_named_parent_may_share_a_formula_id():
+    """Two-sided: the sibling exception admits exactly its parent, nothing else."""
+    assert _formula_id_clashes({"p": (["f-v1"], None), "p-text": (["f-v1"], "p")}) == []
+    assert _formula_id_clashes({"a": (["f-v1"], None), "b": (["f-v1"], None)})
+    assert _formula_id_clashes({"p": (["f-v1"], None), "x": (["f-v1"], "other")})
+    assert _formula_id_clashes({"p": (["f-v1"], None), "q": (["f-v1"], None), "p-text": (["f-v1"], "p")})
+    assert _formula_id_clashes({"s1": (["f-v1"], "p"), "s2": (["f-v1"], "p")})
 
 
 # --------------------------------------------------------------------------
@@ -329,7 +361,9 @@ def _primary_coefficients(arena_dir: Path) -> set[float]:
     Reads the AST rather than the text: module-level weight constants are
     resolved to their values, so `CORRECT_WEIGHT * correct` contributes 0.85.
     """
-    tree = ast.parse((arena_dir / "scorer.py").read_text(encoding="utf-8"))
+    parent = _text_route_parent(arena_dir)   # a sibling's scorer.py is a shim; the code is the parent's
+    src_dir = ARENAS_DIR / parent if parent else arena_dir
+    tree = ast.parse((src_dir / "scorer.py").read_text(encoding="utf-8"))
     consts: dict[str, float] = {}
     for node in tree.body:
         if isinstance(node, ast.Assign) and isinstance(node.value, ast.Constant) \

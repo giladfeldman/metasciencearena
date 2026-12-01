@@ -521,6 +521,21 @@ def append_raw(path: Path, line: dict) -> None:
     with gzip.open(path, "ab") as f:
         f.write((json.dumps(line, ensure_ascii=False, sort_keys=True) + "\n").encode("utf-8"))
 
+def is_error_body(raw: object) -> bool:
+    """A refused call's stored error body ({"http_status": 429, "error_body": ...}).
+
+    The adapters keep it since 36bc3505 so a refusal can be diagnosed; it is not the
+    model's answer and must not settle the task (2026-11-16: three HTTP 429 records
+    read as answered, so retry-failed refused to retry them).
+    """
+    if not isinstance(raw, dict) or "http_status" not in raw:
+        return False
+    try:
+        return not 200 <= int(raw["http_status"]) < 300
+    except (TypeError, ValueError):
+        return True
+
+
 
 def read_raw(path: Path) -> list[dict]:
     """Every complete record. A member torn by a crash mid-write ends the read

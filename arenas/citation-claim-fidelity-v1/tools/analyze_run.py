@@ -127,6 +127,7 @@ def item_results(run_file: Path, split: str, seed: int, version: str = "v1",
         # raw beside it: a container call that raised could keep the PREVIOUS task's
         # raw under this run_id (consult 2026-10-19).
         answered = (err is not None and r.get("run_id") in raws
+                    and not run_env.is_error_body(raws.get(r["run_id"]))
                     and not timeouts.is_transport_failure(err))
         if err is not None and not answered:
             meta["errored"] += 1

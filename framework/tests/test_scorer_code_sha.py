@@ -170,3 +170,28 @@ def test_the_closure_check_leaves_sys_path_as_it_found_it():
     except pytest.skip.Exception:
         pass
     assert sys.path == before, [p for p in sys.path if p not in before]
+
+
+def test_a_text_route_siblings_digest_moves_with_its_parents_scorer(tmp_path):
+    """A sibling's scorer.py loads its parent's scorer BY PATH (text_route_arena.parent_module),
+    so no import names it; the closure must still reach it (cohere-grant QA 2026-11-27).
+    Two-sided: an arena that is not a sibling does not pick up the parent."""
+    root = _tree(tmp_path)
+    # Declared the way a real sibling declares it (arena.yaml text_route_of); no import of
+    # framework.text_route_arena, which the public mirror does not ship (review 2026-11-27).
+    sib, parent = "demo-text-v1", "demo-pdf-v1"
+    for name, body in ((parent, "from arenas.family import W\n"),
+                       (sib, "from framework import text_route_arena as _t\n")):
+        d = root / "arenas" / name
+        d.mkdir(parents=True)
+        (d / "scorer.py").write_text(body, encoding="utf-8")
+    (root / "arenas" / sib / "arena.yaml").write_text(f"arena_id: {sib}\ntext_route_of: {parent}\n", encoding="utf-8")
+    shim = root / "arenas" / sib / "scorer.py"
+    files = scorer_code.scorer_code_files(shim, root=root)
+    assert f"arenas/{parent}/scorer.py" in files and "arenas/family.py" in files
+    before = scorer_code.scorer_code_sha256(shim, root=root)
+    with open(root / "arenas" / parent / "scorer.py", "a", encoding="utf-8") as fh:
+        fh.write("\n# changed\n")
+    assert scorer_code.scorer_code_sha256(shim, root=root) != before
+    demo = scorer_code.scorer_code_files(root / "arenas" / "demo-v1" / "scorer.py", root=root)
+    assert f"arenas/{parent}/scorer.py" not in demo

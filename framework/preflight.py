@@ -224,9 +224,89 @@ def code_closure(roots: list[Path], *, root: Path = REPO_ROOT) -> tuple[dict[str
     return dict(sorted(files.items())), external
 
 
+#: Repository modules that put a folder on sys.path when imported. Their folders are read from their own
+#: source, not named here: this module is mirrored publicly and those two are not (2026-11-27, publish gate).
+_SYS_PATH_INSERTERS = ("framework/jats.py", "framework/gold/__init__.py")
+
+
+def _import_dirs_added_by_repo() -> tuple[Path, ...]:
+    """Folders repository code puts on sys.path when imported, read from the inserting modules' source.
+
+    Never imported: importing them would add the folder to THIS process. Only a ``NAME = Path.home() / "a" / ...``
+    constant that the same module passes to ``sys.path.insert`` counts. A module absent from the checkout (the
+    public mirror ships neither) adds nothing, which is what a fresh interpreter there would see.
+    """
+    found: list[Path] = []
+    for rel in _SYS_PATH_INSERTERS:
+        try:
+            src = (REPO_ROOT / rel).read_text(encoding="utf-8")
+        except OSError:
+            continue
+        for m in re.finditer(r'(?m)^(\w+) = Path\.home\(\)((?: / "[^"]+")+)\s*$', src):
+            if re.search(rf"sys\.path\.insert\(0, str\({m.group(1)}\)\)", src):
+                d = Path.home().joinpath(*re.findall(r'"([^"]+)"', m.group(2)))
+                if d not in found:
+                    found.append(d)
+    return tuple(found)
+
+
+#: Resolved as if already added, whatever has been imported.
+IMPORT_DIRS_ADDED_BY_REPO = _import_dirs_added_by_repo()
+
+_FRESH_SYS_PATH: list[str] | None = None
+
+
+def _fresh_sys_path() -> list[str]:
+    """The sys.path a new interpreter started in the repository would have (same PYTHONPATH).
+
+    2026-11-18 (cohere-grant): resolving outside packages against the live sys.path made the digest
+    depend on import order. About 60 repository files insert folders into sys.path, so a run that had
+    imported framework.jats before the gate found `_lib_jats` and `ai_gold_client`, while the pretest
+    whose review was stored had not; the gate then refused ten reviewed players whose code was unchanged.
+    """
+    global _FRESH_SYS_PATH
+    if _FRESH_SYS_PATH is None:
+        try:
+            proc = subprocess.run([sys.executable, "-c", "import sys, json; print(json.dumps(sys.path))"],
+                                  capture_output=True, text=True, cwd=REPO_ROOT, timeout=60)
+            paths = json.loads(proc.stdout) if proc.returncode == 0 else None
+        except (OSError, subprocess.SubprocessError, ValueError):
+            paths = None
+        if not isinstance(paths, list):
+            raise RuntimeError("preflight: could not read a fresh interpreter's sys.path; the digest would "
+                               "depend on what this process happened to import")
+        paths = [str(REPO_ROOT) if p == "" else p for p in paths]
+        for d in IMPORT_DIRS_ADDED_BY_REPO:
+            if str(d) not in paths:
+                paths.insert(0, str(d))
+        _FRESH_SYS_PATH = paths
+    return _FRESH_SYS_PATH
+
+
+def _find_spec(name: str):
+    """Where ``name`` would load from in a fresh process: never sys.modules or the live sys.path."""
+    import importlib.machinery
+    spec = importlib.machinery.PathFinder.find_spec(name, _fresh_sys_path())
+    if spec is not None:
+        return spec
+    for finder in sys.meta_path:  # path-independent finders, e.g. editable installs
+        if finder is importlib.machinery.PathFinder or not hasattr(finder, "find_spec"):
+            continue
+        if getattr(finder, "__module__", "").startswith("_frozen_importlib"):
+            continue
+        try:
+            spec = finder.find_spec(name, None)
+        except Exception:  # noqa: BLE001
+            spec = None
+        if spec is not None:
+            return spec
+    return None
+
+
 def external_packages(names: set[str]) -> dict:
     """Each outside package's installed version; for one that is not installed as a package (a folder
-    on PYTHONPATH, such as powerbench) and so has no version to pin, the hash of its Python files."""
+    on PYTHONPATH, such as powerbench) and so has no version to pin, the hash of its Python files.
+    Resolved as a fresh process would resolve it (``_find_spec``), so the result never depends on import order."""
     try:
         dists = importlib.metadata.packages_distributions()
     except Exception:  # noqa: BLE001 -- a broken metadata store must not hide the rest
@@ -234,7 +314,7 @@ def external_packages(names: set[str]) -> dict:
     out: dict = {}
     for name in sorted(names):
         try:
-            spec = importlib.util.find_spec(name)
+            spec = _find_spec(name)
         except (ImportError, ValueError):
             spec = None
         if spec is None:
@@ -405,25 +485,29 @@ def check(*, arena: dict, arena_dir: Path, task_set_version: str, adapters: list
 
 
 def failed_before_any_call(record: dict) -> bool:
-    """An errored record that carries no trace of a model request: no call settings, no CLI
-    call block, no token usage, no provider metadata. Nothing was paid for, so nothing paid
-    can be lost; the call-evidence checks do not apply to it."""
-    breakdown = (record.get("score") or {}).get("breakdown")
-    if not (isinstance(breakdown, dict) and "error" in breakdown):
-        return False
-    return (record.get("call_config_sha256") is None
-            and not publication_contract.has_call_block(record.get("model_call"))
-            and not record.get("usage") and not record.get("response_meta"))
+    """An errored record that carries no trace of a model request; nothing was paid for, so the
+    call-evidence checks do not apply. One rule, kept in framework.publication_contract so the
+    run gate and the publication contract (QA C12, the site build) cannot disagree (2026-11-26)."""
+    return publication_contract.failed_before_any_call(record)
 
 
-def record_problems(record: dict, entry: dict) -> list[str]:
-    """What this model-calling player's record lacks. Empty: the record carries its evidence."""
+_FROM_RECORD = object()
+
+
+def record_problems(record: dict, entry: dict, *, request_sent=_FROM_RECORD) -> list[str]:
+    """What this model-calling player's record lacks. Empty: the record carries its evidence.
+
+    ``request_sent`` is the adapter's own answer to "did this task put a request on the wire?"
+    (True / False / None = unknown), passed by the runner while the adapter is live and has that
+    signal. With it, a record that looks pre-call is excused only on False; without it (a stored
+    record, or an adapter with no signal) the record's shape decides (consult round 17, F2: a
+    raising ``last_request_body()`` leaves the shape ambiguous)."""
     if not spends(entry):
         return []
     out = []
     if not record.get("env_sha"):
         out.append("no env_sha")
-    if failed_before_any_call(record):
+    if failed_before_any_call(record) and (request_sent is _FROM_RECORD or request_sent is False):
         # A container or adapter failure before any request (2026-11-08: the OVH r2 run stopped
         # after 1 task on a container failure whose record had no call_config_sha256): there is
         # no call whose evidence could be missing. The record stays errored (d-a602bc).

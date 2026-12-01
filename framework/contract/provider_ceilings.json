@@ -64,6 +64,60 @@
       "refusal_text": "max_tokens: 128001 > 128000, which is the maximum allowed number of output tokens for claude-haiku-5-5",
       "measured_on": "2026-11-07"
     },
+    "command-a-plus-05-2026": {
+      "provider": "cohere",
+      "endpoint": "https://api.cohere.ai/compatibility/v1",
+      "max_output_tokens": 64000,
+      "largest_accepted": 64000,
+      "smallest_refused": 64001,
+      "refusal_text": "max tokens must be less than or equal to 64000",
+      "measured_on": "2026-11-12"
+    },
+    "command-a-reasoning-08-2025": {
+      "provider": "cohere",
+      "endpoint": "https://api.cohere.ai/compatibility/v1",
+      "max_output_tokens": 32768,
+      "largest_accepted": 32768,
+      "smallest_refused": 32769,
+      "refusal_text": "max tokens must be less than or equal to 32768",
+      "measured_on": "2026-11-12"
+    },
+    "command-a-vision-07-2025": {
+      "provider": "cohere",
+      "endpoint": "https://api.cohere.ai/compatibility/v1",
+      "max_output_tokens": 8192,
+      "largest_accepted": 8192,
+      "smallest_refused": 8193,
+      "refusal_text": "max tokens must be less than or equal to 8192",
+      "measured_on": "2026-11-12"
+    },
+    "c4ai-aya-expanse-32b": {
+      "provider": "cohere",
+      "endpoint": "https://api.cohere.ai/compatibility/v1",
+      "max_output_tokens": 4096,
+      "largest_accepted": 4096,
+      "smallest_refused": 4097,
+      "refusal_text": "max tokens must be less than or equal to 4096",
+      "measured_on": "2026-11-12"
+    },
+    "north-mini-code-1.0": {
+      "provider": "cohere",
+      "endpoint": "https://api.cohere.ai/compatibility/v1",
+      "max_output_tokens": 64000,
+      "largest_accepted": 64000,
+      "smallest_refused": 64001,
+      "refusal_text": "max tokens must be less than or equal to 64000",
+      "measured_on": "2026-11-12"
+    },
+    "command-r-08-2024": {
+      "provider": "cohere",
+      "endpoint": "https://api.cohere.ai/compatibility/v1",
+      "max_output_tokens": 4096,
+      "largest_accepted": 4096,
+      "smallest_refused": 4097,
+      "refusal_text": "max tokens must be less than or equal to 4096",
+      "measured_on": "2026-11-12"
+    },
     "nvidia/nemotron-3.5-super-vl-120b-a12b": {
       "provider": "nvidia-nim",
       "endpoint": "https://integrate.api.nvidia.com/v1",
@@ -81,6 +135,62 @@
       "smallest_refused": 1048577,
       "refusal_text": "Validation: Max tokens must not exceed 1048576, got 1048577",
       "measured_on": "2026-11-17"
+    },
+    "workers-ai:@cf/zai-org/glm-4.7-flash": {
+      "provider": "vibe-gateway (Cloudflare Workers AI)",
+      "endpoint": "https://vibe-ai-gateway.giladfel.workers.dev/v1",
+      "max_output_tokens": 8000,
+      "largest_accepted": 8000,
+      "smallest_refused": 16000,
+      "boundary_kind": "clamp, not refusal: the gateway's validator accepts max_tokens 1..32000 (32768, 131072 and 1000000 -> HTTP 400 'max_tokens must be an integer 1..32000'; HTTP 200 was observed only for one-word calls at 8000, 8001, 9000 and 16000, and 16001..32767 and 32000 itself were not probed) and its own error text says Workers AI budgets are not raised by the caller (fixed ceiling 8000). The 8000 figure is the gateway's stated ceiling, read from the truncation message of the second 16000 long call; no probe call produced an 8000-token output. largest_accepted = the largest value honoured; smallest_refused = the smallest tested value NOT honoured (16000: the output still stopped at 8000).",
+      "refusal_text": "workers-ai:@cf/zai-org/glm-4.7-flash: truncated (finish_reason=length, 0 chars) at this entry's fixed ceiling of 8000 tokens (Workers AI budgets are not raised by the caller)",
+      "probe": "docs/reports/evidence/2026-11-27-glm-ceiling-probe.py (output: 2026-11-27-glm-ceiling-probe-output.txt beside it): 7 one-word calls at 8000..1000000, then two long calls at max_tokens=16000: the first ended HTTP 503 pool_exhausted after 98 s (body cut in the output file), the second HTTP 503 deadline after 140 s, whose attempt record carries the 8000-token ceiling text (gateway request req_c6070a458f8f42c58d58)",
+      "measured_on": "2026-11-27"
+    },
+    "gemini-3.1-flash-lite": {
+      "provider": "google",
+      "endpoint": "https://generativelanguage.googleapis.com/v1beta",
+      "max_output_tokens": 65536,
+      "largest_accepted": 65536,
+      "smallest_refused": 65537,
+      "refusal_text": "GET /v1beta/models/gemini-3.1-flash-lite outputTokenLimit=65536; generateContent silently clamps maxOutputTokens above outputTokenLimit rather than returning HTTP 400",
+      "measured_on": "2026-11-19"
+    },
+    "gemini-3.5-flash-lite": {
+      "provider": "google",
+      "endpoint": "https://generativelanguage.googleapis.com/v1beta",
+      "max_output_tokens": 65536,
+      "largest_accepted": 65536,
+      "smallest_refused": 65537,
+      "refusal_text": "GET /v1beta/models/gemini-3.5-flash-lite outputTokenLimit=65536; generateContent silently clamps maxOutputTokens above outputTokenLimit rather than returning HTTP 400",
+      "measured_on": "2026-11-19"
+    },
+    "gemini-3-flash-preview": {
+      "provider": "google",
+      "endpoint": "https://generativelanguage.googleapis.com/v1beta",
+      "max_output_tokens": 65536,
+      "largest_accepted": 65536,
+      "smallest_refused": 65537,
+      "refusal_text": "GET /v1beta/models/gemini-3-flash-preview outputTokenLimit=65536; generateContent silently clamps maxOutputTokens above outputTokenLimit rather than returning HTTP 400",
+      "measured_on": "2026-11-19"
+    },
+    "gemini-3.6-flash": {
+      "provider": "google",
+      "endpoint": "https://generativelanguage.googleapis.com/v1beta",
+      "max_output_tokens": 65536,
+      "largest_accepted": 65536,
+      "smallest_refused": 65537,
+      "refusal_text": "GET /v1beta/models/gemini-3.6-flash outputTokenLimit=65536; generateContent silently clamps maxOutputTokens above outputTokenLimit rather than returning HTTP 400",
+      "measured_on": "2026-11-19"
+    },
+    "gemini-4-hydrogen": {
+      "provider": "google",
+      "endpoint": "https://generativelanguage.googleapis.com/v1beta",
+      "max_output_tokens": 65536,
+      "largest_accepted": 65536,
+      "smallest_refused": 65537,
+      "refusal_text": "GET /v1beta/models/gemini-4-hydrogen outputTokenLimit=65536; generateContent silently clamps maxOutputTokens above outputTokenLimit rather than returning HTTP 400",
+      "measured_on": "2026-11-19"
     }
   }
 }

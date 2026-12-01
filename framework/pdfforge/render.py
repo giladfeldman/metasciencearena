@@ -72,17 +72,42 @@ def _renamed_copy(alias: str, base_file: str) -> Path:
     import tempfile
 
     from fontTools.ttLib import TTFont as FT
+    ps = alias_ps_name(alias)
+    stamp = _ALIAS_MODIFIED.get(ps)
     cache = Path(tempfile.gettempdir()) / "pdfforge_font_aliases"
     cache.mkdir(exist_ok=True)
-    out = cache / f"{alias_ps_name(alias)}__{base_file}"
+    # The pinned stamp is part of the name, so a copy saved before the pin (stamped with
+    # whatever time it was written) is never reused.
+    out = cache / f"{ps}__{base_file}__m{stamp if stamp is not None else 'base'}"
     if not out.exists():
-        f = FT(str(FONT_DIR / base_file))
-        ps = alias_ps_name(alias)
+        f = FT(str(FONT_DIR / base_file), recalcTimestamp=False)
         for rec in f["name"].names:
             if rec.nameID in (1, 3, 4, 6, 16):
                 rec.string = ps
-        f.save(str(out))
+        if stamp is not None:
+            f["head"].modified = stamp
+        tmp = out.with_suffix(out.suffix + ".tmp")
+        f.save(str(tmp))
+        tmp.replace(out)
     return out
+
+
+#: head.modified of each alias face exactly as the PDF universe v1 first embedded it
+#: (2026-10-17; identical in every build through 2026-10-25, recovered from those builds).
+#: fontTools stamps a saved font with the current time unless told not to, and these copies
+#: live in the system temp folder: each time Windows cleared it, the next build re-stamped
+#: the alias faces, and 38 public PDFs (and their private-split siblings) changed by that one
+#: header field while their text, gold and layout stayed identical (d-c007d2, root-caused
+#: 2026-11-27). Pinning the published values makes the recorded task-set fingerprints
+#: reproduce again; an alias not listed keeps the committed face's own (fixed) stamp.
+_ALIAS_MODIFIED = {
+    "PFAliasPFLieF03": 3875069419, "PFAliasPFLieF04": 3875069701, "PFAliasPFLieF05": 3875069851,
+    "PFAliasPFLieF06": 3875069701, "PFAliasPFLieF07": 3875069702, "PFAliasPFLieF08": 3875069854,
+    "PFAliasPFLieF09": 3875069703, "PFAliasPFLieF10": 3875069703, "PFAliasPFLieF11": 3875069704,
+    "PFAliasPFLieF12": 3875069704, "PFAliasPFLieF15": 3875069858, "PFAliasPFLieF17": 3875069860,
+    "PFAliasPFLieF18": 3875069860, "PFAliasPFLieF19": 3875069861, "PFAliasPFLieF24": 3875069864,
+    "PFAliasPFLieF30": 3875069709,
+}
 
 
 # ------------------------------------------------------------------ run -> markup

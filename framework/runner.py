@@ -36,7 +36,7 @@ from framework.player_adapter import build_adapter, resolve_rscript_binary
 from framework.registry import load_registry
 from framework.storage import RunRecordValidationError, RunRecordWriter
 from framework import adherence
-from framework import container, run_env
+from framework import cohere_spend, container, run_env
 from framework import hermetic, host, identity, model_call, pass_bars, preflight, prompt_binding, scorer_code, timeouts
 
 logger = logging.getLogger(__name__)
@@ -269,6 +269,9 @@ def run_tournament(
     # A retired player (excluded route, discontinued tool) is never selectable (d-0ceabc).
     from framework.registry import refuse_retired
     refuse_retired(selected)
+    # One input route per arena when declared (owner decision 2026-11-27, d-14a6b5).
+    from framework import input_route
+    input_route.check(arena["arena_id"], arena["manifest"], selected)
 
     # Refuse held-out egress to cloud players BEFORE the first task runs — after
     # is too late, the data is already gone. `public_only` is the only thing that
@@ -450,7 +453,18 @@ def run_tournament(
                         if err_text.startswith("BatchPlanned:"):
                             continue
                         # The evidence contract, after the write: a paid answer is never lost.
-                        problems = preflight.record_problems(record, entry)
+                        # With the adapter's own request-sent signal, only an explicit False
+                        # excuses a pre-call-looking record; an adapter without one is judged
+                        # by the record's shape (d-a602bc container failures before any call).
+                        sent_fn = cohere_spend_request_sent(adapter)
+                        if sent_fn is None:
+                            problems = preflight.record_problems(record, entry)
+                        else:
+                            try:
+                                sent = sent_fn()
+                            except Exception:  # noqa: BLE001 -- unknown never excuses missing evidence
+                                sent = None
+                            problems = preflight.record_problems(record, entry, request_sent=sent)
                         if problems:
                             msg = f"{entry['player_id']} / {envelope['task_id']}: " + "; ".join(problems)
                             if gate["costly"]:
@@ -802,7 +816,7 @@ def _validate_findings(score: dict, arena_id: str, task_id: str | None) -> None:
 #: from now cannot tell a field's ABSENCE ("that run predates the field") from its
 #: omission ("not applicable to that run") — Codex and Sonnet both flagged this
 #: as the first thing a replication attempt would demand.
-RECORD_SCHEMA_VERSION = 15
+RECORD_SCHEMA_VERSION = 17  # v17 moved_from (2026-11-29); v16 usage.reasoning_tokens
 
 
 def _code_version_for(repo_root) -> str | None:
@@ -971,7 +985,7 @@ def _build_response_meta(adapter, entry: dict, visibility: str) -> dict | None:
     # visible across every record instead of needing a manual diff.
     served = meta.get("served_model")
     asked = (entry.get("openai_model") or entry.get("anthropic_model") or entry.get("codex_model")
-             or entry.get("player_version") or "").strip()
+             or entry.get("gemini_model") or entry.get("player_version") or "").strip()
     if served and asked:
         meta["model_mismatch"] = served.strip() != asked
 
@@ -1130,6 +1144,20 @@ def _refuse_version_drift(entry: dict, adapter) -> None:
             "the leaderboard build would refuse these records.")
 
 
+def cohere_spend_request_sent(adapter):
+    """True / False / None (unknown) for "did the last play_task put a request on the wire?".
+
+    The containerised adapter knows only when its result file says so; a host
+    OpenAIChatCompletionsAdapter clears ``last_request_body`` at the start of every task and
+    sets it just before sending, so None there means nothing was sent. Anything else is unknown,
+    and the spend cap then keeps the full reservation (consult 2026-11-12 round 2, finding 5)."""
+    if hasattr(adapter, "last_request_sent"):
+        return adapter.last_request_sent
+    if type(adapter).__name__ == "OpenAIChatCompletionsAdapter" and hasattr(adapter, "last_request_body"):
+        return lambda: adapter.last_request_body() is not None
+    return None
+
+
 def _play_one(envelope, ground_truth, entry, adapter, scorer_mod, output_validator, timeout_s,
               arena_id, *, trials, seed, split, enum_values=frozenset(),
               env_sha: str | None = None, run_file: Path | None = None,
@@ -1141,7 +1169,18 @@ def _play_one(envelope, ground_truth, entry, adapter, scorer_mod, output_validat
     rejected_output = None
     play_exc: BaseException | None = None
     try:
-        output = adapter.play_task(envelope, timeout_s=timeout_s)
+        if cohere_spend.is_cohere(entry):
+            # Grant-funded and metered: the host books each task's worst case against the
+            # local cap BEFORE the call and settles it at the reported usage after
+            # (framework/cohere_spend.py). A breach raises and stops the run below.
+            output = cohere_spend.guard_play(
+                entry, envelope, Path(__file__).resolve().parents[1],
+                lambda: adapter.play_task(envelope, timeout_s=timeout_s), adapter.last_usage,
+                getattr(adapter, "last_response_meta", None),
+                getattr(adapter, "last_raw_response", None),
+                cohere_spend_request_sent(adapter))
+        else:
+            output = adapter.play_task(envelope, timeout_s=timeout_s)
         out_errors = sorted(output_validator.iter_errors(output), key=lambda e: e.path)
         if out_errors:
             score = {"primary": 0.0, "breakdown": {"error": "output_schema_violation: " + "; ".join(e.message for e in out_errors)}}
@@ -1153,6 +1192,13 @@ def _play_one(envelope, ground_truth, entry, adapter, scorer_mod, output_validat
             score = score_task(scorer_mod, output, ground_truth, envelope)
             _validate_findings(score, arena_id, envelope.get("task_id"))
             output_to_store = output
+    except cohere_spend.CohereBudgetExceeded:
+        # Never an errored record: the cap is a stop, not a task outcome.
+        raise
+    except container.RunnerUnavailable:
+        # Docker or the egress route is down (failed probe, failed docker call): a stop, not a
+        # task outcome. Records already written stay; resume with retry-failed (d-7c8e12).
+        raise
     except Exception as exc:
         # The home directory is masked: a TimeoutExpired quotes the CLI's absolute path,
         # and the stored error is published (d-fdd3cc).
@@ -1389,7 +1435,11 @@ def _play_one(envelope, ground_truth, entry, adapter, scorer_mod, output_validat
         # records, 0 carrying a request ceiling in provenance, and only the 542 from
         # the local llama.cpp adapter carrying one in `response_meta`. So for every
         # hosted-provider record a `finish_reason == "length"` was unattributable.
-        "request_temperature": entry.get("openai_temperature"),
+        "request_temperature": (
+            entry.get("openai_temperature")
+            if entry.get("openai_temperature") is not None
+            else entry.get("gemini_temperature")
+        ),
         "request_timeout_s": timeout_s,
         "request_max_tokens": request_max_tokens,
         "resolved_tool_version": resolved_tool_version,

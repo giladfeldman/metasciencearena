@@ -12,6 +12,7 @@ import re
 
 from framework.player_adapter import register_adapter_class
 from players.adapters.llm_pdf import LlmCliPdfAdapter, _strip_fences
+from players.adapters.llm_pdf_references import UnparseableModelReply
 
 from framework import hermetic
 
@@ -23,22 +24,26 @@ CANONICAL_LABELS = {
 
 
 def _coerce_sections(raw: str) -> dict:
+    # An unreadable reply RAISES (an unscored error record), never becomes
+    # {"sections": []}: that was scored as "the model found nothing" (round 16,
+    # 2026-11-18; same rule as llm_pdf_references since 2026-09-28).
+    if not isinstance(raw, str):
+        raise UnparseableModelReply(f"reply is not text ({type(raw).__name__})")
     candidate = _strip_fences(raw)
     try:
         data = json.loads(candidate)
     except Exception:
         m = re.search(r"\{[\s\S]*\}", raw)
         if not m:
-            return {"sections": []}
+            raise UnparseableModelReply(f"no JSON object in reply ({len(raw)} chars): {raw[-200:]!r}")
         try:
             data = json.loads(m.group(0))
-        except Exception:
-            return {"sections": []}
-    if not isinstance(data, dict):
-        return {"sections": []}
-    raw_secs = data.get("sections")
-    if not isinstance(raw_secs, list):
-        return {"sections": []}
+        except Exception as exc:
+            raise UnparseableModelReply(
+                f"reply JSON does not parse ({exc}); {len(raw)} chars, ends {raw[-200:]!r}") from exc
+    if not isinstance(data, dict) or not isinstance(data.get("sections"), list):
+        raise UnparseableModelReply("reply is not an object with a `sections` list")
+    raw_secs = data["sections"]
     out_secs: list[dict] = []
     for i, s in enumerate(raw_secs):
         if not isinstance(s, dict):

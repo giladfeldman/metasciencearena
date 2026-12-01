@@ -53,6 +53,8 @@ from players.regcheck_shim import openai_shim  # noqa: E402
 from players.regcheck_shim.regcheck_to_runrecords import (  # noqa: E402
     FULLPAPER_ARENA_ID,
     FULLPAPER_DIMENSIONS_YAML,
+    PSYCHOLOGY_PRESET_ALIASES,
+    borrowed_keywords,
     fullpaper_dimension_rows,
     load_dimension_kinds,
     regcheck_items_to_output,
@@ -70,13 +72,36 @@ GPUSTACK_HOSTS = {
 # route name -> (base URL, key environment variable, embeddings model).
 # nemotron-3-embed-1b is the NIM embeddings model that accepts a plain OpenAI request
 # (the asymmetric ones demand an input_type RegCheck does not send; measured 2026-10-30).
+# nemotron-3-embed-1b was retired by NIM on 2026-11-23 (410 Gone; d-c4f975): "nvidia-nim"
+# stays as the record of what the published RegCheck rows ran, but can no longer be played.
 EMBEDDING_ROUTES = {
     "nvidia-nim": ("https://integrate.api.nvidia.com/v1", "NVIDIA_NIM_API_KEY",
                    "nvidia/nemotron-3-embed-1b"),
+    "nvidia-nim-3.5": ("https://integrate.api.nvidia.com/v1", "NVIDIA_NIM_API_KEY",
+                       "nvidia/nemotron-3.5-embed-1b"),
 }
+#: Routes whose model needs an input_type RegCheck never sends: the shim forwards the
+#: request and adds it. One value for queries and passages alike, because RegCheck embeds
+#: both through the same call. "query" chosen on a probe of 8 synthetic methods passages x
+#: 6 dimension queries (2026-11-27): gold top-1 5/6 for asymmetric, all-query and
+#: all-passage; gold-vs-runner-up margin +0.153 / +0.138 / +0.102.
+EMBEDDING_INPUT_TYPES = {"nvidia-nim-3.5": "query"}
 
 
-def write_dimensions_csv(path: Path, dims: list[str], arena_id: str | None) -> None:
+#: Ablation variants (d-420574), each a separate registry player:
+#:   regcheck_dimension_set: psychology -> RegCheck's own preset (`--dimension-set`) instead
+#:       of the arena's dimensions and definitions; preset names map back to arena ids and
+#:       the preset's dimensions the task did not ask about are dropped.
+#:   regcheck_keywords: borrowed -> the full-paper CSV also carries retrieval keywords
+#:       borrowed from RegCheck's own presets for the dimensions its name index misses
+#:       (FULLPAPER_KEYWORD_SOURCES), passed through players/regcheck_shim/cli_with_keywords.py.
+DIMENSION_SETS = {"psychology": PSYCHOLOGY_PRESET_ALIASES}
+KEYWORD_ROUTES = {"borrowed"}
+_KEYWORD_CLI = Path(__file__).resolve().parents[1] / "regcheck_shim" / "cli_with_keywords.py"
+
+
+def write_dimensions_csv(path: Path, dims: list[str], arena_id: str | None,
+                         keywords: dict[str, list[str]] | None = None) -> None:
     """RegCheck's --dimensions-csv. The full-paper track sends each dimension's readable
     name with the arena definition the LLM players get: RegCheck builds its retrieval
     query from name + definition, and a bare id ("data_exclusion") put the gold passage
@@ -85,13 +110,43 @@ def write_dimensions_csv(path: Path, dims: list[str], arena_id: str | None) -> N
     catalog has no definitions, so it still sends names only (sweep: d-0d208c)."""
     with path.open("w", newline="", encoding="utf-8") as fh:
         if arena_id == FULLPAPER_ARENA_ID:
-            w = csv.DictWriter(fh, fieldnames=["dimension", "definition"])
+            rows = fullpaper_dimension_rows(dims)
+            fields = ["dimension", "definition"]
+            if keywords is not None:
+                fields.append("keywords")
+                for dim, row in zip(dims, rows):
+                    row["keywords"] = "|".join(keywords.get(dim, []))
+            w = csv.DictWriter(fh, fieldnames=fields)
             w.writeheader()
-            w.writerows(fullpaper_dimension_rows(dims))
+            w.writerows(rows)
         else:
             w = csv.writer(fh)
             w.writerow(["dimension"])
             w.writerows([d] for d in dims)
+
+
+#: RegCheck's three verdicts. Anything else is no judgement: its parse-failure fallback
+#: (_degraded_item, "Insufficient evidence"), a blank, or an unknown string.
+_JUDGED = {"yes", "no", "missing"}
+
+
+def _refuse_failed_run(proc, items, n_dims: int) -> None:
+    """A RegCheck run that judged nothing is a failure, never a scored empty answer
+    (d-6ea3b2). When its provider fails (NIM's 410 Gone for a retired model, 2026-11-18)
+    RegCheck turns every dimension into its parse-failure fallback and still writes
+    result.json; read as output, that scored 8 tasks as "0 deviations" with no error.
+    Raised here, the runner writes an errored record instead. A run with at least one
+    real verdict is a partial answer and is scored (its other dimensions count as missed)."""
+    tail = (proc.stderr or "").strip()[-500:]
+    if proc.returncode != 0:
+        raise RuntimeError(f"regcheck exited {proc.returncode}: {tail}")
+    judged = [i for i in items if isinstance(i, dict)
+              and str(i.get("deviation_judgement") or "").strip().lower() in _JUDGED]
+    if not judged:
+        raise RuntimeError(
+            f"regcheck judged none of {n_dims} dimension(s) ({len(items)} item(s) returned, "
+            f"none with a yes/no/missing verdict; provider failure or unparseable replies): "
+            f"{tail}")
 
 
 class RegcheckShimAdapter(PlayerAdapter):
@@ -100,6 +155,7 @@ class RegcheckShimAdapter(PlayerAdapter):
     def __init__(self, *args, regcheck_client: str | None = None,
                  regcheck_model: str | None = None, regcheck_commit: str | None = None,
                  regcheck_embeddings: str | None = None,
+                 regcheck_dimension_set: str | None = None, regcheck_keywords: str | None = None,
                  cli_effort: str | None = None, cli_effort_reason: str | None = None, **kwargs):
         super().__init__(*args, **kwargs)
         #: Effort for the codex calls the shim makes (client "openai"); framework.model_call
@@ -129,6 +185,17 @@ class RegcheckShimAdapter(PlayerAdapter):
         if self._embeddings and self._embeddings not in EMBEDDING_ROUTES:
             raise ValueError(f"unknown regcheck_embeddings {self._embeddings!r}; "
                              f"known: {sorted(EMBEDDING_ROUTES)}")
+        self._dimension_set = (regcheck_dimension_set or "").strip().lower() or None
+        if self._dimension_set and self._dimension_set not in DIMENSION_SETS:
+            raise ValueError(f"unknown regcheck_dimension_set {self._dimension_set!r}; "
+                             f"known: {sorted(DIMENSION_SETS)}")
+        self._keywords = (regcheck_keywords or "").strip().lower() or None
+        if self._keywords and self._keywords not in KEYWORD_ROUTES:
+            raise ValueError(f"unknown regcheck_keywords {self._keywords!r}; "
+                             f"known: {sorted(KEYWORD_ROUTES)}")
+        if self._dimension_set and self._keywords:
+            raise ValueError("regcheck_dimension_set and regcheck_keywords are separate "
+                             "ablations; a preset already carries its own keywords")
 
     # -- lifecycle ----------------------------------------------------------
 
@@ -214,13 +281,32 @@ class RegcheckShimAdapter(PlayerAdapter):
             if not openai_shim.CODEX_EFFORT:
                 raise RuntimeError("regcheck via the codex shim needs cli_effort in the registry "
                                    "(or REGCHECK_SHIM_CODEX_EFFORT): an unstated effort is not reproducible")
+        # Fresh for every player (a forward route must never leak into the next player).
+        self._embed_forward = None
+        if self._embeddings in EMBEDDING_INPUT_TYPES:
+            url, key_env, model = EMBEDDING_ROUTES[self._embeddings]
+            self._embed_forward = {"url": url, "api_key": os.environ[key_env], "model": model,
+                                   "input_type": EMBEDDING_INPUT_TYPES[self._embeddings]}
+        self._shim_settings = {"CODEX_MODEL": openai_shim.CODEX_MODEL,
+                               "CODEX_EFFORT": openai_shim.CODEX_EFFORT,
+                               "EMBED_FORWARD": self._embed_forward}
+        self._apply_shim_settings()
         self._server = openai_shim.make_server(port=0)
         port = self._server.server_address[1]
         self._base_url = f"http://127.0.0.1:{port}/v1"
         self._thread = threading.Thread(target=self._server.serve_forever, daemon=True)
         self._thread.start()
 
+    def _apply_shim_settings(self) -> None:
+        """The shim's settings are module state shared by every player in the process, and
+        the runner prepares all players before playing any: re-apply this player's own
+        settings before each task (consult 2026-11-27 r1, finding 4)."""
+        for k, v in (getattr(self, "_shim_settings", None) or {}).items():
+            setattr(openai_shim, k, v)
+
     def cleanup(self) -> None:
+        if getattr(self, "_embed_forward", None) is not None:
+            openai_shim.EMBED_FORWARD = None  # drop the key from module state
         if self._server is not None:
             try:
                 self._server.shutdown()
@@ -238,8 +324,8 @@ class RegcheckShimAdapter(PlayerAdapter):
             self.prepare()
         inp = envelope["input"]
         dims = inp["dimensions"]
-        with openai_shim._CALL_LOCK:
-            openai_shim.CALL_BLOCKS.clear()
+        self._apply_shim_settings()
+        openai_shim.new_task()
         self._last_model_call = None
         try:
             return self._play(envelope, inp, dims, timeout_s)
@@ -261,7 +347,12 @@ class RegcheckShimAdapter(PlayerAdapter):
             result_json = tdp / "result.json"
             prereg_path.write_text(inp["preregistration"], encoding="utf-8")
             paper_path.write_text(inp["paper"], encoding="utf-8")
-            write_dimensions_csv(dims_csv, list(dims), envelope.get("arena_id"))
+            fullpaper = envelope.get("arena_id") == FULLPAPER_ARENA_ID
+            if (self._dimension_set or self._keywords) and not fullpaper:
+                raise RuntimeError("the regcheck dimension-set / keyword ablations are wired "
+                                   f"for {FULLPAPER_ARENA_ID} only")
+            kws = borrowed_keywords(self._regcheck_dir, list(dims)) if self._keywords else None
+            write_dimensions_csv(dims_csv, list(dims), envelope.get("arena_id"), keywords=kws)
 
             env = dict(os.environ)
             # Cap embedding work; our texts are tiny so this is just a guard.
@@ -300,11 +391,14 @@ class RegcheckShimAdapter(PlayerAdapter):
                 client_choice = "openai"
                 env.setdefault("GROQ_API_KEY", "dummy-local-shim")
 
+            entry = [str(_KEYWORD_CLI)] if self._keywords else ["-m", "backend.cli"]
+            dim_args = (["--dimension-set", self._dimension_set] if self._dimension_set
+                        else ["--dimensions-csv", str(dims_csv)])
             cmd = [
-                self._python, "-m", "backend.cli", "general",
+                self._python, *entry, "general",
                 "--preregistration", str(prereg_path),
                 "--paper", str(paper_path),
-                "--dimensions-csv", str(dims_csv),
+                *dim_args,
                 "--client", client_choice,
                 "--parser-choice", parser_choice,
                 "--output-format", "json",
@@ -312,8 +406,15 @@ class RegcheckShimAdapter(PlayerAdapter):
             ]
             if self._embeddings:
                 emb_url, emb_key, emb_model = EMBEDDING_ROUTES[self._embeddings]
-                env["EMBEDDINGS_BASE_URL"] = emb_url
-                env["EMBEDDINGS_API_KEY"] = os.environ[emb_key]  # env only, never argv
+                if self._embeddings in EMBEDDING_INPUT_TYPES:
+                    # through the shim, which holds the key and adds input_type; RegCheck
+                    # itself then needs no NIM key, so it gets none
+                    env["EMBEDDINGS_BASE_URL"] = self._base_url
+                    env["EMBEDDINGS_API_KEY"] = "dummy-local-shim"
+                    env.pop(emb_key, None)
+                else:
+                    env["EMBEDDINGS_BASE_URL"] = emb_url
+                    env["EMBEDDINGS_API_KEY"] = os.environ[emb_key]  # env only, never argv
                 cmd += ["--embedding-model", emb_model]
             proc = subprocess.run(
                 cmd,
@@ -326,6 +427,19 @@ class RegcheckShimAdapter(PlayerAdapter):
                 timeout=timeout_s,
                 check=False,
             )
+            with openai_shim._CALL_LOCK:
+                emb_failures = openai_shim.EMBED_FAILURES
+                chat_failures = openai_shim.CHAT_FAILURES
+            if chat_failures:
+                # each failed judge call became a degraded RegCheck dimension
+                raise RuntimeError(f"{chat_failures} judge call(s) failed during this task; "
+                                   "RegCheck's answer is not scored")
+            if emb_failures:
+                # RegCheck may have carried on without those embeddings (its targeted
+                # search degrades to a literal scan), so its judgements are not the
+                # configured player's: an errored record, never a score.
+                raise RuntimeError(f"{emb_failures} embeddings forward(s) failed during this "
+                                   "task after retries; RegCheck's answer is not scored")
             if not result_json.exists():
                 raise RuntimeError(
                     f"regcheck produced no result.json (exit {proc.returncode}): "
@@ -333,10 +447,24 @@ class RegcheckShimAdapter(PlayerAdapter):
                 )
             data = json.loads(result_json.read_text(encoding="utf-8"))
             items = data.get("items", []) if isinstance(data, dict) else []
-            if envelope.get("arena_id") == FULLPAPER_ARENA_ID:
+            _refuse_failed_run(proc, items, len(dims))
+            if fullpaper:
                 # The full-paper track scores RegCheck's own yes/no/missing three ways.
-                return regcheck_items_to_threeway_output(
-                    items, load_dimension_kinds(FULLPAPER_DIMENSIONS_YAML))
+                if self._dimension_set:
+                    out = regcheck_items_to_threeway_output(
+                        items, load_dimension_kinds(FULLPAPER_DIMENSIONS_YAML),
+                        aliases=DIMENSION_SETS[self._dimension_set], keep=set(dims))
+                else:
+                    out = regcheck_items_to_threeway_output(
+                        items, load_dimension_kinds(FULLPAPER_DIMENSIONS_YAML))
+                if dims and not {d["dimension"] for d in out["deviations"]} & set(dims):
+                    # No verdict on any requested dimension (only a preset's own extra, an
+                    # unrequested or an unmappable name was judged): a failure, never scored
+                    # as "0 deviations" or as unknown-dimension guesses (review 2026-11-28).
+                    raise RuntimeError(
+                        f"regcheck gave no verdict on any requested dimension ({len(dims)} "
+                        f"asked; judged only {sorted({str(i.get('dimension')) for i in items if isinstance(i, dict)})})")
+                return out
             return regcheck_items_to_output(items, self._dimension_kinds)
 
 

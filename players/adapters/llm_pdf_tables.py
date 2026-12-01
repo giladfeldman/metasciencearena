@@ -12,6 +12,7 @@ import re
 
 from framework.player_adapter import register_adapter_class
 from players.adapters.llm_pdf import LlmCliPdfAdapter, _strip_fences
+from players.adapters.llm_pdf_references import UnparseableModelReply
 
 from framework import hermetic
 
@@ -19,22 +20,26 @@ _MAX_TABLES_PER_PAPER = 8
 
 
 def _coerce_tables(raw: str) -> dict:
+    # An unreadable reply RAISES (an unscored error record), never becomes
+    # {"tables": []}: that was scored as "the model found nothing" (round 16,
+    # 2026-11-18; same rule as llm_pdf_references since 2026-09-28).
+    if not isinstance(raw, str):
+        raise UnparseableModelReply(f"reply is not text ({type(raw).__name__})")
     candidate = _strip_fences(raw)
     try:
         data = json.loads(candidate)
     except Exception:
         m = re.search(r"\{[\s\S]*\}", raw)
         if not m:
-            return {"tables": []}
+            raise UnparseableModelReply(f"no JSON object in reply ({len(raw)} chars): {raw[-200:]!r}")
         try:
             data = json.loads(m.group(0))
-        except Exception:
-            return {"tables": []}
-    if not isinstance(data, dict):
-        return {"tables": []}
-    raw_tables = data.get("tables")
-    if not isinstance(raw_tables, list):
-        return {"tables": []}
+        except Exception as exc:
+            raise UnparseableModelReply(
+                f"reply JSON does not parse ({exc}); {len(raw)} chars, ends {raw[-200:]!r}") from exc
+    if not isinstance(data, dict) or not isinstance(data.get("tables"), list):
+        raise UnparseableModelReply("reply is not an object with a `tables` list")
+    raw_tables = data["tables"]
     out_tables: list[dict] = []
     for t in raw_tables[:_MAX_TABLES_PER_PAPER]:
         if not isinstance(t, dict):

@@ -95,6 +95,25 @@ def _call_config_from_store(sha: str) -> dict | None:
         return None
 
 
+def failed_before_any_call(rec: dict) -> bool:
+    """An errored record that carries no trace of a model request: no call settings, no CLI call
+    block, no token usage, no provider metadata. There was no call, so there are no call settings
+    to record (the schema makes call_config_sha256 null "when the player made no model request").
+
+    Cases: a container or adapter failure before any request (2026-11-08, d-a602bc) and an
+    image-only control paper where pdftotext finds no text, so the adapter raises before building a
+    request (2026-11-18, Cohere PDF runs). Any trace of a call keeps every requirement; an empty
+    error string is not evidence of a failure. framework.preflight uses this same rule, and the site
+    build's publication-contract.mjs mirrors it (2026-11-26: the contract lacked it, so 20 Cohere
+    control records failed C12 while the run gate had accepted them)."""
+    breakdown = (rec.get("score") or {}).get("breakdown")
+    if not (isinstance(breakdown, dict) and breakdown.get("error")):
+        return False
+    return (rec.get("call_config_sha256") is None
+            and not has_call_block(rec.get("model_call"))
+            and not rec.get("usage") and not rec.get("response_meta"))
+
+
 def tracked_run_env(repo: Path = REPO) -> set[str] | None:
     """Every path under run_env/ that git tracks, or None when git cannot say (never read as empty)."""
     import subprocess
@@ -126,6 +145,8 @@ def record_problem(rec: dict, *, frozen_utc: str | None,
             return None
         sha = rec.get("call_config_sha256")
         if not sha:
+            if failed_before_any_call(rec):
+                return None
             return "v13 language-model record without call_config_sha256"
         cfg = call_config_of(sha)
         if cfg is None:

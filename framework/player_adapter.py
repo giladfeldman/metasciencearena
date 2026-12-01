@@ -882,6 +882,9 @@ ADAPTER_EXTRA_KWARGS = {
     # + model per registry player so one adapter class serves distinct
     # regcheck-groq / regcheck-deepseek / regcheck-openai players.
     "regcheck_client", "regcheck_model", "regcheck_commit", "regcheck_embeddings",
+    # RegCheck gap ablations (d-420574): its own dimension preset, or keywords borrowed
+    # from its presets; each a separate diagnostic player.
+    "regcheck_dimension_set", "regcheck_keywords",
     # Human evaluators (players/adapters/human_replay.py, T6 2026-09-28): the
     # per-person answers file written by tools/human_score.py.
     "responses_path",
@@ -900,7 +903,7 @@ ADAPTER_EXTRA_KWARGS = {
     "allow_rotating_model",
     # Static non-secret headers (a gateway's model-policy header) and the
     # served-model check for a gateway that can answer with another entry (2026-11-06).
-    "openai_extra_headers", "openai_require_served_model",
+    "openai_extra_headers", "openai_require_served_model", "openai_output_coercer",
     # How an arena-owned prompt is filled ("replace" | "str.format"), schema v12.
     "prompt_format",
     # Gemini native generateContent adapter (players/adapters/gemini_native.py).

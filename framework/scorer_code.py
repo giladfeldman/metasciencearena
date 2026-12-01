@@ -60,6 +60,24 @@ def _bare(name: str, dirs: list[Path]) -> Path | None:
     return None
 
 
+def _text_route_parent_scorer(rel: Path, root: Path) -> Path | None:
+    """`arenas/<parent>/scorer.py` when `rel` is a text-route sibling's `arenas/<sibling>/scorer.py`.
+
+    Read from the sibling's own arena.yaml (`text_route_of`, which test_text_route_arenas ties to
+    framework.text_route_arena.SIBLINGS), never by importing that module: this file is mirrored
+    publicly and text_route_arena is not, so an import here crashed every call there (review
+    2026-11-27). No arena.yaml or no key: not a sibling."""
+    if len(rel.parts) != 3 or rel.parts[0] != "arenas" or rel.parts[2] != "scorer.py":
+        return None
+    manifest = root / "arenas" / rel.parts[1] / "arena.yaml"
+    if not manifest.is_file():
+        return None
+    import yaml
+    parent = (yaml.safe_load(manifest.read_text(encoding="utf-8")) or {}).get("text_route_of")
+    cand = root / "arenas" / str(parent) / "scorer.py" if parent else None
+    return cand.resolve() if cand is not None and cand.is_file() else None
+
+
 def scorer_code_files(scorer_file: str | Path, *, root: Path = REPO_ROOT) -> dict[str, str]:
     """{repo-relative posix path: content sha256} for the scorer and everything it reaches."""
     root = Path(root).resolve()
@@ -76,6 +94,11 @@ def scorer_code_files(scorer_file: str | Path, *, root: Path = REPO_ROOT) -> dic
         if key in files or not f.is_file():
             continue
         files[key] = _file_sha(f)
+        # A text-route sibling's scorer.py is a shim that loads its PARENT's scorer by path
+        # (framework/text_route_arena.parent_module), which no import statement names.
+        parent = _text_route_parent_scorer(rel, root)
+        if parent is not None:
+            todo.append(parent)
         for i in range(1, len(rel.parts) - 1):
             init = root.joinpath(*rel.parts[:i], "__init__.py")
             if init.is_file():

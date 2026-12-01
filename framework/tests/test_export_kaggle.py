@@ -857,6 +857,11 @@ def test_every_item_result_serializes_as_the_kaggle_server_stores_it(bundle, tmp
     {"primary": NaN} for an unscoreable reply, and protobuf's JSON encoding of a dict result
     refuses NaN ("Fail to serialize NaN for Value.number_value"), so the server could not
     store that item. Every item run, scored or unscoreable, must encode."""
+    # Skip, never error, without the optional SDK (it is not in requirements.lock): the
+    # imports below ran before `_import_task`'s importorskip, so the public mirror's suite
+    # went red on an interpreter without it (2026-11-29).
+    pytest.importorskip("kaggle_benchmarks")
+    pytest.importorskip("google.protobuf")
     from google.protobuf import json_format
     from kaggle_benchmarks.kaggle import serialization
     import pandas as pd

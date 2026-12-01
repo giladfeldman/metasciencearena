@@ -520,6 +520,13 @@ def favouring(adir: Path, cases: list[dict], golds: list[Any], declared: list[di
             raise CloudEgressRefused(
                 "refusing to send a private-split case to cloud player(s): " + ", ".join(cloud)
                 + ". The contributor asked for the case to be kept private; run only local players.")
+    from framework.cohere_spend import is_cohere
+    grant = sorted(p for p in chosen if is_cohere(by_id[p]))
+    if grant:
+        # Cohere players spend a fixed grant whose cap is enforced only in runner._play_one;
+        # this path plays adapters directly, so it may not include them (consult 2026-11-12).
+        raise CloudEgressRefused(
+            "refusing Cohere grant player(s) outside the capped runner path: " + ", ".join(grant))
     skipped = [p for p in ran if p not in chosen]
     chosen = chosen[:max_players]
     rel = {r["player_family"]: r["relation"] for r in declared if r.get("relation") != "none"}

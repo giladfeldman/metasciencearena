@@ -4,7 +4,7 @@ import time
 import requests
 from players.adapters.power_review_http import bounded_post
 from framework.player_adapter import register_adapter_class
-from players.adapters.openai_compatible import OpenAIChatCompletionsAdapter, _usage_from_response, _response_meta
+from players.adapters.openai_compatible import OpenAIChatCompletionsAdapter, _usage_from_response, _response_meta, request_body_record
 
 _REVIEW_TASKS=('extraction','audit','rewrite','code')
 
@@ -24,12 +24,14 @@ class PowerReviewFreeAdapter(OpenAIChatCompletionsAdapter):
         from powerbench.review.assistant import assistant_prompt, validate_assistance
         if self._url is None or self._key is None:self.prepare()
         self._last_usage=None;self._last_meta=None;self._last_request_max_tokens=None
+        self._last_request_body=None;self._last_raw_response=None
         text=envelope['input']['text'];task=review_task(envelope['arena_id'])
         confirmed=envelope['input'].get('confirmed')
         prompt=assistant_prompt(task,text,confirmed)
         settings=dict(self.openai_extra_body or {})
         body={**settings,'model':self.openai_model,'messages':[{'role':'system','content':prompt['system']},{'role':'user','content':prompt['prompt']}]}
         self._last_request_max_tokens=body.get('max_tokens')
+        self._last_request_body=request_body_record(body,getattr(self,'openai_extra_headers',None))
         wait=0
         if self.openai_api_key_env=='GROQ_API_KEY':
             # Keep diagnostic calls under the account token-per-minute budget.
@@ -40,7 +42,11 @@ class PowerReviewFreeAdapter(OpenAIChatCompletionsAdapter):
         inference_seconds=time.monotonic()-self._last_started
         response=requests.Response();response.status_code=captured['status'];response._content=captured['body'].encode('utf-8')
         self._last_usage=_usage_from_response(response);self._last_meta=_response_meta(response,1)
-        if not 200<=response.status_code<300:raise RuntimeError(f'Provider request failed (HTTP {response.status_code}); response body redacted')
+        if 200<=response.status_code<300:
+            try:self._last_raw_response=json.loads(captured['body'])
+            except ValueError:self._last_raw_response={'non_json_text':captured['body'][:200000]}
+        else:self._last_raw_response={'http_status':response.status_code,'error_body':captured['body'][:20000],'attempts':1}
+        if not 200<=response.status_code<300:raise RuntimeError(f"{getattr(self,'player_id','power-review')}: provider request failed; endpoint returned HTTP {response.status_code} (response body redacted)")  # wording read by framework.timeouts.TRANSPORT_HTTP_STATUS_PATTERN: a 429/5xx is the provider's failure
         content=None
         instrument={'prompt_version':prompt['prompt_version'],'contract_sha256':prompt['contract_sha256'],'settings':settings,'timeout_seconds':min(float(timeout_s),55),'attempts':1,
                     'pacing_seconds':wait,'inference_seconds':inference_seconds}

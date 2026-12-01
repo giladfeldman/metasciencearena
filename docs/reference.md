@@ -179,6 +179,8 @@ score is identical; `--sdk` also runs the task in the real `kaggle-benchmarks` S
 | `SCIENCEARENA_PRIVATE_SEED` | unset | private-split seed for arenas declaring `seed_source: env` |
 | `SCIENCEARENA_HOST` | derived from host facts | label written to `provenance.host_fingerprint` |
 | `SCIENCEARENA_ALLOW_REMOTE` | unset | `1`: let the SciMeto adapter call a non-loopback URL |
+| `SCIENCEARENA_COHERE_BUDGET_USD` | unset (required for a Cohere player) | the most, in US dollars, the shared Cohere spend ledger may book; each call is booked at its ceiling price before it is sent and refused once the next booking would exceed it |
+| `SCIENCEARENA_COHERE_LEDGER` | `~/.sciencearena/cohere_spend.jsonl` | the shared Cohere spend ledger (outside every checkout, so all worktrees book against one total) |
 | `RSCRIPT_BINARY` | `Rscript` on PATH | Rscript for R players (a registry `rscript_binary` wins) |
 | `ARENA_RSCRIPT` | `Rscript` on PATH | Rscript used by the `code-translation-r-v1` scorer |
 | `DOCLING_ARTIFACTS_PATH` | Docling's cache | pre-fetched Docling model weights |
@@ -313,6 +315,7 @@ Shipped as package data under `framework/contract/schemas/`.
 | `call_config_sha256` | (v12) SHA-256 of the call settings stored at `run_env/call_configs/<sha>.json`: every knob that can change a model's answer, read off the request actually sent (`n/a` where a provider has none); null when no model request was made |
 | `model_call` | (v13) what an agentic command-line tool (Claude Code, Codex CLI) was launched with (binary and version, model, the reasoning effort the run required, tools, flags, environment variable names) and what that tool's own session log says it sent (effort, thinking, output ceiling, models served and billed, injected context), with checks that the effort asked for is the effort sent; one object per call or `{blocks: [...]}` when one record made several calls. Required on every v13 record; null when no command-line tool made the call. Held-out records keep only an allowlist of these facts |
 | `preflight` | (v13) the pre-run gate's verdict: `config_digest` (SHA-256 of the player's full configuration, stored at `run_env/preflight_configs/<digest>.json`), `review` (the stored two-model review that cleared a run of more than 3 tasks; null for a pretest), and `run_size` (`pretest` or `costly`). Required on every v13 record; null for a player that makes no model call |
+| `moved_from` | present only on a record moved, unchanged, from another arena (a text-route sibling, below): the original `arena_id`, `task_set_version`, `input_hash` and archived `run_file`, the date, the reason, and `input_equivalence`, the proof that the model received the same input |
 
 From v12 the provider's raw response is kept too: `<run file>.raw.jsonl.gz` beside the run file
 for public tasks, and in article custody for held-out tasks (it can quote the real document).
@@ -331,7 +334,10 @@ default, lets a named exempt adapter class run on the host) and `pass_bars` (pre
 pass criteria, committed before any player is scored), `pass_bars_exploratory` (post-hoc bars for
 an arena scored before it had `pass_bars`; its `status` starts `post-hoc exploratory` and it is never
 reported as a pre-declaration) and `pass_bars_pretest` (`source` and `criteria` transcribed from the
-study plan, applied only to pretest runs). `contract/README.md` is
+study plan, applied only to pretest runs). `input_route` (`pdf` or `pdftotext`: what every player of the arena reads; the runner refuses a
+player that reads the other one, so PDF readers and text readers are never ranked together) and
+`text_route_of` (the PDF arena whose documents, answer key and scorer a text-route sibling serves
+unchanged; `framework/text_route_arena.py`). `contract/README.md` is
 the prose specification.
 
 ## Python API
