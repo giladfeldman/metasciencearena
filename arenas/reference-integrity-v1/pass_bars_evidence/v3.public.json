@@ -1,0 +1,80 @@
+{
+  "arena_id": "reference-integrity-v1",
+  "task_set": "v3",
+  "evaluated": "2026-12-04T15:51:14+00:00",
+  "attestation": "self-attested: written by the operator's own instrument run; the fingerprint shows the bars and the code it covers are unchanged since, not that the run took place. Re-run `python -m framework.pass_bars <arena> <task set> --instrument` to check it.",
+  "bars_sha256": "e2f8ff70c7c295a6401930e02fb65faf0f9c4144d9d1a23c88868d6ff2b6986b",
+  "public_files": {
+    "arenas/reference-integrity-v1/bar_metrics.py": "a9b2486cb82f6c5de40dbc2b2ed798933b5be35937697391f6d53a6a217f1065",
+    "arenas/reference-integrity-v1/generator.py": "9f507e67c76fbcf68ffec2c6b66821bab60ab68b00cb79a9d3d43c471ec7c877",
+    "arenas/reference-integrity-v1/scorer.py": "9bd8c5a51197eab52a8d3c136cfcb66032887f9683160c03488672359166ca79",
+    "arenas/reference-integrity-v1/task_sets/v3/manifest.yaml": "d064c72e909e464e3000aabd3a1f62f405839ea65f34fcfbf3079902b4603b79",
+    "arenas/reference-integrity-v1/tests/test_probe_trivial.py": "2d22c2d3ad7dd8b5919acd12ddb9f2bd2a383d3e886c47596e1e1006e88c03d0",
+    "arenas/reference-integrity-v1/tests/test_task_set_v3.py": "89b1571d1f80fdc5c6c1d8a422277b493ee0fc25f567207bfa1804601a909d35",
+    "arenas/reference-integrity-v1/validity_probe.py": "609e1bf8b28224e3dde8613afddd864a07eebc180ba4a261d11d140ffe75d635",
+    "framework/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "framework/audit.py": "786b7c01445b75f764fc8ee62ba516d76a9926ece005757ad058907d66d3742c",
+    "framework/discovery.py": "9633e42048583bd677aa5c614813c35cc028658811b75462285decda93e6de79",
+    "framework/export_kaggle.py": "3b8ec18c651ca448b0f1b6da3f9f8097c6a0f639cc22a5eb0e0d851a1dc1edb3",
+    "framework/holdout.py": "610ee3c20d4cf493be80e2fc1c050660807e733764cb90969f988b5bab8995b3",
+    "framework/kaggle_replay.py": "06ebf9772b21d7307deb3deb6bce641c93589a88b02387435a3bebf853b933fa",
+    "framework/pass_bars.py": "851228da338b7f1398fc09e3d333738643e6869c7a535921c9a3a60049a889f6",
+    "framework/paths.py": "77e370de35b9572be0a8e827e69b251633bc35b77ee017d0e26f01e679439d02",
+    "framework/publish.py": "839f60cbfc0e7135247a71a2d0f79fc414fc500f854520716235ed412cf62b92",
+    "framework/rescore.py": "dd9853df14ed46527bf742b307409727ff2d76acd9ba628c907ea0ecc9be730a",
+    "framework/runner.py": "c9fb6d2d5575c66df42531d16ce1b1c4e4259202473c0228b69b46ef7405f280",
+    "framework/tests/_withheld.py": "ea8be4669fe0166b902b6c9b394db4001a7dc4b4b3cd6cf8941d0db43100dfaa",
+    "framework/validity.py": "3ef28e33d8b12fd94a5f9a0908da818f8a3537cffe5fa7f87f94fce8a11d19e5"
+  },
+  "withheld_file_count": 2,
+  "rows": [
+    {
+      "bar": "reference_answer",
+      "unit": "instrument",
+      "verdict": "PASS",
+      "detail": "arenas/reference-integrity-v1/tests/test_task_set_v3.py::test_the_reference_answer_scores_one_on_every_revealed_v3_task"
+    },
+    {
+      "bar": "no_surface_cue",
+      "unit": "instrument",
+      "verdict": "PASS",
+      "detail": "arenas/reference-integrity-v1/tests/test_task_set_v3.py::test_no_surface_cue_on_v3"
+    },
+    {
+      "bar": "opaque_reference_ids",
+      "unit": "instrument",
+      "verdict": "PASS",
+      "detail": "arenas/reference-integrity-v1/tests/test_task_set_v3.py::test_reference_ids_are_opaque_on_v3"
+    },
+    {
+      "bar": "replications_listed",
+      "unit": "instrument",
+      "verdict": "PASS",
+      "detail": "arenas/reference-integrity-v1/tests/test_task_set_v3.py::test_replications_listed_on_v3"
+    },
+    {
+      "bar": "catalog_matches_crossref",
+      "unit": "instrument",
+      "verdict": "PASS",
+      "detail": "arenas/reference-integrity-v1/tests/test_task_set_v3.py::test_catalog_matches_crossref_on_v3"
+    },
+    {
+      "bar": "invented_venues_unregistered",
+      "unit": "instrument",
+      "verdict": "PASS",
+      "detail": "arenas/reference-integrity-v1/tests/test_task_set_v3.py::test_every_invented_predatory_venue_names_no_registered_journal"
+    },
+    {
+      "bar": "venue_length_no_cue",
+      "unit": "instrument",
+      "verdict": "PASS",
+      "detail": "arenas/reference-integrity-v1/tests/test_task_set_v3.py::test_venue_length_no_longer_finds_the_predatory_twin"
+    },
+    {
+      "bar": "no_effort_below_ceiling",
+      "unit": "instrument",
+      "verdict": "PASS",
+      "detail": "arenas/reference-integrity-v1/tests/test_probe_trivial.py::test_every_no_effort_strategy_stays_below_the_ceiling[v3]"
+    }
+  ]
+}

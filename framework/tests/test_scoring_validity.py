@@ -206,9 +206,8 @@ def test_every_pending_probe_cites_an_open_debt_item():
     import re
 
     from framework.export_kaggle import repo_root
-    todo = repo_root() / "TODO.md"
-    if not todo.is_file():
-        pytest.skip("no TODO.md in this checkout (public mirror)")
+    from framework.tests._withheld import withheld
+    todo = withheld(repo_root() / "TODO.md", "the debt list is private")
     text = todo.read_text(encoding="utf-8")
     open_ids = set(re.findall(r"^- \[ \] .*\^(d-[0-9a-f]{6})\b", text, flags=re.M))
     assert open_ids, "control: TODO.md parsed to no open items - the read is broken"

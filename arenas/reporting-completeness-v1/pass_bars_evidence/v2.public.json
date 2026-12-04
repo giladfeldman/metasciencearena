@@ -1,7 +1,7 @@
 {
   "arena_id": "reporting-completeness-v1",
   "task_set": "v2",
-  "evaluated": "2026-11-29T16:18:58+00:00",
+  "evaluated": "2026-12-04T15:51:30+00:00",
   "attestation": "self-attested: written by the operator's own instrument run; the fingerprint shows the bars and the code it covers are unchanged since, not that the run took place. Re-run `python -m framework.pass_bars <arena> <task set> --instrument` to check it.",
   "bars_sha256": "9994c1de437bd5af7abec6e8d178040e7feb08e5f38eb1886ef913c3f3ba9dc1",
   "public_files": {
@@ -19,8 +19,8 @@
     "framework/kaggle_replay.py": "06ebf9772b21d7307deb3deb6bce641c93589a88b02387435a3bebf853b933fa",
     "framework/pass_bars.py": "851228da338b7f1398fc09e3d333738643e6869c7a535921c9a3a60049a889f6",
     "framework/paths.py": "77e370de35b9572be0a8e827e69b251633bc35b77ee017d0e26f01e679439d02",
-    "framework/rescore.py": "7b34f775f141247e4101d543ce59d22eb4cf7ec47d68bebb0dfc7c71aa0721f6",
-    "framework/runner.py": "88b2b91f9f51146642a10994bc8ce7ff1f11fd7b68c4345cda6e248d67021a0e",
+    "framework/rescore.py": "dd9853df14ed46527bf742b307409727ff2d76acd9ba628c907ea0ecc9be730a",
+    "framework/runner.py": "c9fb6d2d5575c66df42531d16ce1b1c4e4259202473c0228b69b46ef7405f280",
     "framework/tests/test_v2_reference_answers.py": "a1f2601097100fafb8cccbbaa1dadd91b9c37d06f6a38e0b6904e9e9295bcfcf",
     "framework/validity.py": "3ef28e33d8b12fd94a5f9a0908da818f8a3537cffe5fa7f87f94fce8a11d19e5"
   },

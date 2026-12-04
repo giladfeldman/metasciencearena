@@ -23,6 +23,7 @@ import shutil
 import subprocess
 import uuid
 
+from framework.prompt_fill import fill_template
 from framework import hermetic, model_call
 from framework.player_adapter import SubprocessCliAdapter, _extract_json_value, register_adapter_class
 from players.adapters._image_input import SUFFIX, envelope_image
@@ -56,7 +57,7 @@ class ClaudeCliImageAdapter(SubprocessCliAdapter):
                 raise RuntimeError(f"{self.player_id}: prompt_format str.format needs input.prompt_fields")
             body = tpl.format(**payload["prompt_fields"])
         else:
-            body = tpl.replace("{{INPUT_TEXT}}", str(payload.get("text", "")))
+            body = fill_template(tpl, str(payload.get("text", "")))
         return body + IMAGE_INSTRUCTION.format(name=name)
 
     def containment_block(self) -> dict | None:

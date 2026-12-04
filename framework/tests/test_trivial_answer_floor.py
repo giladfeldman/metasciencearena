@@ -103,14 +103,22 @@ def test_every_arena_keeps_trivial_answers_below_its_floor():
         pytest.skip("held-out corpus absent (a worktree or clean clone holds none; run in the main checkout) -- NOT verified here (d-99c552)")
     arenas = vf.all_arenas()
     assert len(arenas) >= 30, "the arena list itself came back short"
-    results = {}
+    absent_ok = absent  # read once above, by name (no static import of the private helper)
+    results, unverified = {}, []
     for a in arenas:
         try:
             results[a] = vf.probe_arena(a)
         except Exception as exc:  # noqa: BLE001 -- evaluate() turns it into a FAIL
+            if absent_ok and type(exc).__name__ == "HeldOutCorpusMissing":
+                unverified.append(a)   # a worktree holds no held-out corpus at all: not checkable here
+                continue
             results[a] = {"load_error": f"{type(exc).__name__}: {exc}"}
-    failures, _ = vf.evaluate(arenas, results, vf.load_config())
+    checked = [a for a in arenas if a not in unverified]
+    failures, _ = vf.evaluate(checked, results, vf.load_config())
     assert not failures, "\n".join(failures)
+    if unverified:
+        pytest.skip(f"{len(checked)} arenas kept trivial answers below their floor; NOT verified here "
+                    f"(no held-out corpus in this checkout, run from the main checkout): {', '.join(unverified)}")
 
 
 def test_an_arena_with_no_public_tasks_must_be_declared():

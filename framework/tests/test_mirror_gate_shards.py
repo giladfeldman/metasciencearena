@@ -105,6 +105,9 @@ def gate(monkeypatch, tmp_path):
     monkeypatch.setattr(bpm.publish, "classify_arenas", lambda _d: [])
     monkeypatch.setattr(bpm.publish, "public_manifest", lambda _r: [Path("README.md")])
     monkeypatch.setattr(bpm.publish, "scan_for_leaks", lambda *_a, **_k: [])
+    # the public-repo-guard step (d-31ddb2) has its own tests; here it would scan the real README
+    # and stage it through _write_mirror, which some tests below replace with a recorder
+    monkeypatch.setattr(bpm, "guard_manifest", lambda *_a, **_k: ("PASS", "guard stubbed in the gate fixture"))
     monkeypatch.setattr(bpm, "uncommitted_manifest_paths", lambda *_a: [])
     monkeypatch.setattr(bpm, "mirror_digest", lambda _f, *_a: "DIG")
     monkeypatch.setattr(bpm, "PASS_DIR", tmp_path)

@@ -34,6 +34,7 @@ import subprocess
 from pathlib import Path
 
 from framework import model_call
+from framework.prompt_fill import fill_template
 from framework.player_adapter import (
     SubprocessCliAdapter,
     _extract_json_value,
@@ -98,7 +99,7 @@ class CodexCliAdapter(SubprocessCliAdapter):
             return self._template.replace("\r\n", "\n").format(**payload["prompt_fields"])
         import json
         text = payload["text"] if isinstance(payload, dict) and "text" in payload else json.dumps(payload, ensure_ascii=False)
-        return self._template.replace("{{INPUT_TEXT}}", text)
+        return fill_template(self._template, text)
 
     def play_task(self, envelope: dict, *, timeout_s: int) -> dict:
         if self._template is None or self._resolved_command is None:

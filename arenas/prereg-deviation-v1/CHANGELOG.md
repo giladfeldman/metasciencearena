@@ -1,3 +1,91 @@
+## v3 — rescored with kind equivalence classes (2026-12-04, owner ruling 7, d-611c85)
+Formula `prereg-deviation-F1xKIND-v3b`: a correctly flagged deviation gets kind credit when its label names the same fact
+on that dimension (`kind_equivalence_v3.yaml`). The map was reviewed by a tier-2 consult (Sonnet,
+`docs/consults/2026-12-04-debt-100-round2/`), which removed `outcome_switch` as a credited label on
+`primary_outcome_timepoint` and added `measured_variables_change` on `measured_variables`. All 1,120 v3 records (all
+public) rescored; mean of player means 0.8652 -> 0.8980, 17 of 28 players change rank
+(`docs/rescores/2026-12-04-prereg-deviation-v1-v3.md`). v3 stays withdrawn from ranking (ruling 8).
+
+## v4 — DRAFT amended after the consult round (2026-11-28) — answer readable from a neighbouring row or the task header
+Consult round `docs/consults/2026-11-28-stage1-text-repair/round/` (Sonnet + Sol); reproduction scripts in `docs/consults/2026-11-28-stage1-text-repair/repro/`. Every finding below was reproduced on public seeds before it was fixed; v4 is
+still unplayed, so it was amended in place (no v4 output exists to invalidate). v1 and v3 files are unchanged.
+
+**Mechanism (one sentence).** A fact that one dimension's verdict depends on was also printed, or left out, by another
+dimension's sentences, or carried in the task header, so the verdict could be read without comparing plan and paper.
+
+Members of the class, each with a test watched failing on the pre-fix generator (counts of violating tasks, seeds 0-12,
+before -> after):
+- the H1 test named twice (focal interaction and the model's test) 766 -> 0; the model's fallback test 48 -> 0;
+- a claim measure printed only when its own row deviated 78 -> 0; the moderator measure 5 -> 0;
+- "randomly assigned" in the manipulation sentence beside an alternate-allocation plan 66 -> 0;
+- the model's covariate naming the plan's own outcome 66 -> 0; the timepoint sentence naming the outcome 66 -> 0, the model
+  sentence 8 -> 0; the randomization sentence naming the conditions 2 -> 0.
+Tests: `tests/test_task_set_v4.py` (`test_no_dimension_states_a_fact_another_dimension_owns`,
+`test_claim_and_moderator_measures_do_not_depend_on_the_settings`,
+`test_no_dimension_label_depends_on_which_other_dimensions_are_assessed`, with a v3 control that moves).
+
+**Task header.** The envelope outside `input` carried `difficulty.tier` and the deviation count; a tier lookup scored
+0.345 against a coin's 0.137. The header now carries only the number of dimensions; tier and count moved to the
+private key. Test `test_the_envelope_outside_the_input_carries_nothing_from_the_key` (v3 control
+`test_the_envelope_carried_the_tier_in_v3`).
+
+**Duplicate rows.** An answer giving one dimension twice, wrong then right, scored 1.0. A dimension with contradictory
+`deviation` values now counts as wrong (a miss if it deviates, a false alarm if not), reported as `n_conflicting_rows`.
+Test `test_contradictory_duplicate_rows_score_that_dimension_wrong`.
+
+**Bars.** `pass_bars.proposed_v4` gains four instrument bars (envelope, neighbour coupling, measure independence,
+contradictory rows). The primary reference point rises to 0.32: the plan-only lookup on the two plan-defect dimensions
+scores 0.219 (seeds 21-30) and the coin 0.140 (max 0.221 over 200 seeds), plus the 0.10 margin. Not covered: a player
+that memorises the public bank (d-82e68c, a framework-wide design question).
+
+## v4 — DRAFT (2026-11-28) — counterfactual pairs, a score that flag-all cannot earn (d-5acf50, d-01a271)
+Stage 1 text repair. v4 is minted and fingerprinted but not played and not published; v3 stays
+`status: current` (board and /evaluate queue) until the owner moves it. v1 keeps its human answers
+and stays withdrawn from ranking; no v1 or v3 file changed (committed keys byte-identical, both
+fingerprints reproduce: `tests/test_task_set_v4.py::test_v1_and_v3_are_untouched_by_v4`).
+
+**Mechanism (one sentence).** In v3 the answer could be read from one document or from the task's
+place in the set, without comparing the two documents.
+
+Measured on public seeds (v3 -> v4; scripts in the consult folder):
+- *Paper alone.* The paper's own sentence for a row was worded differently when the row deviated
+  (v3 papers also said things like "as preregistered"): a lookup from paper text to verdict was right
+  on 95% of rows. v4: 0.526 against a majority answer of 0.545.
+- *Task position.* Which rows deviate was fixed by task index, so the private split repeated the
+  revealed key (40/40 tasks; the set of assessed dimensions 240/240 identical). v4: 0/40 and 0/240;
+  the structure is drawn from each split's own seed.
+- *Flag-all.* Flagging every row with the dimension's own kind scored 0.621 (d-01a271).
+  v4: 0 on every task.
+- *Plan alone.* 0.586 against 0.544, entirely from the two dimensions whose defect is written in the
+  plan itself (`results_leakage`, `analysis_contingency`), where the plan is the evidence by design.
+
+Design (`generator_v4.py`): every dimension has counterfactual protocol settings (base / clear /
+subtle); each document faithfully describes one setting; a row deviates when the plan's setting and
+the paper's setting differ, in either direction (drawn 50/50). Consistent rows show the same setting
+in both, drawn from the base setting or the subtle setting, so a subtle-looking sentence is no
+evidence on its own. The paper makes no claim about the preregistration. Per-dimension deviation
+counts are exact and equal across splits (parity `count_tolerance: 0`); about 46% of deviations are
+subtle; tier 4/5/6 now means all-subtle / all-clear / mixed as in v3. Two kinds renamed to name the
+check (`hypothesis_directionality` -> `hypothesis_status_change`, `focal_effect` ->
+`focal_test_change`); kinds are not scored.
+
+Score: formula `prereg-deviation-HminusFA-v4` (see README). Prompt
+`players/prompts/prereg_deviation_v4.txt` (bound in arena.yaml; a player on another prompt is
+refused on v4): deviations in either direction, the paper's statements about the plan are not
+evidence, the two plan-defect dimensions defined with generic examples, and the scoring rule stated.
+Schema `schemas/v4/` = v3's with the v4 kinds.
+
+Tests: `tests/test_task_set_v4.py` (78): the 45 v3 coherence checks that still apply rerun on v4,
+each of the other 15 named with the reason; v4 versions of the v3-specific checks; one test per leak
+above, each with a v3 control showing the leak there; scorer and probe checks. Watched failing:
+12 of 60 v3 checks on the first v4 draft (three were real text faults, fixed: two-source reward
+wording, one-tailed reason after a flipped H1, repeated main results), and the three coverage
+floors that matched only v3 wording.
+
+Validity probe: `wrong_kind` is skipped on v4 gold (kinds unscored); the two corruptions read the
+row's mode from gold `severity`. Floor card: see the consult round. Pass bars: `pass_bars.proposed_v4`
+in arena.yaml, awaiting the owner.
+
 ## 2026-11-17 — an answered free-gateway 503 is the model's own failure (d-c378de)
 - The free gateway answers HTTP 503 `pool_exhausted` both when every provider refused
   (`provider_side: true`: transport, excluded from the mean) and when the model ANSWERED and the

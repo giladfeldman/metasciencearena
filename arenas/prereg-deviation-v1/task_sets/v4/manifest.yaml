@@ -1,0 +1,22 @@
+version: v4
+seed: 0
+released_on: "2026-11-28"
+n_tasks: 40       # revealed split, seed 0; the private split has the same shape multiset
+generator_signature: |
+  task_set_version=v4, revealed_seed=0, n_tasks=40, dims_per_task=8-10,
+  deviation_share=0.30-0.70, counterfactual settings per dimension (base/clear/subtle),
+  structure drawn per split from the split's seed with exact per-dimension deviation
+  counts (TARGET_DEVIATIONS), studies=catalogs/v3_studies.yaml (10) with v4 wording of the
+  alternative outcome measure (generator_v4.ALT_MEASURE_V4), generator=generator_v4.py
+notes: |
+  Counterfactual preregistration / paper pairs (see generator_v4.py and CHANGELOG.md).
+  Each document describes one protocol setting per dimension; a row deviates when the two
+  settings differ. The paper makes no claims about the preregistration. Which rows are
+  assessed and which deviate is drawn from the split's seed, so the private split does not
+  share the revealed key. Task ids carry no tier (pdv4-<index>-s<seed> / pdv4-<index>-private).
+  The private seed is task_sets/v4/.private_seed (gitignored, fresh 128-bit, minted
+  2026-11-28; a second copy is kept in the main checkout).
+  Player prompt: players/prompts/prereg_deviation_v4.txt (bound in arena.yaml).
+  Output schema: schemas/v4/output.schema.json. Scoring: scorer.FORMULA_ID_V4
+  (hit rate minus false-alarm rate, per task, floored at 0).
+  Status: draft. Not played, not published; no pass bars approved yet.

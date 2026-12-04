@@ -1,0 +1,102 @@
+# CLEAN-CONTROL look-alike pools for reference-integrity-v1, task set v3 (2026-11-28).
+#
+# A copy of clean_controls_v2.yaml (header below, kept as written) plus four obscure_venue
+# controls: real, highly cited papers in reputable journals whose names are long or start
+# "International Journal of", the honest twins of the v3 predatory names. Crossref-verified
+# like every other record (catalogs/crossref_v3.json).
+#
+# CLEAN-CONTROL look-alike pools for reference-integrity-v1, task set v2 and later.
+#
+# v1 keeps reading catalogs/clean_controls.yaml, unedited. That file's controls were not
+# all clean (Crossref, 2026-11-12): its Heliyon and PLOS ONE DOIs belong to other papers
+# (d-e05f73), and its "valid but unusual" SICI DOI does not resolve at all, so a player
+# that correctly flagged any of the three was scored a false alarm.
+#
+# Here every record IS its DOI's registry record: the DOI resolves on Crossref and the
+# first author's surname, the title and the year match it (catalogs/crossref_v2.json,
+# held by tests/test_task_set_v2.py). Author lists give at most the first four authors
+# (see references_v2.yaml). Pools and their purpose are unchanged:
+#   legit_unusual_doi  : a VALID DOI with parentheses, angle brackets, colons or
+#                        semicolons (twin of invalid_doi).
+#   obscure_venue      : a real paper in a legitimate mega-journal (twin of predatory_source).
+#   legit_jargon_title : a real title built on jargon or eponyms (twin of tortured_phrase).
+legit_unusual_doi:
+  - id: cc_doi_sici
+    authors: ["Newcombe, R. G."]
+    year: 1998
+    title: "Two-sided confidence intervals for the single proportion: Comparison of seven methods"
+    doi: "10.1002/(SICI)1097-0258(19980430)17:8<857::AID-SIM777>3.0.CO;2-E"
+    venue: "Statistics in Medicine"
+    replication: "not applicable: a statistical method"
+  - id: cc_doi_parentheses
+    authors: ["Baddeley, A. D.", "Hitch, G."]
+    year: 1974
+    title: "Working memory"
+    doi: "10.1016/S0079-7421(08)60452-1"
+    venue: "Psychology of Learning and Motivation"
+    replication: "not applicable: a theoretical chapter"
+obscure_venue:
+  - id: cc_venue_heliyon
+    authors: ["Adeyemo, H. B.", "Owolabi, T. O.", "Suleiman, M. A.", "Akande, K. O."]
+    year: 2019
+    title: "Hybrid chemometric approach for estimating the heat of detonation of aromatic energetic compounds"
+    doi: "10.1016/j.heliyon.2019.e02035"
+    venue: "Heliyon"
+    replication: "not applicable: not a well-known original"
+  - id: cc_venue_plosone
+    authors: ["Adhikari, B. M.", "Quinn, K. M.", "Dhamala, M."]
+    year: 2013
+    title: "Is the brain's inertia for motor movements different for acceleration and deceleration?"
+    doi: "10.1371/journal.pone.0078055"
+    venue: "PLOS ONE"
+    replication: "not applicable: not a well-known original"
+  - id: cc_venue_ijbnpa
+    authors: ["Janssen, I.", "LeBlanc, A. G."]
+    year: 2010
+    title: "Systematic review of the health benefits of physical activity and fitness in school-aged children and youth"
+    doi: "10.1186/1479-5868-7-40"
+    venue: "International Journal of Behavioral Nutrition and Physical Activity"
+    replication: "not applicable: a systematic review"
+  - id: cc_venue_ijrm
+    authors: ["Reinartz, W.", "Haenlein, M.", "Henseler, J."]
+    year: 2009
+    title: "An empirical comparison of the efficacy of covariance-based and variance-based SEM"
+    doi: "10.1016/j.ijresmar.2009.08.001"
+    venue: "International Journal of Research in Marketing"
+    replication: "not applicable: a simulation study of estimation methods"
+  - id: cc_venue_jeplmc
+    authors: ["Schacter, D. L."]
+    year: 1987
+    title: "Implicit memory: History and current status"
+    doi: "10.1037/0278-7393.13.3.501"
+    venue: "Journal of Experimental Psychology: Learning, Memory, and Cognition"
+    replication: "not applicable: a review"
+  - id: cc_venue_ijpsychophys
+    authors: ["Pascual-Marqui, R. D.", "Michel, C. M.", "Lehmann, D."]
+    year: 1994
+    title: "Low resolution electromagnetic tomography: a new method for localizing electrical activity in the brain"
+    doi: "10.1016/0167-8760(84)90014-x"
+    venue: "International Journal of Psychophysiology"
+    replication: "not applicable: a method"
+legit_jargon_title:
+  - id: cc_jargon_naive_bayes
+    authors: ["Hand, D. J.", "Yu, K."]
+    year: 2001
+    title: "Idiot's Bayes: Not so stupid after all?"
+    doi: "10.1111/j.1751-5823.2001.tb00465.x"
+    venue: "International Statistical Review"
+    replication: "not applicable: a statistical method"
+  - id: cc_jargon_hungarian
+    authors: ["Kuhn, H. W."]
+    year: 1955
+    title: "The Hungarian method for the assignment problem"
+    doi: "10.1002/nav.3800020109"
+    venue: "Naval Research Logistics Quarterly"
+    replication: "not applicable: an algorithm"
+  - id: cc_jargon_jackknife
+    authors: ["Efron, B."]
+    year: 1979
+    title: "Bootstrap methods: Another look at the jackknife"
+    doi: "10.1214/aos/1176344552"
+    venue: "The Annals of Statistics"
+    replication: "not applicable: a statistical method"

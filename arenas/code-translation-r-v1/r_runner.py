@@ -14,7 +14,6 @@ influence it (that also keeps results reproducible across machines).
 from __future__ import annotations
 
 import functools
-import json
 import os
 import re
 import shutil
@@ -64,6 +63,10 @@ class RResult:
     `ok` means the script ran AND printed parseable JSON. Anything else carries
     an `error` explaining which of those two failed, so the scorer can
     distinguish "did not execute" from "ran but emitted nothing usable".
+
+    `harness_fault` marks a failure the player's code could not have caused, or may not
+    have (R missing, the process refused to start, the time budget ran out): the scorer
+    reports it as a harness error, never as a wrong answer (d-bf8331).
     """
 
     ok: bool
@@ -71,9 +74,10 @@ class RResult:
     stdout: str
     stderr: str
     error: str | None = None
+    harness_fault: bool = False
 
 
-_JSON_RE = re.compile(r"\{.*\}", re.S)
+TIMEOUT_PREFIX = "timeout_after_"
 
 
 def _extract_json(text: str) -> dict | None:
@@ -81,27 +85,23 @@ def _extract_json(text: str) -> dict | None:
 
     Players routinely print extra output (a stray `print()`, a package startup
     message that escaped stderr). Rather than demand pristine stdout, take the
-    last balanced {...} block — the contract says the JSON is printed last.
+    last complete {...} block -- the contract says the JSON is printed last --
+    through the one shared reader (framework.answer_parse, owner ruling 1,
+    2026-12-03). The greedy regex spanned from the first `{` to the last
+    `}`, so stdout with two JSON blocks gave no statistics at all.
     """
-    text = text.strip()
-    if not text:
+    from framework.answer_parse import extract_json_object
+    if not text.strip():
         return None
     try:
-        v = json.loads(text)
-        return v if isinstance(v, dict) else None
-    except json.JSONDecodeError:
-        pass
-    for m in reversed(list(_JSON_RE.finditer(text))):
-        try:
-            v = json.loads(m.group(0))
-            if isinstance(v, dict):
-                return v
-        except json.JSONDecodeError:
-            continue
-    return None
+        return extract_json_object(text)
+    except ValueError:
+        return None
 
 
 HARVESTER = Path(__file__).resolve().parent / "harvest.R"
+#: harvest.R writes this to stderr once its own preamble has run, just before the player's code
+HARNESS_READY = "__arena_harness_ready__"
 
 
 @functools.lru_cache(maxsize=None)
@@ -158,24 +158,46 @@ def run_r(r_code: str, data_csv: Path, *, required: list[str] | None = None,
     """
     binary = rscript or find_rscript()
     if binary is None:
-        return RResult(False, {}, "", "", error="rscript_not_found")
+        return RResult(False, {}, "", "", error="rscript_not_found", harness_fault=True)
 
+    try:
+        # our own one-liner, run before any player code: a failure here is the harness's
+        # (consult 2026-11-28 S6: it raised out of score() and the runner scored the answer 0)
+        r_libs = _r_library_paths(binary)
+    except (RuntimeError, OSError, subprocess.TimeoutExpired) as e:
+        return RResult(False, {}, "", "", error=f"r_library_paths_failed: {str(e)[:200]}", harness_fault=True)
+
+    try:
+        return _run_in_tmp(binary, r_libs, r_code, data_csv, required, timeout_s, allowed_packages)
+    except OSError as e:
+        # round 2 F5: our temp folder, the script file or the environment failed (a full disk, an
+        # antivirus lock) before or around the player's run: the harness's, never a scored 0
+        return RResult(False, {}, "", "", error=f"harness_io_failed: {str(e)[:200]}", harness_fault=True)
+
+
+def _run_in_tmp(binary, r_libs, r_code, data_csv, required, timeout_s, allowed_packages) -> RResult:
     with tempfile.TemporaryDirectory(prefix="arena-r-") as tmp:
         script = Path(tmp) / "player.R"
         script.write_text(r_code, encoding="utf-8")
+        # Consult 2026-12-04 finding 1: the player's code gets its OWN copy of the dataset. Given
+        # the shared fixture, it could delete or overwrite it, which made the control fail (the
+        # record was excluded instead of scoring 0) and broke or falsified every later task.
+        data_copy = Path(tmp) / "data" / Path(data_csv).name
+        data_copy.parent.mkdir()
+        shutil.copyfile(data_csv, data_copy)
         # The player's R is MODEL-WRITTEN code: it gets an allowlisted
         # environment, never ours (2026-09-27: `{**os.environ}` handed it the
         # private seed and the real profile). Imported lazily: this module may be
         # loaded with only its own directory on sys.path.
         from framework import hermetic
         env = hermetic.untrusted_code_env(Path(tmp), {
-            "ARENA_DATA": str(data_csv.resolve()),
+            "ARENA_DATA": str(data_copy),
             "ARENA_PLAYER_FILE": str(script),
             "ARENA_REQUIRED": ",".join(required or []),
             # R finds its user library through the profile the allowlist
             # replaces; without this, jsonlite/jmv/car vanish and every run
             # becomes a harness error.
-            "R_LIBS": _r_library_paths(binary),
+            "R_LIBS": r_libs,
         })
         if allowed_packages is not None:
             env["ARENA_ALLOWED_PACKAGES"] = ",".join(allowed_packages)
@@ -186,9 +208,17 @@ def run_r(r_code: str, data_csv: Path, *, required: list[str] | None = None,
                 timeout=timeout_s, cwd=tmp, env=env,
             )
         except subprocess.TimeoutExpired:
-            return RResult(False, {}, "", "", error=f"timeout_after_{timeout_s}s")
+            return RResult(False, {}, "", "", error=f"{TIMEOUT_PREFIX}{timeout_s}s", harness_fault=True)
         except OSError as e:  # binary vanished, permission denied, ...
-            return RResult(False, {}, "", "", error=f"spawn_failed: {e}")
+            return RResult(False, {}, "", "", error=f"spawn_failed: {e}", harness_fault=True)
+
+    early = _extract_json(proc.stdout) if proc.returncode == 0 else None
+    if HARNESS_READY not in (proc.stderr or "") and not (isinstance(early, dict) and "__arena_error__" in early):
+        # round 2 F6: R stopped inside the harvester's own preamble (jsonlite missing from R_LIBS,
+        # the data unreadable) before any player code ran. The preamble's own verdict on the
+        # player's code (a package outside the allowed list) is an `__arena_error__`: the player's.
+        return RResult(False, {}, proc.stdout, proc.stderr,
+                       error=f"harness_preamble_failed_exit_{proc.returncode}", harness_fault=True)
 
     if proc.returncode != 0:
         return RResult(False, {}, proc.stdout, proc.stderr,
@@ -196,8 +226,9 @@ def run_r(r_code: str, data_csv: Path, *, required: list[str] | None = None,
 
     stats = _extract_json(proc.stdout)
     if stats is None:
-        # The harvester always prints a JSON object, so this means IT failed —
-        # a harness fault, not a translation fault.
+        # The harvester prints a JSON object unless the player's code stops it first
+        # (`quit(status = 0)` mid-script, or a `sink()` that swallows the print), so this is
+        # player-reachable and stays a player fault (tests/test_harness_faults.py).
         return RResult(False, {}, proc.stdout, proc.stderr, error="harvester_produced_no_output")
 
     # The harvester reports the player's own failure this way, so a broken

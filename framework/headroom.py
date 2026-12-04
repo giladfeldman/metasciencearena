@@ -17,19 +17,26 @@ if it co-ran the common task set and scored on it. Headline means are over the P
 common tasks every ranked player actually scored, which is what the published ranking uses.
 
 WHAT THE COLUMNS ARE NOT.
-  * "families" is an INFERENCE from task ids, never a declared source map (no task set records one).
-    The only structure the ids reveal is the PDF twin (`pu1-iso-B01` / `pu1-twin-B01` share one
-    paper); every other task id counts as its own family. So "families" is an upper bound on the
-    independent sources: a generator that draws many tasks from one template still counts each draw.
+  * "families" counts independent sources. Where the task set declares a source map
+    (`task_sets/<v>/source_map.json`, `framework.source_map`; debt d-d500e8) it is read, the row says
+    `families_basis: "source-map"`, and a map that does not fit the task set stops the report. Where
+    none is declared it is an INFERENCE from task ids (`families_basis: "id-heuristic"`): the only
+    structure the ids reveal is the PDF twin (`pu1-iso-B01` / `pu1-twin-B01` share one paper); every
+    other task id counts as its own family. Either way "families" is an upper bound on the independent
+    sources: a generator that draws many tasks from one template still counts each draw, and a map's
+    `caveat` names the dependence its sources do not capture.
   * "power" is the power of a paired two-sided t test over source families to separate the top two
     AI models IF their true gap were `--delta` (default .05), using the observed spread of the
     per-family differences. It is not "observed power", which is a function of the p value and says
     nothing new. "MDD80" is the gap that test would detect 80% of the time. The top two are picked
-    on the same data the interval and power use, so both are optimistic (selection is not
-    corrected for).
+    on the same data the interval and power use, so the interval, the power and MDD80 are at
+    alpha / m over the m pairs of AI models (Bonferroni over every pair, so valid for the pair
+    selected; consult S1). The plug-in spread is still the selected pair's own.
   * the label is a mechanical rule (`propose_label`) over AI models only, a PROVISIONAL proposal for
-    the owner, not a verdict: "separator" means headroom under the ceiling on enough sources; it does
-    not use the gap, the power or the MDD80, so a field that is uniformly weak also reads "separator".
+    the owner, not a verdict: "separator" means headroom under the ceiling on enough sources AND the
+    top two AI models separated or the power to separate a `--delta` gap (consult S3); without
+    either it reads "no separation shown". A field that is uniformly weak with a tight spread can
+    still read "separator" (debt d-17d4c4: no floor rule).
 
 Held-out records contribute only counts and stored aggregate scores; nothing per held-out task is
 printed or put in the JSON.
@@ -49,6 +56,8 @@ import yaml
 
 from framework.leaderboard import _derive_common
 from framework.report import apply_unscoreable_policy
+from framework import source_map as source_maps
+from framework.source_map import SourceMap
 
 REPO = Path(__file__).resolve().parents[1]
 
@@ -62,28 +71,41 @@ SATURATED_AT_CEILING = 5
 MIN_FAMILIES = 25
 #: The gap `power_to_separate` is evaluated at, unless the caller says otherwise.
 DEFAULT_DELTA = 0.05
+#: A "separator" needs the top two AI models separated, or this power at DEFAULT_DELTA (consult S3).
+SEPARATOR_POWER = 0.8
 FLOOR_CARD_DIR = REPO / "docs" / "design" / "2026-11-strategic-plan"
 
-LABELS = ("separator", "basic-competence check", "too few sources", "unscored")
+LABELS = ("separator", "no separation shown", "basic-competence check", "too few sources", "unscored")
 
-_TWIN = re.compile(r"^(?P<stem>.+?)-(?:iso|twin)-(?P<key>[A-Za-z]\d+)$")
+# recipe ids may end in a letter (R05a): `[A-Za-z]\d+` alone counted those twin pairs twice
+_TWIN = re.compile(r"^(?P<stem>.+?)-(?:iso|twin)-(?P<key>[A-Za-z]\d+[a-z]?)$")
 
 
 # --------------------------------------------------------------------------- source families
 
-def source_family(task_id: str) -> str:
-    """The independent source a task belongs to, as far as its id reveals it.
+def source_family(task_id: str, source_map: SourceMap | None = None, *, public: bool = True) -> str:
+    """The independent source a task belongs to.
 
-    A PDF twin pair (`pu1-iso-B01`, `pu1-twin-B01`) is one paper in two renderings, so both ids map
-    to `pu1-B01`. Any other id is its own family. See the module docstring: an upper bound.
+    With a declared `source_map`, its source (a public task it does not declare raises; a held-out
+    task follows the map's held-out rule). Without one, as far as the id reveals it: a PDF twin pair
+    (`pu1-iso-B01`, `pu1-twin-B01`) is one paper in two renderings, so both ids map to `pu1-B01`; any
+    other id is its own family. See the module docstring: an upper bound either way.
     """
+    if source_map is not None:
+        return source_map.source_of(task_id, public=public)
     m = _TWIN.match(task_id)
     return f"{m.group('stem')}-{m.group('key')}" if m else task_id
 
 
-def family_count(task_ids) -> int:
-    """Independent source families among these tasks (rows are not sources)."""
-    return len({source_family(t) for t in task_ids})
+def family_count(task_ids, *, source_map: SourceMap | None = None, public=None) -> int:
+    """Independent source families among these tasks (rows are not sources).
+
+    `public`: the ids that are public tasks (default: all of them). Only used with a source map,
+    where an undeclared public task is refused and an unlisted held-out task is its own source.
+    """
+    ids = list(task_ids)
+    pub = set(ids) if public is None else set(public)
+    return len({source_family(t, source_map, public=t in pub) for t in ids})
 
 
 # --------------------------------------------------------------------------- paired gap and power
@@ -93,8 +115,9 @@ def _t_crit(df: int, level: float = 0.975) -> float:
     return float(stats.t.ppf(level, df))
 
 
-def paired_gap(a: dict[str, float], b: dict[str, float], *, by_family: bool = True) -> dict:
-    """Mean paired difference a - b with a 95% t interval, over source families (or tasks).
+def paired_gap(a: dict[str, float], b: dict[str, float], *, by_family: bool = True,
+               source_map: SourceMap | None = None, public=None, alpha: float = 0.05) -> dict:
+    """Mean paired difference a - b with a (1 - alpha) t interval, over source families (or tasks).
 
     Tasks both players have; tasks of one family are averaged first, so a twin pair is ONE
     observation, not two. With fewer than two units there is no interval (lo = hi = None); with no
@@ -104,7 +127,8 @@ def paired_gap(a: dict[str, float], b: dict[str, float], *, by_family: bool = Tr
     shared = sorted(set(a) & set(b))
     groups: dict[str, list[float]] = defaultdict(list)
     for t in shared:
-        groups[source_family(t) if by_family else t].append(a[t] - b[t])
+        unit = source_family(t, source_map, public=public is None or t in public) if by_family else t
+        groups[unit].append(a[t] - b[t])
     units = [sum(v) / len(v) for v in groups.values()]
     n = len(units)
     out = {"n_units": n, "n_tasks": len(shared), "mean_diff": None, "lo": None, "hi": None,
@@ -117,11 +141,16 @@ def paired_gap(a: dict[str, float], b: dict[str, float], *, by_family: bool = Tr
         return out
     sd = statistics.stdev(units)
     out["sd"] = sd
+    out["alpha"] = alpha
     if sd == 0:
         out["lo"] = out["hi"] = mean
         out["degenerate"] = True
+        if mean != 0:
+            # every unit differs by the same nonzero amount: the exact two-sided sign test
+            # (consult 2026-11-28 S7: a constant gap read as "not separated")
+            out["sign_p"] = min(1.0, 2 * 0.5 ** n)
         return out
-    half = _t_crit(n - 1) * sd / math.sqrt(n)
+    half = _t_crit(n - 1, 1 - alpha / 2) * sd / math.sqrt(n)
     out["lo"], out["hi"] = mean - half, mean + half
     return out
 
@@ -242,7 +271,12 @@ def propose_label(row: dict) -> tuple[str, str]:
     are on the board, but the question is whether models separate. The site-matching columns
     (best/median/min, n_at_ceiling) still cover every ranked player.
     3 too few sources fewer than MIN_FAMILIES independent source families (G4), so no separation claim.
-    4 separator       headroom (median under the ceiling) on enough sources to repair and scale.
+    4 no separation shown   headroom on enough sources, but the top two AI models are neither
+                      separated (their selection-adjusted interval includes 0) nor would a gap of
+                      `delta` be detected with power .8 (consult S3: ceiling counts alone said
+                      "separator" for a board whose top four were indistinguishable).
+    5 separator       headroom (median under the ceiling) on enough sources, and the top two AI
+                      models are separated or the board has the power to separate a `delta` gap.
     """
     if not row.get("n_records"):
         return "unscored", "no run records"
@@ -264,6 +298,14 @@ def propose_label(row: dict) -> tuple[str, str]:
     fam = row.get("families") or 0
     if fam < MIN_FAMILIES:
         return "too few sources", f"{fam} source families < {MIN_FAMILIES}"
+    pw = row.get("power")
+    if not row.get("separated") and not (isinstance(pw, (int, float)) and pw >= SEPARATOR_POWER):
+        g = row.get("gap") or {}
+        iv = (f"[{g['lo']:+.3f}, {g['hi']:+.3f}]" if g.get("lo") is not None else "no interval")
+        pws = f"{pw:.2f}" if isinstance(pw, (int, float)) else "n/a"
+        return "no separation shown", (f"median AI model {m} < {CEILING} on {fam} source families, but the top "
+                                       f"two AI models are not separated (adjusted interval {iv}) and power "
+                                       f"{pws} < {SEPARATOR_POWER} at a {row.get('delta')} gap")
     return "separator", f"median AI model {m} < {CEILING} ({n_ai} AI models) on {fam} source families"
 
 
@@ -296,8 +338,12 @@ def attack_floor_for(arena_id: str, search_dir: Path | None = None) -> str:
 # --------------------------------------------------------------------------- one row
 
 def row_for(records: list[dict], *, arena_id: str, version: str, status: str | None,
-            best_effort=frozenset(), tier: str | None = None, delta: float = DEFAULT_DELTA) -> dict:
-    """The headroom row of one board (one arena x version, or one data tier of it)."""
+            best_effort=frozenset(), tier: str | None = None, delta: float = DEFAULT_DELTA,
+            source_map: SourceMap | None = None) -> dict:
+    """The headroom row of one board (one arena x version, or one data tier of it).
+
+    `source_map`: the task set's declared sources (`framework.source_map.load`); None = id heuristic.
+    """
     bd = compute_board(records, best_effort)
     ptype = {r["player_id"]: r.get("player_type") for r in records}
     ranked, pm = bd["ranked"], bd["paired_means"] or bd["means"]
@@ -307,6 +353,7 @@ def row_for(records: list[dict], *, arena_id: str, version: str, status: str | N
     ai = [p for p in order if ptype.get(p) == "ai-model"]
     ai_vals = [pm[p] for p in ai]
     basis = bd["paired"] if bd["paired"] else bd["common"]
+    public = {t for t in basis if vis.get(t) == "public"}
     row = {
         "arena_id": arena_id, "version": version, "status": status, "tier": tier,
         "n_records": len(records), "n_players_ran": len(bd["attempted"]),
@@ -314,7 +361,10 @@ def row_for(records: list[dict], *, arena_id: str, version: str, status: str | N
         "n_common": len(bd["common"]), "n_paired": len(bd["paired"]), "n_universe": bd["universe_n"],
         "n_common_public": sum(1 for t in basis if vis.get(t) == "public"),
         "n_common_held_out": sum(1 for t in basis if vis.get(t) != "public"),
-        "families": family_count(basis), "n_orphan_tasks": len(bd["orphans"]),
+        "families": family_count(basis, source_map=source_map, public=public),
+        "families_basis": "source-map" if source_map is not None else "id-heuristic",
+        "families_source_map": source_map.path if source_map is not None else None,
+        "n_orphan_tasks": len(bd["orphans"]),
         "best_player": order[0] if order else None, "best_score": vals[0] if vals else None,
         "second_player": order[1] if len(order) > 1 else None, "second_score": vals[1] if len(vals) > 1 else None,
         "median_score": statistics.median(vals) if vals else None, "min_score": vals[-1] if vals else None,
@@ -328,14 +378,23 @@ def row_for(records: list[dict], *, arena_id: str, version: str, status: str | N
         "drift": drift_of(records), "gap": None, "power": None, "mdd80": None, "delta": delta,
     }
     if len(ai) >= 2 and basis:
-        # the gap between the top two AI models (a reference tool at 1.0 is not a contender)
+        # the gap between the top two AI models (a reference tool at 1.0 is not a contender).
+        # The pair is chosen on the same data (consult S1), so the interval, the power and MDD80
+        # are at alpha / m over the m = k(k-1)/2 pairs of the k AI models: a Bonferroni family that
+        # covers every pair, hence also the one selected. The unadjusted interval is kept beside it.
         pt = bd["per_task"]
-        gap = paired_gap({t: pt[ai[0]][t] for t in basis if t in pt[ai[0]]},
-                         {t: pt[ai[1]][t] for t in basis if t in pt[ai[1]]})
+        a_ = {t: pt[ai[0]][t] for t in basis if t in pt[ai[0]]}
+        b_ = {t: pt[ai[1]][t] for t in basis if t in pt[ai[1]]}
+        n_pairs = len(ai) * (len(ai) - 1) // 2
+        alpha = 0.05 / n_pairs
+        gap = paired_gap(a_, b_, alpha=alpha, source_map=source_map, public=public)
+        gap["n_pairs"] = n_pairs
         row["gap"] = gap
-        row["power"] = power_to_separate(sd=gap["sd"], n=gap["n_units"], delta=delta)
-        row["mdd80"] = minimum_detectable_difference(sd=gap["sd"], n=gap["n_units"])
-        row["separated"] = (gap["lo"] is not None and (gap["lo"] > 0 or gap["hi"] < 0) and not gap["degenerate"])
+        row["gap_unadjusted"] = paired_gap(a_, b_, source_map=source_map, public=public)
+        row["power"] = power_to_separate(sd=gap["sd"], n=gap["n_units"], delta=delta, alpha=alpha)
+        row["mdd80"] = minimum_detectable_difference(sd=gap["sd"], n=gap["n_units"], alpha=alpha)
+        row["separated"] = ((gap["lo"] is not None and (gap["lo"] > 0 or gap["hi"] < 0) and not gap["degenerate"])
+                            or (gap["degenerate"] and gap.get("sign_p") is not None and gap["sign_p"] < alpha))
     else:
         row["separated"] = None
     row["label"], row["label_reason"] = propose_label(row)
@@ -426,12 +485,18 @@ def rows_for_arena(arena_id: str, *, arenas_dir: Path | None = None, best_effort
         if current_only and status != "current":
             continue
         recs = load_run_records(adir, v)
+        smap = source_maps.load(adir, v)
+        if smap is not None and recs:
+            # the records are the task set as this report sees it: a map naming a task none of them
+            # carries is for another task set (or stale), never silently used
+            smap.check_names_only({r["task_id"] for r in recs})
         if only_players is not None and status == "current":
             recs = [r for r in recs if r["player_id"] in only_players]
         tiers = manifest.get("data_tiers")
         tier_index = data_tiers.read_tier_index(adir, v) if tiers else None
         if tiers and tier_index:
-            pooled = row_for(recs, arena_id=arena_id, version=v, status=status, best_effort=best_effort, delta=delta)
+            pooled = row_for(recs, arena_id=arena_id, version=v, status=status, best_effort=best_effort, delta=delta,
+                             source_map=smap)
             pooled.update(tiered=True, n_ranked=0, n_common=0, n_paired=0)
             pooled["label"], pooled["label_reason"] = propose_label(pooled)
             pooled.update(_static_columns(manifest, v))
@@ -445,11 +510,12 @@ def rows_for_arena(arena_id: str, *, arenas_dir: Path | None = None, best_effort
                 if (decl or {}).get("score_label") is None or tier_id not in by_tier:
                     continue
                 tr = row_for(by_tier[tier_id], arena_id=arena_id, version=v, status=status,
-                             best_effort=best_effort, tier=tier_id, delta=delta)
+                             best_effort=best_effort, tier=tier_id, delta=delta, source_map=smap)
                 tr.update(_static_columns(manifest, v))
                 rows.append(tr)
             continue
-        row = row_for(recs, arena_id=arena_id, version=v, status=status, best_effort=best_effort, delta=delta)
+        row = row_for(recs, arena_id=arena_id, version=v, status=status, best_effort=best_effort, delta=delta,
+                      source_map=smap)
         row.update(_static_columns(manifest, v))
         if prev_means is not None:
             row["shift_vs_previous"] = shift_between(prev_means, row["player_means"])
@@ -486,7 +552,8 @@ def probe_columns(arena_id: str) -> dict:
         if "no_public_tasks" in res:
             out["floor"] = f"no public tasks ({res['no_public_tasks']})"
         else:
-            strat = {k: v for k, v in (res.get("strategies") or {}).items() if v.get("valid")}
+            strat = {k: v for k, v in (res.get("strategies") or {}).items()
+                     if v.get("valid") and v.get("mean") is not None}
             if strat:
                 name = max(strat, key=lambda k: strat[k]["mean"])
                 out["floor"] = f"{strat[name]['mean']:.3f} ({name})"
@@ -625,8 +692,15 @@ def _gap_text(r: dict) -> str:
         return "-"
     if g["lo"] is None:
         return f"{g['mean_diff']:+.3f} [n/a: {g['n_units']} unit]"
-    tag = " (identical)" if g["degenerate"] else ""
+    # consult 2026-11-28 round 2 F7: a constant NONZERO gap is not "identical" players
+    tag = (" (identical)" if g["mean_diff"] == 0 else f" (constant gap, sign p={g['sign_p']:.2g})") if g["degenerate"] else ""
     return f"{g['mean_diff']:+.3f} [{g['lo']:+.3f}, {g['hi']:+.3f}]{tag}"
+
+
+def _fam_text(r: dict) -> str:
+    """The family count with its basis: `(map)` declared, `(ids)` inferred from task ids."""
+    tag = {"source-map": "map", "id-heuristic": "ids"}.get(r.get("families_basis"))
+    return f"{r['families']} ({tag})" if tag else str(r["families"])
 
 
 def render_text(rows: list[dict]) -> str:
@@ -647,7 +721,7 @@ def render_text(rows: list[dict]) -> str:
             drift.append(f"shift {s['max_abs_shift']:.2f} on {s['n_shared']} shared")
         name = r["arena_id"] + (f" [{r['tier']}]" if r.get("tier") else "")
         lines.append("  ".join([name, r["version"], str(r["status"]), r["label"], _f(r["best_score"]),
-                                _f(r["median_score"]), str(r["n_ranked"]), str(r["n_paired"]), str(r["families"]),
+                                _f(r["median_score"]), str(r["n_ranked"]), str(r["n_paired"]), _fam_text(r),
                                 _gap_text(r), _f(r["power"], 2), _f(r["mdd80"]), r["pass_bars"],
                                 r["attack_floor"], "; ".join(drift) or "-"]))
     return "\n".join(lines) + "\n"
@@ -696,7 +770,7 @@ def render_markdown(rows: list[dict], *, meta: dict) -> str:
         out.append("| " + " | ".join([_name(r), r["version"], str(r["status"]), f"**{r['label']}**<br>{r['label_reason']}",
                                       best, ai, _f(r["median_score"]), str(r["n_ranked"]), str(r["n_at_ceiling"]),
                                       f"{r['n_paired']} ({r['n_common_public']}/{r['n_common_held_out']})",
-                                      str(r["families"])]) + " |")
+                                      _fam_text(r)]) + " |")
     out += ["", "## Table B — evidence behind the label", "",
             f"| Arena | Ver | Gap top-2 [95% CI over families] | Power at a gap of {DEFAULT_DELTA:.2f} | MDD80 | Pre-reg bars | Probes (floor / trivial / cue) | Attack floor (0-1) | Drift |",
             "|---|---|---|---:|---:|---|---|---|---|"]
@@ -730,6 +804,15 @@ def _git_head(repo: Path = REPO) -> str:
         return f"{head} + uncommitted code changes" if st.stdout.strip() else head
     except Exception:  # noqa: BLE001
         return "unknown"
+
+
+def run_commit(start: str, repo: Path = REPO) -> str:
+    """The commit a run's numbers come from: ``start`` (read before any work, since Python and the
+    arena code are loaded then), with a warning when HEAD or the tree moved before the run ended
+    (2026-11-29: a floor card started on cc28c246 was stamped 89520bb2, a commit with a feature
+    change the run never loaded, because the stamp was read when the card was written)."""
+    end = _git_head(repo)
+    return start if end == start else f"{start} (HEAD moved to {end} during the run; the numbers come from {start})"
 
 
 def published_players(published_dir: Path, arena_id: str) -> set[str] | None:
@@ -773,6 +856,7 @@ def collect(arena_filter: list[str] | None, *, arenas_dir: Path | None = None, p
 
 
 def main(argv: list[str] | None = None) -> int:
+    start = _git_head()      # before any data is read: the stamp names the code this run started on
     ap = argparse.ArgumentParser(prog="python -m framework.headroom", description=__doc__.split("\n\n")[0])
     ap.add_argument("--arena", action="append", help="restrict to this arena id (repeatable)")
     ap.add_argument("--json", action="store_true", help="machine-readable rows")
@@ -805,15 +889,21 @@ def main(argv: list[str] | None = None) -> int:
         text = json.dumps(rows, indent=1, default=str) + "\n"
     elif a.markdown:
         import datetime
-        text = render_markdown(rows, meta={"generated": datetime.date.today().isoformat(), "commit": _git_head(),
+        text = render_markdown(rows, meta={"generated": datetime.date.today().isoformat(), "commit": run_commit(start),
                                            "preamble": (Path(a.preamble).read_text(encoding="utf-8").splitlines() if a.preamble else []),
                                            "argv": " ".join(argv if argv is not None else sys.argv[1:])})
     else:
         text = render_text(rows)
     if a.write:
+        Path(a.write).parent.mkdir(parents=True, exist_ok=True)
         Path(a.write).write_text(text, encoding="utf-8")
         text = f"wrote {a.write}\n"
-    sys.stdout.write(text + extra)
+    out = text + extra
+    try:
+        sys.stdout.write(out)
+    except UnicodeEncodeError:   # a Windows console or pipe in cp1252: the report itself is UTF-8
+        sys.stdout.flush()
+        sys.stdout.buffer.write(out.encode("utf-8"))
     return code
 
 

@@ -107,7 +107,7 @@ def test_the_kaggle_export_uses_the_prompt_bound_to_the_task_set():
 
 @pytest.mark.skipif(IN_PUBLIC_MIRROR and not (ROOT / "scripts").is_dir(),
                     reason="scripts/ is not in the public mirror -- NOT verified here")
-@pytest.mark.parametrize("script", ["antigravity_pilot.py", "free_tier_pilot.py", "gen_local_player_entries.py"])
+@pytest.mark.parametrize("script", ["free_tier_pilot.py", "gen_local_player_entries.py"])
 def test_player_generating_scripts_name_a_prompt_the_runner_can_bind(script):
     """Same class, the scripts that mint registry entries: each names one prompt per arena.
     The runner rebinds a bound prompt to the task set's prompt and refuses any other, so a

@@ -39,8 +39,13 @@ from __future__ import annotations
 
 from collections import Counter
 from functools import lru_cache
+from pathlib import Path
 
 import pytest
+
+from framework.tests._withheld import withheld
+
+REPO = Path(__file__).resolve().parents[2]
 
 import framework.runner  # noqa: F401  MUST import first -- see _registry_adapters
 from framework.player_adapter import (
@@ -78,9 +83,18 @@ def _registry_adapters():
     return tuple(out)
 
 
+#: Out-of-process PDF tools whose `version_absence_reason` runs `players/tool_envs/<tool>/worker.py
+#: --versions`. The public mirror does not ship those workers, so there every test that asks for
+#: the reasons skips, naming the worker (mirror read guard, 2026-12-04). The private repo runs in full;
+#: test_TOOL_WORKERS_names_every_tool_worker keeps this list complete.
+TOOL_WORKERS = tuple(REPO / "players" / "tool_envs" / t / "worker.py" for t in ("docling", "marker", "mineru"))
+
+
 @lru_cache(maxsize=1)
 def _unresolved():
     """(player_id, adapter) for every player with no resolvable tool version."""
+    for w in TOOL_WORKERS:
+        withheld(w, "a PDF tool's worker, probed for its version")
     out = []
     for pid, a in _registry_adapters():
         try:
@@ -89,6 +103,14 @@ def _unresolved():
         except Exception:
             out.append((pid, a))
     return tuple(out)
+
+
+def test_TOOL_WORKERS_names_every_tool_worker():
+    """A new tool worker left out of TOOL_WORKERS would be read unguarded and fail the mirror."""
+    tool_envs = withheld(REPO / "players" / "tool_envs", "the PDF tools' worker folders")
+    on_disk = sorted(tool_envs.glob("*/worker.py"))
+    assert on_disk, "found no players/tool_envs/*/worker.py: the search itself is broken"
+    assert on_disk == sorted(TOOL_WORKERS)
 
 
 def test_CONTROL_the_sweep_sees_the_whole_registry():

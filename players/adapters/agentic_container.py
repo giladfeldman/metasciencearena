@@ -15,7 +15,6 @@ from __future__ import annotations
 
 import base64
 import json
-import re
 from pathlib import Path
 
 from framework import agentic_container as ac
@@ -35,14 +34,15 @@ def _last_json_object(text: str) -> dict | None:
         return v if isinstance(v, dict) else None
     except ValueError:
         pass
-    for m in reversed(list(re.finditer(r"\{", s))):
-        try:
-            v, _end = json.JSONDecoder().raw_decode(s[m.start():])
-            if isinstance(v, dict):
-                return v
-        except ValueError:
-            continue
-    return None
+    # The LAST TOP-LEVEL object is the agent's final answer, read by the one shared reader
+    # (owner ruling 1, 2026-12-03: last complete answer wins in every reader). It refuses a
+    # cut-off block, never returns an inner record of an answer (d-c05073) and skips a
+    # malformed block whole (consult 2026-12-02, C1-b).
+    from framework.answer_parse import extract_json_object
+    try:
+        return extract_json_object(s)
+    except ValueError:
+        return None
 
 
 class AgenticContainerAdapter(PlayerAdapter):

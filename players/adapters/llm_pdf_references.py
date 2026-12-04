@@ -14,11 +14,9 @@ run; the framework repeats non-deterministic players for `trials` reps).
 """
 from __future__ import annotations
 
-import json
-import re
 
 from framework.player_adapter import register_adapter_class
-from players.adapters.llm_pdf import LlmCliPdfAdapter, _strip_fences
+from players.adapters.llm_pdf import LlmCliPdfAdapter
 
 
 def _str_or_none(value):
@@ -74,22 +72,18 @@ class UnparseableModelReply(RuntimeError):
 def _coerce_references(raw: str) -> dict:
     """Coerce an LLM response into {"references": [...]}.
 
-    Strips ```json fences and falls back to the first {...} block; normalizes
+    Strips ```json fences and reads the reply with the shared reader (last complete answer wins); normalizes
     every entry to the arena reference schema. A reply with no parseable
     object carrying a `references` list raises UnparseableModelReply.
     """
-    candidate = _strip_fences(raw)
+    # The one shared reader (owner ruling 1, 2026-12-03, d-66c2d7): reasoning stripped, a
+    # cut-off answer refused, the LAST complete answer wins. The greedy first-`{`-to-last-`}`
+    # cut lost a reply holding two answers (or a prose brace) as unparseable.
+    from framework.answer_parse import extract_json_value
     try:
-        data = json.loads(candidate)
-    except Exception:
-        m = re.search(r"\{[\s\S]*\}", raw)
-        if not m:
-            raise UnparseableModelReply(f"no JSON object in reply ({len(raw)} chars): {raw[-200:]!r}")
-        try:
-            data = json.loads(m.group(0))
-        except Exception as exc:
-            raise UnparseableModelReply(
-                f"reply JSON does not parse ({exc}); {len(raw)} chars, ends {raw[-200:]!r}") from exc
+        data = extract_json_value(raw)
+    except ValueError as exc:
+        raise UnparseableModelReply(f"{exc}; {len(raw)} chars, ends {raw[-200:]!r}") from exc
     if not isinstance(data, dict) or not isinstance(data.get("references"), list):
         raise UnparseableModelReply("reply is not an object with a `references` list")
     raw_refs = data["references"]

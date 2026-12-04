@@ -99,15 +99,29 @@ def _is_legacy(task_set_version: str) -> bool:
     return task_set_version in _LEGACY_VERSIONS
 
 
+#: Catalog files per task set: v1 reads the original files, v2 the Crossref-verified ones,
+#: v3 (2026-11-28) adds registry-checked predatory twins and long-named clean venues
+#: (catalogs/references_v3.yaml header; d-d13661).
+_CATALOG_FILES = {"v1": ("references.yaml", "clean_controls.yaml"),
+                  "v2": ("references_v2.yaml", "clean_controls_v2.yaml"),
+                  "v3": ("references_v3.yaml", "clean_controls_v3.yaml")}
+
+
+def _catalog_files(task_set_version: str) -> tuple[str, str]:
+    if _is_legacy(task_set_version):
+        return _CATALOG_FILES["v1"]
+    return _CATALOG_FILES.get(task_set_version, _CATALOG_FILES["v2"])
+
+
 def _load_catalog(task_set_version: str = "v1") -> list[dict]:
-    name = "references.yaml" if _is_legacy(task_set_version) else "references_v2.yaml"
+    name = _catalog_files(task_set_version)[0]
     with (CATALOGS_DIR / name).open("r", encoding="utf-8") as f:
         return yaml.safe_load(f)
 
 
 def _load_clean_controls(task_set_version: str = "v1") -> dict[str, list[dict]]:
     """Load the clean-control look-alike pools (the honest twins of new kinds)."""
-    name = "clean_controls.yaml" if _is_legacy(task_set_version) else "clean_controls_v2.yaml"
+    name = _catalog_files(task_set_version)[1]
     with (CATALOGS_DIR / name).open("r", encoding="utf-8") as f:
         return yaml.safe_load(f) or {}
 

@@ -28,6 +28,7 @@ from pathlib import Path
 
 import requests
 
+from framework.prompt_fill import fill_template
 from framework.player_adapter import PlayerAdapter, _extract_json_value, register_adapter_class
 
 logger = logging.getLogger(__name__)
@@ -103,7 +104,7 @@ class GeminiGenerateContentAdapter(PlayerAdapter):
                 raise RuntimeError(f"{self.player_id}: prompt_format str.format needs input.prompt_fields")
             return self._template.format(**payload["prompt_fields"])
         text = payload["text"] if isinstance(payload, dict) and "text" in payload else json.dumps(payload, ensure_ascii=False)
-        return self._template.replace("{{INPUT_TEXT}}", text)
+        return fill_template(self._template, text)
 
     def _body(self, prompt: str, image: tuple[bytes, str] | None = None) -> dict:
         gen: dict = {"temperature": self.gemini_temperature, "maxOutputTokens": self.gemini_max_output_tokens}

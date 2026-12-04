@@ -27,13 +27,21 @@ from __future__ import annotations
 #: a GATE, not a graded scale. statistic_accuracy = matched / judgeable, where a
 #: statistic with no gold leaves the denominator rather than counting against the
 #: player for an arena defect.
-FORMULA_ID = "code-translation-r-EXECxSTAT-v1"
+FORMULA_ID = "code-translation-r-EXECxSTAT-v1-harvest2"
+#: Was `code-translation-r-EXECxSTAT-v1` until 2026-12-02 (d-bf8331): the harvester's put()
+#: died on a non-numeric object named like a statistic (as.numeric(<language>) is an error),
+#: so the player scored 0.0 for our crash. Measured on the stored v1 records: 2 of 921 live
+#: records (local gemma4, pipeline_select_model spss and stata) move 0.0 -> 1.0; every other
+#: record re-grades to its stored primary (docs/rescores/2026-12-02-code-translation-r-v1-v1.md).
 
 #: Task set v2 (d-a94716). Same composite; what changed is what counts as running: the
 #: player's R must load no package outside the list its prompt names
 #: (r_runner.ALLOWED_PACKAGES_V2), and gold follows the source language. A record
 #: scored under v2 rules is not comparable with a v1 one, hence its own id.
 FORMULA_ID_V2 = "code-translation-r-EXECxSTAT-v2"
+#: v2 keeps its id through the 2026-12-02 harvester fix: no v2 record was ever scored (status
+#: draft), so nothing scored under the old harvester carries it, and the owner-approved v2
+#: pass bars name it.
 
 
 def _is_v2(ground_truth: dict) -> bool:
@@ -67,6 +75,10 @@ def _load(name: str, path: Path):
 
 
 _r_runner = _load("_xlat_r_runner", ARENA_DIR / "r_runner.py")
+
+#: breakdown.error prefix for a failure of the harness, not of the player (d-bf8331)
+HARNESS_ERROR = "scorer_harness_fault"
+#: a timed-out run is retried once with DEFAULT_TIMEOUT_S times this
 _generator = _load("_xlat_generator", ARENA_DIR / "generator.py")
 
 # Relative tolerance for comparing a statistic to gold. Loose enough to absorb
@@ -148,11 +160,10 @@ def score(player_output: dict, ground_truth: dict) -> dict:
                      "(unsupported construct, or the converter returned empty).")
 
     data_csv = _generator.dataset_csv(ground_truth["dataset"])
-    if _is_v2(ground_truth):
-        res = _r_runner.run_r(r_code, data_csv, required=required,
-                              allowed_packages=_r_runner.ALLOWED_PACKAGES_V2)
-    else:
-        res = _r_runner.run_r(r_code, data_csv, required=required)
+    res = _run_with_harness_retry(r_code, data_csv, required, ground_truth)
+    fault = _harness_fault(res, data_csv, required, ground_truth)
+    if fault is not None:
+        return fault
 
     if not res.ok:
         detail = f"R execution failed: {res.error}"
@@ -214,6 +225,75 @@ def score(player_output: dict, ground_truth: dict) -> dict:
         },
         "findings": findings,
     }
+
+
+#: The clock for the one re-run after a harness failure (d-bf8331). The 60 s default is
+#: ~19x the slowest oracle alone (3.2 s); it was still hit under a saturated loadq, so the
+#: re-run gets 5x the default before the failure is declared ours.
+LONG_TIMEOUT_S = 300
+
+#: Failures that may be OUR machinery rather than the translation (d-bf8331). Each gets one
+#: re-run on the long clock; if it fails again, a CONTROL translation decides whose it is.
+_RETRIED_HARNESS_ERRORS = ("timeout_after_", "harvester_produced_no_output", "nonzero_exit_")
+_R_UNAVAILABLE_ERRORS = ("rscript_not_found", "spawn_failed")
+#: A translation that does nothing: the harness alone. If it runs, the harness works.
+CONTROL_R_CODE = "invisible(NULL)\n"
+
+
+def _run(r_code, data_csv, required, ground_truth, **kw):
+    if _is_v2(ground_truth):
+        return _r_runner.run_r(r_code, data_csv, required=required,
+                               allowed_packages=_r_runner.ALLOWED_PACKAGES_V2, **kw)
+    return _r_runner.run_r(r_code, data_csv, required=required, **kw)
+
+
+def _run_with_harness_retry(r_code, data_csv, required, ground_truth):
+    """Run once; after a possible harness failure run once more on the long clock."""
+    res = _run(r_code, data_csv, required, ground_truth)
+    if not res.ok and (res.error or "").startswith(_RETRIED_HARNESS_ERRORS):
+        res = _run(r_code, data_csv, required, ground_truth, timeout_s=LONG_TIMEOUT_S)
+    return res
+
+
+def _harness_fault(res, data_csv, required, ground_truth) -> dict | None:
+    """A failure of OUR scoring machinery, as a stop or an excluded record -- never a 0.0.
+
+    d-bf8331 (2026-11-18): the oracle xlat-v2-weighted_descriptives-spss-s0 scored 0.0 when
+    Rscript hit the 60 s clock under a saturated queue (1.0 alone in 3.2 s, 11/11 on re-run).
+      * R missing or not starting: the run stops (RunnerUnavailable), as when Docker is down.
+      * the clock, no output, or a non-zero exit, twice: the harness then runs a CONTROL
+        translation (CONTROL_R_CODE). If the control runs, the harness works and the failure
+        is the translation's own (a loop, `quit()`, a crash): None, so it is scored 0.0 as
+        `does_not_execute`. Excluding it instead would let a translation dodge a zero by
+        hanging or quitting (consult 2026-12-02, C2-a/b). Only when the control fails too is
+        it ours: `ScorerTimeout` (our clock) or `ScorerFault` (framework/timeouts.py counts it
+        with the transport failures: excluded, never zeroed).
+    The player's answer stays on the record (a scorer exception would drop it), so it can be
+    re-graded once the machine is fixed.
+    """
+    if res.ok:
+        return None
+    err = res.error or ""
+    if err.startswith(_R_UNAVAILABLE_ERRORS):
+        from framework.container import RunnerUnavailable
+        raise RunnerUnavailable(f"code-translation scorer cannot run R: {err}")
+    if res.harness_fault and not err.startswith(_RETRIED_HARNESS_ERRORS):
+        # r_runner's own verdict: our preamble, temp folder or library probe failed before any
+        # player code ran (consult 2026-11-28 rounds 1-2). An errored record, never a 0.0.
+        return {"primary": 0.0, "breakdown": {"error": f"{HARNESS_ERROR}: {err}"}, "findings": []}
+    if not err.startswith(_RETRIED_HARNESS_ERRORS):
+        return None
+    control = _run(CONTROL_R_CODE, data_csv, required, ground_truth, timeout_s=LONG_TIMEOUT_S)
+    if control.ok:
+        return None
+    cerr = control.error or ""
+    if cerr.startswith(_R_UNAVAILABLE_ERRORS):
+        from framework.container import RunnerUnavailable
+        raise RunnerUnavailable(f"code-translation scorer cannot run R: {cerr}")
+    kind = "ScorerTimeout" if err.startswith("timeout_after_") else "ScorerFault"
+    return {"primary": 0.0, "breakdown": {"error": (
+        f"{kind}: the translation failed twice ({err}) and the harness's own control "
+        f"translation failed too ({cerr}); our machinery, not the player's answer")}, "findings": []}
 
 
 def _fail(required: list[str], gold: dict, category: str, detail: str) -> dict:

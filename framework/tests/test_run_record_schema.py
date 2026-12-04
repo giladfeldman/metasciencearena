@@ -133,6 +133,9 @@ SHAPE_FINGERPRINT_BY_VERSION = {
     # a record moved unchanged to the text-route sibling keeps its original arena, task set and input hash.
     # Built on this branch as v16; renumbered at the merge because main's v16 (reasoning_tokens) shipped first.
     17: "864612e142c5f283979b7adc45a309d6e50d8a131d77df7ef329a65162bd1ce3",
+    # v18 (2026-12-03, d-b8cf90) added instrument.rescore.gold_match and instrument.rescore.scope
+    # (framework/rescore.py: formula-selector gold match; the named-player exception, owner ruling 5).
+    18: "d3952fbf1dfaaa89ce4e4e578ef8b6f6bfbf5e610fa84149338612995be9e712",
 }
 
 

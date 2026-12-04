@@ -235,6 +235,9 @@ def prepare(argv: Sequence[str], *, effort: str | None, purpose: str,
     binary = hermetic.effective_binary(argv)
     model = _flag_value(argv, "--model", "-m")
 
+    if binary in hermetic.FORBIDDEN_CLI_BINARIES:
+        raise hermetic.ForbiddenCliError(
+            f"refusing to launch {binary!r}: {hermetic.FORBIDDEN_CLI_BINARIES[binary]} (d-72e459)")
     if binary == "claude" and (_flag_value(argv, "--session-id", "--resume") or "--continue" in argv):
         raise UnrecordableCall("the recorder chooses the Claude session id; argv must not carry one")
     effort, in_argv, effort_source = resolve_effort(binary, argv, effort, effort_reason, purpose)

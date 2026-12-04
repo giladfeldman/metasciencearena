@@ -90,7 +90,17 @@ if (length(ALLOWED_PKGS)) {
   .exprs <- tryCatch(parse(PLAYER_FILE), error = function(e) NULL)
   if (!is.null(.exprs)) {   # a parse error is reported by the normal run below
     .ships_with_r <- rownames(installed.packages(priority = c("base", "recommended")))
-    .bad <- sort(setdiff(.packages_named(.exprs), c(.ships_with_r, ALLOWED_PKGS)))
+    # The walk reads the PLAYER's code before the ready line: an error in it (`library(,)`,
+    # `` `::`() ``, an expression nested too deeply) is a verdict on that code, never a harness
+    # fault (consult 2026-11-28 round 3 F5).
+    .named <- tryCatch(.packages_named(.exprs), error = function(e) e)
+    if (inherits(.named, "error")) {
+      cat(toJSON(list(`__arena_error__` = paste0(
+        "unreadable_code: the code could not be checked for packages: ", conditionMessage(.named))),
+        auto_unbox = TRUE))
+      quit(status = 0)
+    }
+    .bad <- sort(setdiff(.named, c(.ships_with_r, ALLOWED_PKGS)))
     if (length(.bad)) {
       cat(toJSON(list(`__arena_error__` = paste0(
         "disallowed_package: the code loads ", paste(.bad, collapse = ", "),
@@ -127,6 +137,11 @@ penv <- new.env(parent = globalenv())
 # not thereby wrong. Any player that loads the data itself just overwrites these.
 for (.nm in c("data", "df", "x", "dat")) assign(.nm, .dat, envir = penv)
 
+# Everything above is the harness's own code (jsonlite, the data, the package check); this line
+# tells r_runner that it finished, so a nonzero exit BEFORE it is a harness fault, never the
+# player's (consult 2026-11-28 round 2 F6: a missing jsonlite scored every player 0).
+cat("__arena_harness_ready__\n", file = stderr())
+
 stdout_txt <- character(0)
 run_err <- NULL
 con <- textConnection("stdout_txt", "w", local = TRUE)
@@ -160,8 +175,13 @@ if (!ok) {
 # ---------------------------------------------------------------------------
 found <- list()
 put <- function(key, value) {
-  if (is.null(value) || !is.finite(suppressWarnings(as.numeric(value)[1]))) return(invisible())
-  if (is.null(found[[key]])) found[[key]] <<- as.numeric(value)[1]
+  # A value that is not a number (a nested list the player printed as JSON) is skipped, never an
+  # error: an error here stopped R after the player's code and scored a correct translation 0
+  # (consult 2026-11-28 round 3 F6).
+  if (is.null(value)) return(invisible())
+  num <- tryCatch(suppressWarnings(as.numeric(value)[1]), error = function(e) NA_real_)
+  if (length(num) != 1 || !is.finite(num)) return(invisible())
+  if (is.null(found[[key]])) found[[key]] <<- num
 }
 
 # 2a. An explicit JSON object on stdout still wins — it is the least ambiguous

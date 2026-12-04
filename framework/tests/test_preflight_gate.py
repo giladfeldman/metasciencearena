@@ -204,7 +204,8 @@ def test_code_closure_follows_imports_and_sees_a_change_in_an_imported_file(tmp_
 
 
 @pytest.mark.skipif(not (REPO / "arenas" / "power-review-code-v1" / "scorer.py").is_file(),
-                    reason="the power-review arenas are withheld from the public mirror -- NOT verified here")
+                    reason="arenas/power-review-code-v1/scorer.py and players/power_review_registry.yaml "
+                           "are withheld from the public mirror -- NOT verified here")
 def test_the_digest_covers_the_recorder_and_the_code_the_player_imports(monkeypatch):
     """Go review 2026-11-01 (Sol): _module_file passed type(fn) for a function, so recorder_code_sha256 was
     None in every stored configuration; the adapter's base class, the scorer's shared modules and outside
@@ -344,3 +345,31 @@ def test_import_dirs_are_read_from_the_inserting_modules_and_absent_modules_add_
     assert preflight._import_dirs_added_by_repo() == (Path.home() / "a" / "b",)
     mod.write_text('X_DIR = Path.home() / "a" / "b"\n', encoding="utf-8")  # constant but no insert
     assert preflight._import_dirs_added_by_repo() == ()
+
+
+def test_an_errored_record_without_evidence_does_not_abort_a_costly_run(tmp_path, fake_claude, in_process_runner,
+                                                                         monkeypatch):
+    """d-225133: one timed-out call (no call evidence, the answer never came back) used to raise
+    RecordContractViolation at once and lose every unplayed task. An errored record is now reported
+    at the end of the run; only an ANSWERED record without its evidence stops the run at once."""
+    monkeypatch.setattr(preflight, "dirty_run_files", lambda arena_dir: [])
+    monkeypatch.setattr(preflight, "find_review", lambda dg: {"_path": "test-review"})
+    inner_run = subprocess.run
+    seen = {"n": 0}
+
+    def timing_out(argv, *a, **kw):   # the first model call never answers
+        if isinstance(argv, list) and argv and "claude" in str(argv[0]).lower() and argv[1:] != ["--version"]:
+            seen["n"] += 1
+            if seen["n"] == 1:
+                fake_claude["calls"] += 1
+                raise subprocess.TimeoutExpired(argv, 60)
+        return inner_run(argv, *a, **kw)
+    monkeypatch.setattr(subprocess, "run", timing_out)
+    real_record_problems = preflight.record_problems
+    monkeypatch.setattr(preflight, "record_problems", lambda record, entry, **kw: (
+        real_record_problems(record, entry, **kw) or (
+            ["no call_config_sha256"] if "TimeoutExpired" in str(record["score"]["breakdown"].get("error")) else [])))
+    with pytest.raises(preflight.RecordContractViolation, match=r"1 record\(s\) lack their evidence"):
+        _run(tmp_path, max_tasks=preflight.PRETEST_N + 2)
+    assert fake_claude["calls"] == preflight.PRETEST_N + 2          # every task was played
+    assert len(read_records(tmp_path / "run.jsonl")) == preflight.PRETEST_N + 2

@@ -563,26 +563,12 @@ def test_antigravity_player_is_spawned_hermetically(monkeypatch, tmp_path):
         deterministic=False, prompt_template_path=str(prompt),
         agy_model="gemini-3.6-flash-low",
     )
+    # Since 2026-12-02 (d-72e459) the route is closed: the launch seam refuses `agy` outright,
+    # so the strongest containment statement is that nothing is spawned at all.
     calls = _capture_spawn(monkeypatch, agy_mod)
-    adapter.play_task({"input": {"text": "hi"}}, timeout_s=60)
-
-    assert len(calls) == 1
-    cwd, env = calls[0].get("cwd"), calls[0].get("env")
-
-    assert cwd is not None, "adapter still inherits the runner's cwd"
-    resolved = Path(cwd).resolve()
-    assert resolved != REPO_ROOT
-    assert REPO_ROOT not in resolved.parents, f"spawned inside the repo: {resolved}"
-
-    # `framework/parity.py` reads the private-split seed from the environment,
-    # so an inherited environment hands the player the seed that generates the
-    # private tasks.
-    assert env is not None, "adapter still inherits the runner's environment"
-    assert not [k for k in env if k.startswith("SCIENCEARENA_")], (
-        f"our own variables reached the player: "
-        f"{[k for k in env if k.startswith('SCIENCEARENA_')]}"
-    )
-    assert "ANTHROPIC_API_KEY" not in env
+    with pytest.raises(hermetic.ForbiddenCliError, match="d-72e459"):
+        adapter.play_task({"input": {"text": "hi"}}, timeout_s=60)
+    assert calls == []
 
 
 def test_antigravity_records_do_not_publish_as_uncontrolled(monkeypatch, tmp_path):
@@ -612,9 +598,8 @@ def test_antigravity_records_do_not_publish_as_uncontrolled(monkeypatch, tmp_pat
     adapter.prepare()
     assert adapter.containment_argv, "adapter declares no argv for the containment block"
 
-    _capture_spawn(monkeypatch, agy_mod)
-    adapter.play_task({"input": {"text": "hi"}}, timeout_s=60)
-
+    # The published August 2026 records carry this declared argv; play_task is refused
+    # since d-72e459, so the label is checked on the declaration alone.
     record = {"provenance": {
         "adapter_class": "AntigravityCliAdapter",
         "containment": hermetic.record_containment(adapter.containment_argv),

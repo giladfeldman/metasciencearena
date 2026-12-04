@@ -1,6 +1,8 @@
 {
   "_comment": "Shared case table for the TransportError class (d-685d09). Read by framework/tests/test_transport_error_rule.py AND leaderboard-app/lib/__tests__/unscoreable-parity.test.ts, so the Python and Node classifiers are held to the same answers. transport=true means the failure is the provider's or the network's (HTTP 429 / 5xx / connection), never the model's answer; sanitized is what framework.holdout.sanitize_error (and build-data.mjs sanitizeError) must reduce the message to on a held-out record.",
   "cases": [
+    {"error": "ScorerFault: R harness failed (nonzero_exit_1) and the control translation failed too",
+     "transport": true, "sanitized": "ScorerFault", "why": "d-bf8331 2026-12-02: our own scoring harness dying is never the player's answer"},
     {"error": "ValueError: x: y: returned HTTP 503 so I stopped",
      "transport": false, "sanitized": "ValueError", "why": "consult 2026-11-16: unspaced segments that are not exception types must not reach the anchor"},
     {"error": "RuntimeError: no_json: p: OpenAI-compatible endpoint returned HTTP 503: x",

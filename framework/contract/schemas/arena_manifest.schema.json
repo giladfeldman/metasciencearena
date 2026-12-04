@@ -313,6 +313,10 @@
                   "minLength": 1,
                   "description": "How big the defect is, measured (e.g. 'a fixed script scores 0.9167, 16/18 tasks')."
                 },
+                "size_measured": {
+                  "type": "boolean",
+                  "description": "Whether `size` was measured on stored records. Overrides the build's reading of the prose (d-1d6d0a); set it where the prose would mislead (a measured size with an 'other players not measured' caveat)."
+                },
                 "since": {
                   "type": "string",
                   "format": "date",

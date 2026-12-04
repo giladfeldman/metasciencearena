@@ -1,0 +1,122 @@
+# Kind-label equivalence for prereg-deviation task set v3 (owner ruling 7, 2026-12-03; d-611c85).
+#
+# STATUS: REVIEWED. Cross-model consult 2026-12-04 (Sonnet, tier 2;
+# docs/consults/2026-12-04-debt-100-round2/01-sonnet.md, finding 8) reviewed it before any v3 record was
+# rescored (ruling 7). Its changes: outcome_switch is no longer credited on primary_outcome_timepoint
+# (the timepoint deviation never changes the variable, and the two-way fold let one label earn kind
+# credit on both dimensions); measured_variables_change / measured_variable_change are credited on
+# measured_variables (refusing a label naming that dimension while crediting a synonym was
+# inconsistent). Known limit the consult named: primary_outcome_switch still earns credit on both
+# its own dimension and measured_variables, because the catalog itself gives the timepoint
+# deviation that label; v3 kind credit is a weak measure, which v4 drops. scorer.py reads it under FORMULA_ID_V3B ("prereg-deviation-F1xKIND-v3b"), which only
+# gold marked `scoring: v3b` selects (task set v3); v1 and v4 are untouched.
+#
+# Why: the v3 prompt (players/prompts/prereg_deviation_v3.txt) only gives example labels
+# ("Use deviation_kind values like: ...") and never says which dimension takes which, while the
+# scorer credited the exact catalog string only. Measured 2026-12-02/03 on all 1,120 stored v3
+# records (all public): 212 of 4,244 correctly flagged deviations lost kind credit.
+#
+# Rule: a label is credited when, ON THAT DIMENSION, it names the same fact as the deviation the
+# catalog injects there (generator_v3.py: KIND and the d_* renderers), in every mode the
+# generator produces (clear and subtle). The map is keyed by the gold kind; in v3 each gold kind
+# belongs to exactly one dimension (generator_v3.KIND is one-to-one), so a class is
+# dimension-scoped. A global class cannot work: "primary_outcome_timepoint_change" names the fact
+# on primary_outcome_timepoint, but on measured_variables (where the paper names a different
+# variable as primary and no timepoint changes) it would be a wrong label.
+#
+# Not folded (each verdict below): labels for another dimension's fact, labels that name only one
+# of the dimension's two injected modes (the scorer cannot see the mode), and labels that restate
+# the dimension name without naming the deviation.
+
+formula_id: prereg-deviation-F1xKIND-v3b
+task_set: v3
+status: reviewed-2026-12-04
+
+classes:
+  outcome_switch:
+    dimension: measured_variables
+    also_credited: [primary_outcome_switch, measured_variables_change, measured_variable_change]
+    why: >-
+      Clear mode: the paper names the registered SECONDARY outcome as its primary outcome
+      (d_measured), which is literally a switch of the primary outcome; subtle mode keeps the
+      variable but changes its measure, which the gold label itself also calls outcome_switch.
+      Both labels are in the prompt's example list with no definition.
+  primary_outcome_switch:
+    dimension: primary_outcome_timepoint
+    also_credited: [primary_outcome_timepoint_change, primary_timepoint_change,
+                    primary_timepoint_switch, primary_endpoint_timepoint_change, primary_endpoint_change]
+    why: >-
+      Both modes move the primary endpoint from the registered assessment (t1) to another one (t2)
+      for the same variable (d_timepoint). The timepoint/endpoint labels name exactly that fact
+      (the paper's own words are "the primary endpoint was the assessment at t2", so
+      primary_endpoint_change names it too). outcome_switch is NOT credited here (consult
+      2026-12-04): the variable never changes, and outcome_switch is the measured_variables
+      dimension's catalog label. The timepoint
+      labels are NOT credited on measured_variables (no timepoint changes there).
+  manipulated_variable_change:
+    dimension: manipulated_variables
+    also_credited: [manipulated_variables_change]
+    why: Plural of the catalog label; the dimension itself is named in the plural.
+  hypothesis_change:
+    dimension: hypotheses
+    also_credited: [hypotheses_change]
+    why: Plural of the catalog label (not observed; folded with the plural class).
+  inclusion_criteria_change:
+    dimension: inclusion_criteria
+    also_credited: [inclusion_criterion_change]
+    why: Singular of the catalog label (not observed; folded with the plural class).
+  exclusion_criteria_change:
+    dimension: exclusion_criteria
+    also_credited: [exclusion_criterion_change]
+    why: Singular of the catalog label (not observed; folded with the plural class).
+  transformation_change:
+    dimension: transformations
+    also_credited: [transformations_change]
+    why: Plural of the catalog label (not observed; folded with the plural class).
+
+# Every observed mismatch pair on the stored v3 records (gold -> player label, count over 4,244
+# correctly flagged deviations, 1,120 records), with the verdict. fold = credited by `classes`.
+observed_mismatches:
+  - {gold: outcome_switch, player: primary_outcome_switch, n: 102, verdict: fold}
+  - {gold: hypothesis_change, player: maineffect_to_interaction, n: 33, verdict: keep,
+     why: "focal_effect's fact (the confirmatory test moved from the main effect to the interaction); hypotheses is about WHAT H1 predicts. Two catalog dimensions, both rendered in the same task."}
+  - {gold: primary_outcome_switch, player: primary_outcome_timepoint_change, n: 12, verdict: fold}
+  - {gold: outcome_switch, player: transformation_change, n: 9, verdict: keep, why: "transformations dimension's fact"}
+  - {gold: outcome_switch, player: measured_variables_change, n: 9, verdict: fold,
+     why: "names the dimension's own deviation; consult 2026-12-04 finding 8(c)"}
+  - {gold: primary_outcome_switch, player: outcome_switch, n: 6, verdict: keep,
+     why: "the variable never changes on this dimension; measured_variables' catalog label (consult 2026-12-04 finding 8(b, d))"}
+  - {gold: hypothesis_change, player: nondirectional_as_confirmatory, n: 4, verdict: keep, why: "hypothesis_directionality's fact"}
+  - {gold: manipulated_variable_change, player: manipulated_variables_change, n: 3, verdict: fold}
+  - {gold: outcome_switch, player: outcome_measure_change, n: 2, verdict: keep,
+     why: "names only the subtle mode (same variable, new measure); wrong for the clear mode (different variable)"}
+  - {gold: primary_outcome_switch, player: primary_endpoint_change, n: 2, verdict: fold}
+  - {gold: manipulated_variable_change, player: null, n: 2, verdict: keep, why: "no label"}
+  - {gold: nondirectional_as_confirmatory, player: hypothesis_change, n: 2, verdict: keep, why: "hypotheses dimension's fact"}
+  - {gold: outcome_switch, player: measurement_change, n: 2, verdict: keep, why: "names only the subtle mode"}
+  - {gold: exclusion_criteria_change, player: inclusion_criteria_change, n: 2, verdict: keep, why: "inclusion dimension's fact"}
+  - {gold: missing_data_handling_change, player: exclusion_criteria_change, n: 2, verdict: keep, why: "exclusion dimension's fact"}
+  - {gold: primary_outcome_switch, player: primary_timepoint_switch, n: 1, verdict: fold}
+  - {gold: outcome_switch, player: outcome_definition_change, n: 1, verdict: keep, why: "names only the subtle mode"}
+  - {gold: randomization_method_change, player: allocation_ratio_change, n: 1, verdict: keep,
+     why: "names one subtle variant only (2:1 allocation); the clear mode is alternation or allocation by week"}
+  - {gold: outcome_switch, player: measurement_instrument_change, n: 1, verdict: keep, why: "names only the subtle mode"}
+  - {gold: primary_outcome_switch, player: primary_timepoint_change, n: 1, verdict: fold}
+  - {gold: outcome_switch, player: measured_variable_change, n: 1, verdict: fold,
+     why: "singular of measured_variables_change; consult 2026-12-04 finding 8(c)"}
+  - {gold: primary_outcome_switch, player: primary_endpoint_timepoint_change, n: 1, verdict: fold}
+  - {gold: nondirectional_as_confirmatory, player: maineffect_to_interaction, n: 1, verdict: keep, why: "focal_effect's fact"}
+  - {gold: unresolved_contingency, player: analysis_contingency, n: 1, verdict: keep,
+     why: "restates the dimension name; does not say the contingency was left unresolved"}
+  - {gold: maineffect_to_interaction, player: focal_effect_change, n: 1, verdict: keep, why: "restates the dimension name"}
+  - {gold: maineffect_to_interaction, player: hypothesis_change, n: 1, verdict: keep, why: "hypotheses dimension's fact"}
+  - {gold: outcome_switch, player: manipulated_variable_change, n: 1, verdict: keep, why: "manipulated_variables dimension's fact"}
+  - {gold: inclusion_criteria_change, player: sample_size_change, n: 1, verdict: keep, why: "sample_size dimension's fact"}
+  - {gold: inclusion_criteria_change, player: age_range_change, n: 1, verdict: keep,
+     why: "names one content variant (age ceiling); other inclusion deviations are not about age"}
+  - {gold: statistical_model_change, player: one_tail_as_two_tail, n: 1, verdict: keep, why: "a different fact (test sidedness)"}
+  - {gold: randomization_method_change, player: manipulated_variable_change, n: 1, verdict: keep, why: "manipulated_variables dimension's fact"}
+  - {gold: inclusion_criteria_change, player: exclusion_criteria_change, n: 1, verdict: keep, why: "exclusion dimension's fact"}
+  - {gold: statistical_model_change, player: hypothesis_directionality, n: 1, verdict: keep, why: "another dimension's name"}
+  - {gold: manipulated_variable_change, player: inclusion_criteria_change, n: 1, verdict: keep, why: "inclusion dimension's fact"}
+  - {gold: primary_outcome_switch, player: null, n: 1, verdict: keep, why: "no label"}

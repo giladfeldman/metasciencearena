@@ -329,6 +329,40 @@ def _record_has_a_verdict(rec: dict) -> bool:
     return not ((rec.get("score") or {}).get("breakdown") or {}).get("error")
 
 
+def _refuse_truncation_retry_at_same_ceiling(player: str, records) -> None:
+    """``--include-truncated`` is a CEILING RAISE, never a re-sample (d-a9e5e5).
+
+    2026-11-17: it re-played idv1 Nemotron-super at the same 4096 its records were cut at,
+    and a lucky finish replaced the truncation -- the score then measured luck at a fixed
+    ceiling. Refuse when the player's declared ceiling is absent or not above the ceiling a
+    truncated record says was sent. A record that does not say what it was sent cannot be
+    compared; it is allowed with a warning (the per-task "hopeless" stop still applies).
+    """
+    from framework.ceilings import sent_ceiling
+    cut = [r for r in records if _record_is_truncated(r)]
+    if not cut:
+        return
+    entry = next((e for e in load_registry(registry_path()) if e.get("player_id") == player), None)
+    if entry is None:
+        print(f"[retry] WARNING: {player} is not in the registry; cannot check that its ceiling was raised.")
+        return
+    declared = _timeouts.declared_max_tokens(entry)
+    known = {r["task_id"]: sent_ceiling(r) for r in cut if sent_ceiling(r) is not None}
+    unknown = sorted(r["task_id"] for r in cut if sent_ceiling(r) is None)
+    blocked = sorted(t for t, c in known.items() if declared is None or declared <= c)
+    if blocked:
+        worst = max(known[t] for t in blocked)
+        raise SystemExit(
+            f"refusing --include-truncated for {player}: its declared max_tokens is "
+            f"{declared if declared is not None else 'not declared'}, not above the {worst} ceiling "
+            f"{len(blocked)} truncated record(s) were cut at ({blocked[:6]}). Raise the ceiling in "
+            f"players/registry.yaml first; re-playing at the same ceiling re-samples the model "
+            f"until a run happens to finish (d-a9e5e5).")
+    if unknown:
+        print(f"[retry] WARNING: {len(unknown)} truncated record(s) do not say what ceiling was sent "
+              f"({unknown[:6]}); cannot prove {declared} is a raise.")
+
+
 def _cmd_retry_failed(args):
     """Rate-limit-aware retry loop for a single flaky (LLM/HTTP) player.
 
@@ -378,6 +412,9 @@ def _cmd_retry_failed(args):
     # drag the others through pointless rounds, and a round that gained something
     # elsewhere must not mask it.
     hopeless: set[str] = set()
+
+    if getattr(args, "include_truncated", False) and target.exists():
+        _refuse_truncation_retry_at_same_ceiling(player, read_records(target))
 
     for round_i in range(1, args.max_rounds + 1):
         existing = {r["task_id"]: r for r in read_records(target)} if target.exists() else {}
@@ -1405,8 +1442,10 @@ def build_parser() -> argparse.ArgumentParser:
                               "carries a real-looking score computed from half an "
                               "answer and is indistinguishable from incapability. "
                               "ONLY useful once max_tokens has actually been raised "
-                              "for the player -- otherwise the retry re-truncates, "
-                              "which this detects and stops on.")
+                              "for the player: refused when the player's declared "
+                              "max_tokens is not above a truncated record's sent "
+                              "ceiling (d-a9e5e5), and a task that re-truncates "
+                              "after a raise is stopped on.")
     # ANSWER-PRESERVING IS THE DEFAULT (d-24a295, 2026-10-19). A task whose call
     # returned the model's answer (schema-rejected, or unparseable with its raw kept)
     # is answered: only calls that produced no answer (429, 5xx, timeouts) are

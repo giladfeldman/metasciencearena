@@ -34,6 +34,13 @@ commitment *is*.
 ## Scoring
 
 `composite = detection_f1 × kind_accuracy` (formula `prereg-deviation-F1xKIND-v3`; v3, 2026-11-16: precision, recall and kind_accuracy are reported as n/a, not 1.0, when their denominator is empty, primary unchanged).
+**Task set v4 (draft, 2026-11-28; not played, not published):** `primary = max(0, hit rate - false-alarm rate)`
+per task (formula `prereg-deviation-HminusFA-v4`). Hit rate = share of deviating rows flagged; false-alarm
+rate = share of consistent rows flagged; a row the answer leaves out counts as wrong in its own
+direction. Flagging every row, or none, scores 0. `deviation_kind`, summaries and confidence never
+change the score (confidence is reported as Brier). The formula is chosen by the gold's `instrument`
+field, so v1 and v3 keep `detection_f1 × kind_accuracy` below.
+
 Detection F1 is over deviation vs no-deviation across dimensions; `kind_accuracy` is
 the fraction of correctly-flagged deviations given the right `deviation_kind`. Stated
 confidence is reported apart as a Brier score (lower is better) and never changes the
@@ -44,7 +51,7 @@ composite; a missing confidence costs nothing. Findings: `deviation_missed`, `de
 
 - **Revealed** (`--split revealed`, seed 0): published gold + full per-task results
   in the Open Benchmark, so developers can reproduce and audit scoring.
-- **Private** (`--split private`): secret seed (`task_sets/<version>/.private_seed`; v1 and v3 each have their own) + any
+- **Private** (`--split private`): secret seed (`task_sets/<version>/.private_seed`; v1, v3 and v4 each have their own) + any
   hand-curated real prereg/paper pairs under `_held_out/`; findings redacted, scores
   on the official leaderboard. Same tier matrix and deviation-kind coverage as
   revealed — enforced by `python tools/check_parity.py prereg-deviation-v1`.

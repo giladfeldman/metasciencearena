@@ -92,6 +92,7 @@ def _retry_delay(attempt: int, response: requests.Response | None) -> float:
                 pass  # Retry-After may be an HTTP-date; fall through to backoff
     return float(2 ** (attempt - 1))  # 1s, 2s, 4s
 
+from framework import prompt_fill
 from framework.player_adapter import (
     PlayerAdapter,
     _extract_json_value,
@@ -329,8 +330,51 @@ def _content_echoes_reasoning(raw: object, content: object) -> bool:
         return False
     if not isinstance(message, dict):
         return False
-    return any(isinstance(message.get(k), str) and message[k].strip() == content.strip()
-               for k in ("reasoning_content", "reasoning"))
+    c = content.strip()
+    for r in _reasoning_texts(message):
+        if c == r:
+            return True
+        # d-c05073 (2026-12-02): a near copy is an echo too -- a TRUNCATED copy of the
+        # reasoning (its START, cut off), or prose then the reasoning as the tail. Only long
+        # texts are compared, so a short reasoning ("OK.") quoted inside a real answer is
+        # never an echo. Not `c in r`: reasoning models write their final answer inside the
+        # reasoning and then give it, and containment refused those correct answers
+        # (consult 2026-12-02, C1-d).
+        if len(c) >= _ECHO_MIN_CHARS and r.startswith(c):
+            return True
+        if len(r) >= _ECHO_MIN_CHARS and c.endswith(r):
+            return True
+    return False
+
+
+#: Shortest text compared as a reasoning echo by containment (d-c05073).
+_ECHO_MIN_CHARS = 100
+
+
+def _reasoning_texts(message: dict) -> list[str]:
+    return [message[k].strip() for k in ("reasoning_content", "reasoning")
+            if isinstance(message.get(k), str) and message[k].strip()]
+
+
+def _drop_echoed_reasoning(raw: object, content: object):
+    """The text AFTER a copy of the reasoning inside `content` (d-c05073).
+
+    A reply whose content repeats the reasoning and THEN gives an answer must be read from
+    the answer: scanning the whole content scored the first draft inside the copied
+    reasoning. Content without such a copy is returned unchanged.
+    """
+    if not isinstance(content, str) or not isinstance(raw, dict):
+        return content
+    try:
+        message = raw["choices"][0]["message"]
+    except (KeyError, IndexError, TypeError):
+        return content
+    if not isinstance(message, dict):
+        return content
+    for r in _reasoning_texts(message):
+        if len(r) >= _ECHO_MIN_CHARS and r in content:
+            return content[content.rfind(r) + len(r):]
+    return content
 
 
 def _chat_content_from_response(response: requests.Response, player_id: str) -> str:
@@ -384,44 +428,10 @@ def _pdf_to_text(document_bytes_b64: str, timeout_s: int) -> str:
     return text
 
 
-def _paged_text(text: str) -> tuple[str, int]:
-    """pdftotext text with an explicit marker before each page; returns (text, pages).
-
-    pdftotext ends every page with a form feed (U+000C). A model cannot be asked
-    for a page number it has no way to count, so a prompt that wants pages uses
-    {{INPUT_TEXT_PAGED}}, which puts "=== Page N ===" in front of page N. Plain
-    {{INPUT_TEXT}} is left exactly as before (the existing -via-pdftotext boards).
-    """
-    pages = text.split("\f")
-    if len(pages) > 1 and not pages[-1].strip():
-        pages = pages[:-1]
-    return "\n".join(f"=== Page {i} ===\n{pg}" for i, pg in enumerate(pages, 1)), len(pages)
-
-
-_PLACEHOLDER_RE = re.compile(r"\{\{(INPUT_TEXT|INPUT_TEXT_PAGED|N_PAGES)\}\}")
-
-
-def _fill_template(template: str, input_str: str) -> str:
-    """Fill {{INPUT_TEXT}}, {{INPUT_TEXT_PAGED}} and {{N_PAGES}} in ONE pass over the
-    template, so a placeholder-shaped string inside the paper is never substituted.
-    A template may carry the document once: both text slots would send it twice."""
-    names = set(_PLACEHOLDER_RE.findall(template))
-    if {"INPUT_TEXT", "INPUT_TEXT_PAGED"} <= names:
-        raise RuntimeError("prompt template has both {{INPUT_TEXT}} and {{INPUT_TEXT_PAGED}}; "
-                           "the document would be sent twice")
-    paged = n_pages = None
-    if names & {"INPUT_TEXT_PAGED", "N_PAGES"}:
-        paged, n_pages = _paged_text(input_str)
-
-    def sub(m: "re.Match[str]") -> str:
-        name = m.group(1)
-        if name == "INPUT_TEXT":
-            return input_str
-        if name == "INPUT_TEXT_PAGED":
-            return paged
-        return str(n_pages)
-
-    return _PLACEHOLDER_RE.sub(sub, template)
+# One fill for every adapter (framework/prompt_fill.py, d-2f5c9e); kept under the old names.
+_paged_text = prompt_fill.paged_text
+_PLACEHOLDER_RE = prompt_fill._PLACEHOLDER_RE
+_fill_template = prompt_fill.fill_template
 
 
 def request_body_record(body: dict, extra_headers: dict | None = None) -> dict:
@@ -795,6 +805,8 @@ class OpenAIChatCompletionsAdapter(PlayerAdapter):
                     f"{self.player_id}: asked for {self.openai_model!r} but the response names "
                     f"{served!r}; refusing to score another model's answer under this player")
         content = _chat_content_from_response(response, self.player_id)
+        if not _content_echoes_reasoning(self._last_raw_response, content):
+            content = _drop_echoed_reasoning(self._last_raw_response, content)
         if _content_echoes_reasoning(self._last_raw_response, content):
             raise RuntimeError(
                 f"{self.player_id}: the reply's content is a copy of its reasoning text "

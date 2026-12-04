@@ -71,6 +71,7 @@ running the same instrument are a REPLICATION, not two models. See
 """
 from __future__ import annotations
 
+import datetime as dt
 import hashlib
 import json
 import re
@@ -141,17 +142,32 @@ def inference_config(entry: dict) -> dict | None:
 EFFORT_KEYS = ("anthropic_effort", "codex_effort", "gemini_thinking_level")
 
 
-#: Gemini sampling keys (players/adapters/gemini_native.py). Part of rule B's SHAPE only: two
-#: Gemini entries that differ in seed are not the same instrument, so they may carry different
-#: names. NOT yet read by rule A (`_declared_settings`): doing so flags two pre-existing
-#: entries on one instrument and needs an owner rename decision (debt: Gemini sampling blind
-#: spot in rule A). Mirror: leaderboard-app/scripts/lib/identity.mjs geminiSampling.
+#: Gemini sampling keys (players/adapters/gemini_native.py). Part of rule B's shape AND, since
+#: 2026-12-02 (d-3a8523), of rule A: two Gemini entries that differ in seed, temperature or JSON
+#: mode are not one instrument. Mirror: leaderboard-app/scripts/lib/identity.mjs geminiSampling.
 GEMINI_SAMPLING_KEYS = ("gemini_temperature", "gemini_seed", "gemini_response_json")
 
 
 def gemini_sampling(entry: dict) -> str | None:
     parts = [f"{k}={entry[k]}" for k in GEMINI_SAMPLING_KEYS if entry.get(k) is not None]
     return " ".join(parts) or None
+
+
+#: Rule A violations awaiting an owner rename, by instrument: (debt id, expiry YYYY-MM-DD). Named
+#: and expiring, never silent: after the expiry the violation is reported again, and an exemption
+#: whose instrument no longer violates rule A is itself reported (remove it). Mirror:
+#: identity.mjs RULE_A_PENDING_RENAMES.
+RULE_A_PENDING_RENAMES: dict[str, tuple[str, str]] = {
+    # ccf (seed 7) and mic (no seed, JSON mode) share it; owner decision D3 in
+    # the private decision log (2026-12-02).
+    "gemini-flash-lite-latest-native-default-thinking-seed7": ("d-3a8523", "2027-01-31"),
+}
+
+
+def _registry_is_a_public_subset() -> bool:
+    """True in the public mirror, whose registry is the filtered public copy."""
+    from framework import publish
+    return publish.IN_PUBLIC_MIRROR
 
 
 def declared_effort(entry: dict) -> str | None:
@@ -214,7 +230,7 @@ def _declared_settings(entry: dict) -> str:
     return cfg if eff is None else f"{cfg} cli_effort={eff}"
 
 
-def audit_registry(entries: list[dict]) -> list[str]:
+def audit_registry(entries: list[dict], today: "dt.date | None" = None, *, subset: bool = False) -> list[str]:
     """Check declared instruments against the configs they claim to name.
 
     Returns a list of human-readable violations; empty means clean. Three rules,
@@ -278,12 +294,25 @@ def audit_registry(entries: list[dict]) -> list[str]:
                  e.get("adapter_class"), declared_effort(e), gemini_sampling(e))
         by_shape.setdefault(shape, []).append(e)
 
+    today = today or dt.date.today()
     for inst, group in sorted(by_instrument.items()):
-        configs = {(_declared_settings(e), declared_effort(e)) for e in group}
+        configs = {(_declared_settings(e), declared_effort(e), gemini_sampling(e)) for e in group}
+        pending = RULE_A_PENDING_RENAMES.get(inst)
+        if pending is not None and today <= dt.date.fromisoformat(pending[1]):
+            # "No longer needed" is a judgement about the WHOLE registry. The public mirror
+            # carries a filtered copy (players of unlisted arenas dropped, publish.
+            # _public_registry), which can drop one arm of the pair, so there the check
+            # would refuse every load of a registry that is fine (d-58aa5a, 2026-12-04).
+            # A caller holding a subset says so (`subset=True`: the site build's public copy).
+            if len(configs) <= 1 and not subset and not _registry_is_a_public_subset():
+                problems.append(
+                    f"instrument {inst!r}: the rule A exemption ({pending[0]}) is no longer needed; "
+                    "remove it from RULE_A_PENDING_RENAMES (identity.py and identity.mjs).")
+            continue
         if len(configs) > 1:
             ids = ", ".join(sorted(str(e.get("player_id")) for e in group))
             rendered = sorted(
-                f"{c} {eff}".strip() if eff else c for c, eff in configs
+                " ".join(x for x in (c, eff, gs) if x) for c, eff, gs in configs
             )
             problems.append(
                 f"instrument {inst!r} is declared on entries with {len(configs)} "

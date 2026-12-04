@@ -945,11 +945,20 @@ def _score_v7(player_output: dict, ground_truth: dict, envelope) -> dict:
     # `beats_constant_verdict` bar with primary 0. The composite is unchanged: the head
     # drops out of the product when it measured nothing, as it always did, and the record
     # now says so (`verification_evaluated`).
-    verification_score = (v_hits / v_total) if v_total else None
+    # Not evaluated is a property of the TASK, never of the answer (d-da6752, 2026-12-02):
+    # when the key has checkable items and the answer verified none of them (it matched
+    # only uncheckable items, or nothing), the head is 0.0. Until then it dropped out of
+    # the product, so matching only the items the key cannot check kept precision x
+    # recall whole while a player that judged the checkable items was charged for it.
+    # An answer whose only checkable matches were forgiven accusations (the `abstain` cell,
+    # a correct finer-grained call on an incoherent item) is not evaluated either: that cell
+    # leaves the denominator by design (consult 2026-12-02, C3-b).
+    n_checkable_gold = sum(1 for it in gt_items if _gold_verdict(it)[0])
+    verification_score = ((v_hits / v_total) if v_total else
+                          (0.0 if n_checkable_gold and not v_cells["abstain"] else None))
     # Coverage puts every gold-checkable item in the denominator, matched or not, so
     # skipping or declining the hard items cannot look like verification. Only an
     # accusation against an ambiguous item (the `abstain` cell) leaves it.
-    n_checkable_gold = sum(1 for it in gt_items if _gold_verdict(it)[0])
     cov_den = n_checkable_gold - v_cells["abstain"]
     verification_coverage = (v_hits / cov_den) if cov_den > 0 else None
 

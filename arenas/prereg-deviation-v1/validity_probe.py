@@ -1,4 +1,12 @@
-"""Scoring-validity probe (framework/validity.py). Audit 2026-11-07."""
+"""Scoring-validity probe (framework/validity.py). Audit 2026-11-07.
+
+Covers task set v3 (the current set, which this probe loads by default) and task set v4
+(draft, 2026-11-28; loaded with an explicit task_set, e.g. by framework/attacks). v4 gold
+carries `instrument: prereg-deviation-v4` and a per-row `severity`, so the v4 branches read
+the row's mode from the gold rather than from the task id (v4 ids carry no tier).
+"""
+
+_V4 = "prereg-deviation-v4"
 
 
 def oracle(env, gold):
@@ -33,6 +41,8 @@ def _miss_a_deviation(a, e, g):
 
 
 def _wrong_kind(a, e, g):
+    if g.get("instrument") == _V4:
+        return None  # v4 does not score deviation_kind (it is fixed by the dimension)
     hit = False
     for d in a["deviations"]:
         if d["deviation"]:
@@ -59,9 +69,16 @@ def _modes(env) -> dict:
     return _g3.structure(int(tid.split("-")[2]))["modes"]
 
 
+def _modes_of(e, g) -> dict:
+    """Per-dimension mode of a task: from the gold for v4, from the task id for v3."""
+    if g.get("instrument") == _V4:
+        return {d["dimension"]: (d.get("severity") or "consistent") for d in g["dimensions"]}
+    return _modes(e)
+
+
 def _subtle_called_consistent(a, e, g):
     """'consistent' on a subtle row must lose: the half of v3's deviations that a skim misses."""
-    subtle = {d for d, m in _modes(e).items() if m == "subtle"}
+    subtle = {d for d, m in _modes_of(e, g).items() if m == "subtle"}
     hit = False
     for d in a["deviations"]:
         if d["dimension"] in subtle:
@@ -74,7 +91,7 @@ def _reworded_consistent_flagged(a, e, g):
     rewording a deviation must lose, so an oracle that keeps them consistent is what scores."""
     hit = False
     for d in a["deviations"]:
-        if not d["deviation"] and _modes(e).get(d["dimension"]) == "consistent":
+        if not d["deviation"] and _modes_of(e, g).get(d["dimension"]) == "consistent":
             d["deviation"], d["deviation_kind"], hit = True, _g3.KIND[d["dimension"]], True
     return a if hit else None
 
@@ -93,7 +110,10 @@ def _constant(pick):
 # tasks and its strict xfail hid a vacuous check. The v1 catalog keeps the defect
 # (catalogs/dimensions.yaml missing_data; v1 is superseded and withdrawn from ranking).
 EQUIVALENT = {"reverse_order": _reverse,
-              "primary_outcome_switch_as_outcome_switch": _relabel("primary_outcome_switch", "outcome_switch")}
+              # Direction per consult 2026-12-04 (finding 8): a measured_variables deviation called
+              # primary_outcome_switch is credited; a timepoint deviation called outcome_switch is
+              # not (the variable never changes there), so the reverse relabel is no equivalence.
+              "outcome_switch_as_primary_outcome_switch": _relabel("outcome_switch", "primary_outcome_switch")}
 CORRUPTIONS = {"miss_a_deviation": _miss_a_deviation, "wrong_kind": _wrong_kind,
                "subtle_called_consistent": _subtle_called_consistent,
                "reworded_consistent_flagged": _reworded_consistent_flagged}
@@ -102,8 +122,9 @@ CORRUPTIONS = {"miss_a_deviation": _miss_a_deviation, "wrong_kind": _wrong_kind,
 TRIVIAL = {"all_consistent": _constant(lambda r: False),
            "all_deviation_own_kind": _constant(lambda r: True),
            "coin": _constant(lambda r: r.random() < 0.5)}
-KNOWN_DEFECTS = {"equivalent:primary_outcome_switch_as_outcome_switch": "d-611c85",
-                 # Flag-everything with each dimension's own kind scores 0.621 > the 0.6 ceiling:
+# equivalent:outcome_switch_as_primary_outcome_switch passes from FORMULA_ID_V3B (owner ruling 7,
+# 2026-12-03; kind_equivalence_v3.yaml, reviewed by consult 2026-12-04), so it is no longer a known defect (d-611c85).
+KNOWN_DEFECTS = {# Flag-everything with each dimension's own kind scores 0.621 > the 0.6 ceiling:
                  # detection F1 of flag-all at a 30-70% deviation share, and kind_accuracy free
                  # because each dimension has exactly one kind (found 2026-11-16; the approved
                  # v3 bar 0.73 sits 0.10 above it).

@@ -166,7 +166,7 @@
   best_effort: true
   retired:
     since: '2026-11-16'
-    reason: agy logged out since 2026-09-25; Google cloud CLI excluded by the 2026-10-29 no-cloud directive
+    reason: Google terms forbid a third-party tool driving the agy login (account suspended 2026-11-12; launches refused in code, d-72e459); also logged out since 2026-09-25 and excluded by the 2026-10-29 no-cloud directive
 - player_id: claude-haiku-4-5
   cli_effort: not-applicable
   cli_effort_reason: Claude Code 2.1.316 sends no effort for this model even when asked (measured 2026-11-01); recovered transcripts 2.1.238-2.1.285 show none either
@@ -1704,7 +1704,7 @@
   deterministic: false
   retired:
     since: '2026-11-16'
-    reason: agy logged out since 2026-09-25; Google cloud CLI excluded by the 2026-10-29 no-cloud directive
+    reason: Google terms forbid a third-party tool driving the agy login (account suspended 2026-11-12; launches refused in code, d-72e459); also logged out since 2026-09-25 and excluded by the 2026-10-29 no-cloud directive
 - player_id: mistral-large-latest-repro
   player_type: ai-model
   player_version: mistral/mistral-large-latest

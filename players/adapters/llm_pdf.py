@@ -24,9 +24,7 @@ The framework runs non-deterministic players for `trials` repetitions.
 from __future__ import annotations
 
 import base64
-import json
 import os
-import re
 import shutil
 import subprocess
 import tempfile
@@ -37,29 +35,22 @@ from framework.player_adapter import PlayerAdapter, register_adapter_class
 from framework import hermetic, model_call
 
 
-def _strip_fences(s: str) -> str:
-    s = s.strip()
-    if s.startswith("```"):
-        s = s.split("\n", 1)[-1]
-        s = s.rsplit("```", 1)[0]
-    return s.strip()
-
-
 def _coerce_output(raw: str) -> dict:
-    """Permissively coerce an LLM response into the arena output shape."""
-    candidate = _strip_fences(raw)
+    """Permissively coerce an LLM response into the arena output shape.
+
+    A reply that is not JSON is taken as the page text, by design -- but never a reasoning
+    block, and never a JSON answer cut off at the output ceiling, whose scaffolding
+    (`{"full_text": "...`) was scored as page text (consult 2026-12-02, C1-c): both raise.
+    """
+    from framework.answer_parse import NoJsonAnswer, _strip_reasoning, extract_json_object
+    raw = _strip_reasoning(raw)
+    # The one shared reader (owner ruling 1, 2026-12-03, d-66c2d7): a cut-off answer raises,
+    # the LAST complete answer OBJECT wins, and a reply with no JSON object at all is page
+    # text (an object reader, so citation markers such as "[1]" in page text are not an answer).
     try:
-        data = json.loads(candidate)
-    except Exception:
-        m = re.search(r"\{[\s\S]*\}", raw)
-        if not m:
-            return {"full_text": raw.strip(), "pages": [raw.strip()], "footnotes": []}
-        try:
-            data = json.loads(m.group(0))
-        except Exception:
-            return {"full_text": raw.strip(), "pages": [raw.strip()], "footnotes": []}
-    if not isinstance(data, dict):
-        return {"full_text": str(data), "pages": [str(data)], "footnotes": []}
+        data = extract_json_object(raw)
+    except NoJsonAnswer:
+        return {"full_text": raw.strip(), "pages": [raw.strip()], "footnotes": []}
     full_text = str(data.get("full_text") or "")
     pages = data.get("pages")
     if not isinstance(pages, list):
@@ -143,13 +134,18 @@ class LlmCliPdfAdapter(PlayerAdapter):
         """
         return _coerce_output(raw)
 
+    def _text_prompt(self, text: str) -> str:
+        """The text-input prompt: every text placeholder filled (framework.prompt_fill, d-2f5c9e)."""
+        from framework.prompt_fill import fill_template
+        return fill_template(self._template, text)
+
     def _play_text(self, envelope: dict, *, timeout_s: int) -> dict:
         """The text-input path: no file, no tools -- the document is in the prompt."""
         from players.adapters.openai_compatible import _pdf_to_text
         text = _pdf_to_text(envelope["input"]["document_bytes_b64"], timeout_s)
         tmp_dir = hermetic.hermetic_cwd(tag="text-workspace")
         tmp_dir.mkdir(parents=True, exist_ok=True)
-        prompt = self._template.replace("{{INPUT_TEXT}}", text)
+        prompt = self._text_prompt(text)
         proc = self._run_cli(list(self._resolved), prompt=prompt, timeout_s=timeout_s, cwd=tmp_dir)
         if proc.returncode != 0:
             raise RuntimeError(f"{self.cli_command[0]} exited {proc.returncode}: "

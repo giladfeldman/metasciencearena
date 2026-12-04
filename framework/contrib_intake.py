@@ -410,7 +410,7 @@ def _test_text(adir: Path, task_id: str | None) -> str:
 
 
 def ai_review_feedback(adir: Path, sub: dict, root: Path, runner: Callable[[str], str]) -> dict:
-    from framework.contributions import _first_json_object  # one JSON scraper for all reviews
+    from framework.contributions import _json_object  # one JSON scraper for all reviews
 
     test = _test_text(adir, sub.get("taskId"))
     p = sub.get("payload") or {}
@@ -420,18 +420,18 @@ def ai_review_feedback(adir: Path, sub: dict, root: Path, runner: Callable[[str]
         test_block=f"<test>\n{test}\n</test>" if test else "(a comment on the arena's tests as a whole)",
         feedback=json.dumps(feedback, ensure_ascii=False)[:8000],
     )
-    out = _first_json_object(runner(prompt))
+    out = _json_object(runner(prompt))
     return out
 
 
 def ai_review_material(adir: Path, sub: dict, inventory: dict, root: Path, runner: Callable[[str], str]) -> dict:
-    from framework.contributions import _first_json_object
+    from framework.contributions import _json_object
 
     p = sub.get("payload") or {}
     material = {"description": p.get("description"), "right_answer": p.get("expected"), "inventory": inventory}
     prompt = _MATERIAL_PROMPT.format(arena_id=adir.name, plain=_plain(adir.name, root),
                                      material=json.dumps(material, ensure_ascii=False)[:30000])
-    return _first_json_object(runner(prompt))
+    return _json_object(runner(prompt))
 
 
 # ---------------------------------------------------------------------------
@@ -505,7 +505,7 @@ def translate_material(adir: Path, sub: dict, files: list[tuple[str, bytes]], ru
     """
     import hashlib
 
-    from framework.contributions import _first_json_object
+    from framework.contributions import _json_object
 
     p = sub.get("payload") or {}
     example = {}
@@ -528,7 +528,7 @@ def translate_material(adir: Path, sub: dict, files: list[tuple[str, bytes]], ru
         material=material or "(no text: links only)",
         max_cases=MAX_TRANSLATED_CASES,
     )
-    out = _first_json_object(runner(prompt))
+    out = _json_object(runner(prompt))
     cases = [c for c in (out.get("cases") or []) if isinstance(c, dict) and isinstance(c.get("input"), dict)
              and isinstance(c.get("expected_output"), dict)][:MAX_TRANSLATED_CASES]
     return {
@@ -588,7 +588,7 @@ Return ONLY one JSON object:
 
 
 def draft_arena_brief(sub: dict, repo_root: Path, runner: Callable[[str], str]) -> dict:
-    from framework.contributions import _first_json_object
+    from framework.contributions import _json_object
 
     p = sub.get("payload") or {}
     src = repo_root / "leaderboard-app" / "lib" / "arena-plain.ts"
@@ -602,7 +602,7 @@ def draft_arena_brief(sub: dict, repo_root: Path, runner: Callable[[str], str]) 
     catalog = cat.read_text(encoding="utf-8")[:16000] if cat and cat.is_file() else "(catalogue unavailable)"
     idea = {k: p.get(k) for k in ("goes_wrong", "example", "how_known", "who_competes",
                                   "problem", "input_artifact", "output_to_judge", "scoring_idea", "existing_tools")}
-    out = _first_json_object(runner(_BRIEF_PROMPT.format(arenas=arenas, catalog=catalog,
+    out = _json_object(runner(_BRIEF_PROMPT.format(arenas=arenas, catalog=catalog,
                                                          idea=json.dumps(idea, ensure_ascii=False)[:8000])))
     out["brief_version"] = BRIEF_VERSION
     return out

@@ -52,10 +52,52 @@ from framework import hermetic, publication_contract, run_env
 PRETEST_N = 3
 
 #: Adapter classes that call a model. A tool or a local parser is not gated.
+#: Membership is by CLASS TREE, not exact name (d-1a39e4): a registered subclass of a listed class
+#: (CodexCliAdapter < SubprocessCliAdapter) is a member. See ``_in_classes``.
+#: I4RPipelineAdapter reports its request through last_request_body (a call_config), like an API player.
 API_ADAPTER_CLASSES = frozenset({"OpenAIChatCompletionsAdapter", "AnthropicApiAdapter",
                                  "GeminiGenerateContentAdapter", "LocalGgufAdapter",
-                                 "PowerReviewFreeAdapter"})
-MODEL_ADAPTER_CLASSES = frozenset(hermetic.CLI_ADAPTER_CLASSES) | API_ADAPTER_CLASSES | {"RegcheckShimAdapter"}
+                                 "PowerReviewFreeAdapter", "I4RPipelineAdapter"})
+#: Model-calling classes whose call cannot yet be observed by the runner (no request body): gated as
+#: spending, but no call_config is demanded. ModelProxyAdapter = the Kaggle proxy player.
+UNOBSERVED_MODEL_ADAPTER_CLASSES = frozenset({"ModelProxyAdapter"})
+MODEL_ADAPTER_CLASSES = (frozenset(hermetic.CLI_ADAPTER_CLASSES) | API_ADAPTER_CLASSES
+                         | {"RegcheckShimAdapter"} | UNOBSERVED_MODEL_ADAPTER_CLASSES)
+#: Adapter classes declared NOT to call a model (local tools, parsers, deterministic services).
+#: Every adapter class in players/registry.yaml must be in one list or the other
+#: (framework/tests/test_model_adapter_classification.py), so a new class cannot fall through.
+NON_MODEL_ADAPTER_CLASSES = frozenset({
+    "RCliAdapter", "RDockerCliAdapter", "MetacheckDevAdapter", "HttpAdapter", "StatsPipelineAdapter",
+    "ScimetoReplicationApiAdapter", "ScimetoCitationsAdapter", "ScimetoMatchingAdapter",
+    "PdftotextSubprocessAdapter", "XlatFixtureAdapter", "FredFridaOnlyAdapter", "HumanReplayAdapter",
+    "AnystyleReferencesAdapter", "CermineReferencesAdapter",
+    "DoclingTextAdapter", "DoclingSectionsAdapter", "DoclingTablesAdapter",
+    "DocpluckLibraryAdapter", "DocpluckSectionsAdapter", "DocpluckTablesAdapter",
+    "GrobidTextAdapter", "GrobidSectionsAdapter", "GrobidTablesAdapter", "GrobidReferencesAdapter",
+    "GrobidCitationsAdapter",
+    "LiteparseTextAdapter", "LiteparseSectionsHeuristicAdapter", "LiteparseTablesHeuristicAdapter",
+    "MarkerTextAdapter", "MarkerSectionsAdapter", "MarkerTablesAdapter",
+    "MineruTextAdapter", "MineruSectionsAdapter", "MineruTablesAdapter",
+    "StubPassAdapter", "StubFailAdapter", "StubSchemaViolationAdapter",
+})
+
+
+def _class_names(name: str) -> set[str]:
+    """``name`` plus the names of every registered base class it inherits from."""
+    from framework.player_adapter import _ADAPTER_CLASSES
+    cls = _ADAPTER_CLASSES.get(name)
+    if cls is None:
+        return {name}
+    return {name} | {b.__name__ for b in cls.__mro__}
+
+
+def _in_classes(name: str, names) -> bool:
+    return bool(_class_names(name) & set(names))
+
+
+def is_model_class(name: str) -> bool:
+    """Does an adapter class (by registered name) call a model? Subclasses inherit the answer."""
+    return _in_classes(name, MODEL_ADAPTER_CLASSES)
 
 #: Paths whose uncommitted state makes a record unattributable to a commit.
 RUN_SHAPING_DIRS = ("framework", "players", "scripts", "tools")
@@ -77,7 +119,7 @@ def _cls(entry: dict) -> str:
 
 def spends(entry: dict) -> bool:
     """Does this player call a model (and so cost quota or produce model-dependent output)?"""
-    return _cls(entry) in MODEL_ADAPTER_CLASSES
+    return is_model_class(_cls(entry))
 
 
 def is_costly(max_tasks: int | None, only_tasks: set[str] | None, trials: int = 1) -> bool:
@@ -513,11 +555,12 @@ def record_problems(record: dict, entry: dict, *, request_sent=_FROM_RECORD) -> 
         # no call whose evidence could be missing. The record stays errored (d-a602bc).
         return out
     cls = _cls(entry)
-    observable = cls in API_ADAPTER_CLASSES or cls in hermetic.CLI_ADAPTER_CLASSES or (
-        cls == "RegcheckShimAdapter" and entry.get("regcheck_client") == "openai")
+    is_cli = _in_classes(cls, hermetic.CLI_ADAPTER_CLASSES)
+    regcheck_openai = cls == "RegcheckShimAdapter" and entry.get("regcheck_client") == "openai"
+    observable = _in_classes(cls, API_ADAPTER_CLASSES) or is_cli or regcheck_openai
     if observable and not record.get("call_config_sha256"):
         out.append("no call_config_sha256")
-    if cls in hermetic.CLI_ADAPTER_CLASSES or (cls == "RegcheckShimAdapter" and entry.get("regcheck_client") == "openai"):
+    if is_cli or regcheck_openai:
         mc = record.get("model_call")
         if not publication_contract.has_call_block(mc):
             out.append("no model_call block (or one that records no call)")

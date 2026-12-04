@@ -1,0 +1,79 @@
+{
+  "arena_id": "prereg-deviation-v1",
+  "task_set": "v4",
+  "evaluated": "2026-12-04T15:50:48+00:00",
+  "attestation": "self-attested: written by the operator's own instrument run; the fingerprint shows the bars and the code it covers are unchanged since, not that the run took place. Re-run `python -m framework.pass_bars <arena> <task set> --instrument` to check it.",
+  "bars_sha256": "8137954a09f9ebb6c77a70eff14ef4c117df9e5bb677d2c2c2bccc6f16eb458c",
+  "public_files": {
+    "arenas/prereg-deviation-v1/generator.py": "1e357c1dac4df96f2cefeb37219642e1d40b151409b544d7fda02fb424b14fa1",
+    "arenas/prereg-deviation-v1/scorer.py": "2fc5f8bbfe95a5138ec922a2b0cee18378f0a892a329c7cd6834f9d18413a3a4",
+    "arenas/prereg-deviation-v1/task_sets/v4/manifest.yaml": "67df57f244f6354382213cc7284429da546f965afa0c9c203b8f9dc395e4709c",
+    "arenas/prereg-deviation-v1/tests/test_task_set_v4.py": "928b3c9a4187df417b17680f203c01f3f09e6b1271626d05fc7ed9bdbbba99a3",
+    "arenas/prereg-deviation-v1/validity_probe.py": "9f4261ebef1be8e4f5e8ee66b10fc99a25c74862790416610d2b4ad96542364f",
+    "framework/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "framework/audit.py": "786b7c01445b75f764fc8ee62ba516d76a9926ece005757ad058907d66d3742c",
+    "framework/discovery.py": "9633e42048583bd677aa5c614813c35cc028658811b75462285decda93e6de79",
+    "framework/export_kaggle.py": "3b8ec18c651ca448b0f1b6da3f9f8097c6a0f639cc22a5eb0e0d851a1dc1edb3",
+    "framework/holdout.py": "610ee3c20d4cf493be80e2fc1c050660807e733764cb90969f988b5bab8995b3",
+    "framework/kaggle_replay.py": "06ebf9772b21d7307deb3deb6bce641c93589a88b02387435a3bebf853b933fa",
+    "framework/parity.py": "a29f59b8d6f92a21b857647614f37aa8368c47332aa732e3c1853453945ec774",
+    "framework/pass_bars.py": "851228da338b7f1398fc09e3d333738643e6869c7a535921c9a3a60049a889f6",
+    "framework/paths.py": "77e370de35b9572be0a8e827e69b251633bc35b77ee017d0e26f01e679439d02",
+    "framework/prompt_binding.py": "7453ad6a9c8dbb63dece6da95f493fe053f8bb9ec8ee31a903b69f30ab859b4b",
+    "framework/rescore.py": "dd9853df14ed46527bf742b307409727ff2d76acd9ba628c907ea0ecc9be730a",
+    "framework/runner.py": "c9fb6d2d5575c66df42531d16ce1b1c4e4259202473c0228b69b46ef7405f280",
+    "framework/tests/_withheld.py": "ea8be4669fe0166b902b6c9b394db4001a7dc4b4b3cd6cf8941d0db43100dfaa",
+    "framework/validity.py": "3ef28e33d8b12fd94a5f9a0908da818f8a3537cffe5fa7f87f94fce8a11d19e5"
+  },
+  "withheld_file_count": 2,
+  "rows": [
+    {
+      "bar": "reference_answer",
+      "unit": "instrument",
+      "verdict": "PASS",
+      "detail": "arenas/prereg-deviation-v1/tests/test_task_set_v4.py::test_the_reference_answer_scores_one_on_every_revealed_v4_task"
+    },
+    {
+      "bar": "flag_all_and_flag_none_earn_nothing",
+      "unit": "instrument",
+      "verdict": "PASS",
+      "detail": "arenas/prereg-deviation-v1/tests/test_task_set_v4.py::test_no_effort_strategies_score_near_zero"
+    },
+    {
+      "bar": "paper_alone_does_not_answer",
+      "unit": "instrument",
+      "verdict": "PASS",
+      "detail": "arenas/prereg-deviation-v1/tests/test_task_set_v4.py::test_paper_text_alone_does_not_give_the_label"
+    },
+    {
+      "bar": "structure_does_not_answer",
+      "unit": "instrument",
+      "verdict": "PASS",
+      "detail": "arenas/prereg-deviation-v1/tests/test_task_set_v4.py::test_the_task_position_does_not_carry_the_answer"
+    },
+    {
+      "bar": "envelope_carries_no_key",
+      "unit": "instrument",
+      "verdict": "PASS",
+      "detail": "arenas/prereg-deviation-v1/tests/test_task_set_v4.py::test_the_envelope_outside_the_input_carries_nothing_from_the_key"
+    },
+    {
+      "bar": "no_neighbour_coupling",
+      "unit": "instrument",
+      "verdict": "PASS",
+      "detail": "arenas/prereg-deviation-v1/tests/test_task_set_v4.py::test_no_dimension_states_a_fact_another_dimension_owns"
+    },
+    {
+      "bar": "measures_independent_of_settings",
+      "unit": "instrument",
+      "verdict": "PASS",
+      "detail": "arenas/prereg-deviation-v1/tests/test_task_set_v4.py::test_claim_and_moderator_measures_do_not_depend_on_the_settings"
+    },
+    {
+      "bar": "contradictory_rows_score_wrong",
+      "unit": "instrument",
+      "verdict": "PASS",
+      "detail": "arenas/prereg-deviation-v1/tests/test_task_set_v4.py::test_contradictory_duplicate_rows_score_that_dimension_wrong"
+    }
+  ]
+}

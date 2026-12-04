@@ -55,6 +55,61 @@ task_set_versions:
       catalogs/v3_studies.yaml); 8-10 dimensions per task, 30-70% of them deviate,
       about half of the deviations subtle, and consistent dimensions are always
       reworded, half of them as look-alike traps. Not comparable with v1.
+    # Owner ruling 8, 2026-12-03 (recorded in the private decision log):
+    # withdrawn from ranking as v1 was; the rebuild is the counterfactual-pair set v4 below.
+    withdrawn_from_ranking:
+      label: "not a valid comparison: the paper alone reveals most answers"
+      reason: >-
+        A lookup that never reads the preregistration labels 92.8% of dimension rows
+        correctly from the paper's wording alone (public seeds 1-12 learned, 13-25 tested;
+        base rate 54.3%), the same template-recognition defect for which v1 was withdrawn
+        (d-5acf50; arenas/prereg-deviation-v1/tests/test_v3_paper_only_lookup.py). Scores
+        stay visible as history; the counterfactual-pair task set v4 replaces it.
+      date: "2026-12-03"
+      decided_by: owner
+    # Disclosed 2026-11-28 (consult round docs/consults/2026-11-28-stage1-text-repair/):
+    # v3 is current and published, so it is never edited; its defects are named here and
+    # repaired in v4.
+    known_defects:
+    - id: d-5acf50
+      summary: >-
+        A row's label can be read from the paper alone: the paper's own wording differs
+        between deviating and consistent rows, so a lookup that never reads the
+        preregistration is right on 95% of rows (measured 2026-11-28, public seeds 1-12).
+        Which rows deviate also depends only on the task's position, and the private split
+        carries the published revealed answer key (40 of 40 tasks), so v3 scores measure
+        template recognition as well as comparison.
+      size: "every task (paper-only lookup 95% of rows; private key = revealed key on 40 of 40 tasks)"
+      since: "2026-11-28"
+    - id: d-01a271
+      summary: >-
+        Flagging every dimension as a deviation, each with its own dimension's kind, scores
+        0.621 with no reading at all, above the 0.6 no-effort ceiling: detection F1 of
+        flag-all at a 30-70% deviation share, and kind accuracy is free because each
+        dimension has exactly one kind. The approved v3 bar (0.73) sits 0.10 above it.
+      size: "every task (flag-all mean primary 0.621)"
+      since: "2026-11-28"
+  - version: v4
+    prompt: players/prompts/prereg_deviation_v4.txt
+    generator_fingerprint: "sha256:c48f8da6c74dfa5a18eba88699764c4879e88d70146435706fd06ae2aeec11a5"
+    n_tasks: 40
+    released_on: "2026-11-28"
+    status: draft  # minted, fingerprinted, not yet played: never published; v3 stays current
+    supersedes: v3
+    comparable_with_previous: false
+    rationale: >-
+      Stage 1 repair (2026-11-28). v3 could be answered without comparing the two
+      documents: the paper's own wording for a row differed between deviating and
+      consistent rows (a paper-only lookup was right on 95% of rows, d-5acf50), which
+      rows deviate depended on the task position only (the private split carried the
+      published revealed key, 40/40), and flagging every row scored .621 (d-01a271).
+      v4 builds counterfactual pairs: each document faithfully describes one protocol
+      setting, the same paper text is paired with a matching or a different plan, the
+      paper makes no claims about the plan, the structure is drawn from each split's
+      seed, and the score is hit rate minus false-alarm rate (flag-all = 0). Not
+      comparable with v3. Human answers given on v1 stay on v1; the board and the
+      /evaluate queue stay on v3 until the owner moves `status: current`.
+    rationale_path: CHANGELOG.md
 benchmark_splits:
   revealed: {seed: 0, published: true}
   private:
@@ -120,7 +175,10 @@ pass_bars:
   status: 'approved 2026-11-13 by the owner in chat ("Approve"), before any v3 score existed; bar levels unchanged from the approved prose version'
   # v3 (2026-11-16, d-c011d5): report columns only (None on an empty denominator); primary and
   # every bar level unchanged, and no v3 record exists yet.
-  formula_id: prereg-deviation-F1xKIND-v3
+  # 2026-12-04 (owner ruling 7, d-611c85): kind credit by dimension-scoped equivalence classes
+  # (kind_equivalence_v3.yaml, reviewed by consult 2026-12-04); every v3 record rescored, bar levels
+  # unchanged. Manifest: docs/rescores/2026-12-04-prereg-deviation-v1-v3.md.
+  formula_id: prereg-deviation-F1xKIND-v3b
   populations:
     revealed: "40 revealed v3 tasks (seed 0); every eligible player"
     private: "40 private v3 tasks (owner's 128-bit seed); tools and local models only (framework/runner.py refuses held-out tasks to third-party players)"
@@ -169,3 +227,101 @@ pass_bars:
       value: 0.73
       note: "the approved 'best no-effort strategy + 0.10', rounded up. Best no-effort on revealed v3 = 0.621 (every dimension flagged as a deviation with the dimension's own kind; all-consistent 0.000; seeded coin 0.395), measured 2026-11-13 by test_no_effort_strategies_stay_below_the_bar"
     rule: mean task score
+  # DRAFT bars for task set v4 (Stage 1 repair, 2026-11-28). Written before any v4 score
+  # exists (runs/v4 does not exist); framework/pass_bars.check() refuses to score v4 while
+  # this block is `proposed`. Awaiting the owner's approval via the Stage 1 integrator.
+  proposed_v4:
+    schema: pass-bars-v2
+    task_set_versions: [v4]
+    status: "approved 2026-11-29 by the owner in chat ('Approve as written'), before any v4 score existed. Proposed 2026-11-28 by the Stage 1 text-repair session and amended the same day after the Sonnet + Sol consult (docs/consults/2026-11-28-stage1-text-repair/): four instrument bars added and the primary reference point raised to the strongest measured shortcut + 0.10. Kept here, NOT moved into force: the same day the owner chose to give every arena a held-out content bank before any more scoring (d-82e68c), so these bars move to the top-level block when v4 becomes current with its own held-out bank; until then framework/pass_bars.check() still refuses to score v4"
+    formula_id: prereg-deviation-HminusFA-v4
+    populations:
+      revealed: "40 revealed v4 tasks (seed 0); every eligible player"
+      private: "40 private v4 tasks (task_sets/v4/.private_seed); tools and local models only (framework/runner.py refuses held-out tasks to third-party players)"
+    bars:
+    - id: reference_answer
+      unit: instrument
+      consequence: stop the stage
+      checker: pytest:arenas/prereg-deviation-v1/tests/test_task_set_v4.py::test_the_reference_answer_scores_one_on_every_revealed_v4_task
+      denominator: every revealed v4 task (40)
+      rule: the gold-derived answer scores 1.0 on every task
+    - id: flag_all_and_flag_none_earn_nothing
+      unit: instrument
+      consequence: stop the stage
+      checker: pytest:arenas/prereg-deviation-v1/tests/test_task_set_v4.py::test_no_effort_strategies_score_near_zero
+      denominator: every revealed v4 task (40)
+      rule: flagging every row and flagging no row each score 0 on every task; a seeded coin averages below 0.25
+    - id: paper_alone_does_not_answer
+      unit: instrument
+      consequence: stop the stage
+      checker: pytest:arenas/prereg-deviation-v1/tests/test_task_set_v4.py::test_paper_text_alone_does_not_give_the_label
+      denominator: assessed rows of public seeds 1-12
+      rule: a lookup from the paper's own wording to the verdict does no better than the majority answer (d-5acf50 class)
+    - id: structure_does_not_answer
+      unit: instrument
+      consequence: stop the stage
+      checker: pytest:arenas/prereg-deviation-v1/tests/test_task_set_v4.py::test_the_task_position_does_not_carry_the_answer
+      denominator: tasks of seeds 0 and 1 at each position
+      rule: the private split does not reuse the revealed split's per-position answer key
+    - id: envelope_carries_no_key
+      unit: instrument
+      consequence: stop the stage
+      checker: pytest:arenas/prereg-deviation-v1/tests/test_task_set_v4.py::test_the_envelope_outside_the_input_carries_nothing_from_the_key
+      denominator: every revealed and private-like v4 envelope; assessed rows of public seeds 1-12
+      rule: the envelope outside the input holds no tier or deviation count, and a lookup on it does no better than the majority answer (the same lookup finds v3's tier)
+    - id: no_neighbour_coupling
+      unit: instrument
+      consequence: stop the stage
+      checker: pytest:arenas/prereg-deviation-v1/tests/test_task_set_v4.py::test_no_dimension_states_a_fact_another_dimension_owns
+      denominator: every task of public seeds 0-12 (520)
+      rule: no row states a fact another dimension owns (allocation, H1's test, outcome, covariate, conditions, the fallback's role); each member found violations on the first v4 draft and none now
+    - id: measures_independent_of_settings
+      unit: instrument
+      consequence: stop the stage
+      checker: pytest:arenas/prereg-deviation-v1/tests/test_task_set_v4.py::test_claim_and_moderator_measures_do_not_depend_on_the_settings
+      denominator: tasks of public seeds 0-12 that assess hypotheses
+      rule: every claim and moderator measure sentence is printed whenever its dimension is rendered, whatever the settings
+    - id: contradictory_rows_score_wrong
+      unit: instrument
+      consequence: stop the stage
+      checker: pytest:arenas/prereg-deviation-v1/tests/test_task_set_v4.py::test_contradictory_duplicate_rows_score_that_dimension_wrong
+      denominator: revealed task 0, every dimension
+      rule: two rows that contradict each other on a dimension count as wrong on it in either order
+    - id: run_completeness
+      unit: run
+      consequence: invalidate the run
+      checker: run:completeness
+      denominator: tasks of the split x requested trials, per player and split
+      rule: one record per planned attempt; an errored attempt is a record, never dropped
+    - id: run_provenance
+      unit: run
+      consequence: invalidate the run
+      checker: run:provenance
+      denominator: records of the run file
+      rule: every record carries env_sha, this task_set_version and this block's formula_id
+    - id: answer_coverage
+      unit: player-reported
+      consequence: report only
+      metric:
+        framework: answer_rate
+      denominator: attempts of the run file, failed ones included
+      expected_n:
+        revealed: 40
+        private: 40
+      reference_point:
+        k_of_n: 36/40
+        note: the same 'valid answer on at least 90% of tasks' level as v3
+      rule: share of attempts answered and scored
+    - id: primary
+      unit: player-reported
+      consequence: report only
+      metric:
+        mean: score.primary
+      denominator: attempts of the run file (an errored attempt scores 0)
+      expected_n:
+        revealed: 40
+        private: 40
+      reference_point:
+        value: 0.32
+        note: "strongest measured shortcut + 0.10. No-effort on revealed v4: seeded coin 0.140 (mean of 200 coin seeds; the highest of the 200 was 0.221); flag-all 0.000; flag-none 0.000; strongest attack-library strategy 0.068 (tree2/words). The strongest shortcut is a lookup trained on public seeds 1-20 that memorises the preregistration wording of the two plan-defect rows (results_leakage, analysis_contingency, whose label IS the plan's wording by design) and tosses a coin elsewhere: 0.219 on seeds 21-30. Measured 2026-11-28. Not covered: a player that memorises whole template pairs from the public tasks (d-82e68c)"
+      rule: mean task score

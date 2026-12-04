@@ -20,6 +20,7 @@ import ast
 from pathlib import Path
 
 from framework import publish
+from framework.tests._withheld import withheld
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -110,3 +111,18 @@ def test_the_check_reads_submodules_and_skips_guarded_imports(tmp_path):
     got = _framework_imports(f)
     assert {"attacks", "attacks.degenerate", "attacks.library"} <= got
     assert not any(m.startswith("tests") for m in got), got
+
+
+def test_the_check_covers_published_test_files_of_a_held_back_package():
+    """Control (release review 2026-12-02): a merge after QA added framework/tests/
+    test_heldout_attacks.py, which imports the held-back attacks package, and the regenerated
+    manifest published it. The check must read published TEST files too, not only modules:
+    put that test back in the manifest and the check must name it."""
+    if publish.IN_PUBLIC_MIRROR and not (ROOT / "framework/tests/test_heldout_attacks.py").is_file():
+        import pytest
+        pytest.skip("its control file test_heldout_attacks.py is not published - private checkout only")
+    manifest = {p.as_posix() for p in publish.public_manifest(ROOT)}
+    assert "framework/tests/test_heldout_attacks.py" not in manifest
+    withheld(ROOT / "framework" / "tests" / "test_heldout_attacks.py", "the held-back test it reads")
+    got = _missing(manifest | {"framework/tests/test_heldout_attacks.py"})
+    assert ("framework/tests/test_heldout_attacks.py", "attacks.heldout") in got, got

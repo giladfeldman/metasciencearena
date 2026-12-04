@@ -237,3 +237,19 @@ def test_the_default_task_set_is_the_arenas_current_one(tmp_path):
     for d in ("a", "b"):
         src = "".join(p.read_text(encoding="utf-8") for p in (tmp_path / d).rglob("*.py"))
         assert "TASK_SET = 'v2'" in src, d
+
+
+def test_an_errored_scorer_result_raises_instead_of_scoring_zero(exported, monkeypatch):
+    """Consult 2026-11-28 S8: the bundle returned Score(0.0) for a result carrying
+    `breakdown.error` (a scorer harness fault, or a refusal from a second schema gate), which
+    the leaderboard records as errored. It must be a sample error here too."""
+    import asyncio
+
+    module, tasks = exported
+    mod = _load_exported(module)
+    task_id = sorted(tasks)[0]
+    raw = _valid_output(tasks[task_id]["envelope"])
+    monkeypatch.setattr(mod._SCORER, "score", lambda *a, **k: {"primary": 0.0,
+                                                               "breakdown": {"error": "scorer_harness_fault: x"}})
+    with pytest.raises(mod.ArenaOutputRejected, match="scorer_harness_fault"):
+        asyncio.run(mod.arena_scorer()(_State(task_id, raw), None))

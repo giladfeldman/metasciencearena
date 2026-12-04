@@ -16,7 +16,11 @@ record is checked before anything is written (consult round 1 of the debt-100 pl
   prompt_unbound      the registry prompt cannot be bound to this task set
   prompt_changed      the prompt template hash differs from the template the player uses today
   no_gold_hash        the record does not say which key graded it
-  gold_changed        the key changed since the run (a new task set, not a formula change)
+  gold_changed        the key changed since the run (a new task set, not a formula change). A stored
+                      gold hash that equals today's gold WITHOUT its formula selector (`scoring`, the
+                      top-level key some PDF arenas add to pick the formula) is the same key: only the
+                      formula choice changed, which is what a rescore is for; the record's rescore
+                      block says so (`gold_match: without_formula_selector`; d-b8cf90, 2026-12-03)
   no_output_hash      the record does not anchor its answer by hash
   output_hash_mismatch the stored answer is not the answer the record's hash names
   stored_output_invalid the stored (scored) answer no longer validates against the schema
@@ -30,6 +34,13 @@ says so); every other errored record keeps its error and score and is LABELLED
 
 A record that already names the current formula (and re-grades to the score it carries) is left
 as it is, so an interrupted rescore can simply be run again.
+
+A board is rescored whole or not at all (owner decision 2026-11-16). The ONE written exception is a
+named-player scope (`Scope`): only the named players' records are planned, every other record is
+left exactly as stored, and it is allowed only when (a) an owner ruling is cited and (b) every record
+of every named player on the board is public (a held-out record refuses the whole scope, because
+the exception's premise is that each of those records can be re-graded). First use: owner ruling 5,
+2026-12-03 (d-b8cf90), the two API players on pdf-section-structure-v1 and pdf-table-extraction-v1 v3.
 """
 from __future__ import annotations
 
@@ -45,7 +56,7 @@ REPO = Path(__file__).resolve().parents[1]
 REFUSAL_KINDS = (
     "held_out", "not_in_split", "input_changed", "no_prompt_hash", "player_unknown", "prompt_unbound",
     "prompt_changed", "no_gold_hash", "gold_changed", "no_output_hash", "output_hash_mismatch",
-    "stored_output_invalid", "scorer_drift",
+    "stored_output_invalid", "scorer_drift", "player_not_on_board",
 )
 
 HELD_OUT_ADVICE = ("held-out answers are redacted, so this board is not fully rescorable: per the owner "
@@ -62,6 +73,27 @@ class Refusal:
     message: str
 
 
+#: Top-level gold keys that only choose the formula (scorer.formula_id_for reads them), never the key.
+FORMULA_SELECTOR_KEYS = ("scoring",)
+
+
+@dataclass(frozen=True)
+class Scope:
+    """A named-player exception to the whole-board rule (see the module docstring)."""
+    players: tuple
+    owner_ruling: str
+
+    def __post_init__(self):
+        if not self.players:
+            raise ValueError("a player-scoped rescore names at least one player")
+        if not (self.owner_ruling or "").strip():
+            raise ValueError("a player-scoped rescore is an exception to the whole-board rule "
+                             "(owner decision 2026-11-16) and must cite the owner ruling that allows it")
+
+    def as_record(self) -> dict:
+        return {"kind": "named-players", "players": sorted(self.players), "owner_ruling": self.owner_ruling}
+
+
 @dataclass
 class Context:
     arena_id: str
@@ -74,6 +106,7 @@ class Context:
     now: str
     reason: str
     enum_values: frozenset = frozenset()
+    scope: Scope | None = None
 
 
 @dataclass
@@ -130,6 +163,9 @@ def plan_record(rec: dict, ctx: Context, fname: str = "?") -> tuple[str, dict | 
         return "refused", None, Refusal(fname, tid, pid, kind, msg)
 
     if rec.get("task_visibility") != "public":
+        if ctx.scope is not None:
+            return refuse("held_out", f"task_visibility is {rec.get('task_visibility')!r}: a named-player "
+                                      "rescore is allowed only when every record of those players is public")
         return refuse("held_out", f"task_visibility is {rec.get('task_visibility')!r}: {HELD_OUT_ADVICE}")
     if tid not in ctx.envs:
         return refuse("not_in_split", f"not in the {ctx.task_set} revealed split")
@@ -144,8 +180,11 @@ def plan_record(rec: dict, ctx: Context, fname: str = "?") -> tuple[str, dict | 
     if not inst.get("gold_sha256"):
         return refuse("no_gold_hash", "the record names no gold_sha256, so the key it was graded against "
                                       "cannot be shown to be today's")
+    gold_match = "exact"
     if inst["gold_sha256"] != gold_now:
-        return refuse("gold_changed", "the answer key changed since the run: not a formula-only rescore")
+        if not _same_key_without_selector(inst["gold_sha256"], g):
+            return refuse("gold_changed", "the answer key changed since the run: not a formula-only rescore")
+        gold_match = "without_formula_selector"
     if not inst.get("output_sha256"):
         return refuse("no_output_hash", "the record names no output_sha256, so the stored answer cannot be "
                                         "shown to be the answer that was scored")
@@ -167,7 +206,7 @@ def plan_record(rec: dict, ctx: Context, fname: str = "?") -> tuple[str, dict | 
             new_inst = runner._build_instrument(ctx.scorer, ctx.arena_id, g, output)
             if new_inst["formula_id"] == old_formula:
                 return "already_current", rec, None
-            new_inst["rescore"] = _rescore_block(inst, old_formula, old_primary, ctx)
+            new_inst["rescore"] = _rescore_block(inst, old_formula, old_primary, ctx, gold_match)
             new_inst["rescore"]["kept_error"] = _error_type(err)
             return "kept_error", dict(rec, instrument=new_inst), None
     else:
@@ -176,7 +215,8 @@ def plan_record(rec: dict, ctx: Context, fname: str = "?") -> tuple[str, dict | 
         if errs:
             return refuse("stored_output_invalid", f"the stored output no longer validates: {errs[0].message}")
 
-    score = dict(score_task(ctx.scorer, copy.deepcopy(output), copy.deepcopy(g), copy.deepcopy(ctx.envs[tid])))
+    score = dict(score_task(ctx.scorer, copy.deepcopy(output), copy.deepcopy(g), copy.deepcopy(ctx.envs[tid]),
+                            validator=ctx.validator))
     runner._validate_findings(score, ctx.arena_id, tid)
     new_inst = runner._build_instrument(ctx.scorer, ctx.arena_id, g, output)
     if new_inst["formula_id"] == old_formula and not regraded_rejected:
@@ -186,7 +226,7 @@ def plan_record(rec: dict, ctx: Context, fname: str = "?") -> tuple[str, dict | 
             return refuse("scorer_drift", f"the record already names {old_formula!r} but the current scorer "
                                           f"gives {new_primary!r}, not {old_primary!r}: bump FORMULA_ID")
         return "already_current", rec, None
-    new_inst["rescore"] = _rescore_block(inst, old_formula, old_primary, ctx)
+    new_inst["rescore"] = _rescore_block(inst, old_formula, old_primary, ctx, gold_match)
     new = dict(rec, score=score, instrument=new_inst)
     if regraded_rejected:
         new_inst["rescore"]["regraded_rejected_output"] = True
@@ -198,9 +238,21 @@ def plan_record(rec: dict, ctx: Context, fname: str = "?") -> tuple[str, dict | 
     return "rescored", new, None
 
 
-def _rescore_block(inst: dict, old_formula, old_primary, ctx: Context) -> dict:
+def _same_key_without_selector(stored_sha: str, gold) -> bool:
+    """True when the stored gold hash is today's gold with its formula selector key(s) removed."""
+    if not isinstance(gold, dict) or not any(k in gold for k in FORMULA_SELECTOR_KEYS):
+        return False
+    bare = {k: v for k, v in gold.items() if k not in FORMULA_SELECTOR_KEYS}
+    return stored_sha == _canonical_sha256(bare)
+
+
+def _rescore_block(inst: dict, old_formula, old_primary, ctx: Context, gold_match: str = "exact") -> dict:
     block = {"from_formula_id": old_formula, "from_primary": old_primary,
              "from_scorer_sha256": inst.get("scorer_sha256"), "at_utc": ctx.now, "reason": ctx.reason}
+    if gold_match != "exact":
+        block["gold_match"] = gold_match
+    if ctx.scope is not None:
+        block["scope"] = ctx.scope.as_record()
     prior = inst.get("rescore")
     if prior:
         history = list(prior.get("history") or [])
@@ -218,9 +270,17 @@ def run_files(runs: Path) -> list[Path]:
 
 def plan_records(files: list[tuple[Path, list[dict]]], ctx: Context, arena: str, task_set: str) -> BoardPlan:
     plan = BoardPlan(arena=arena, task_set=task_set)
+    scoped = set(ctx.scope.players) if ctx.scope is not None else None
+    seen_scoped = set()
     for f, recs in files:
         out, changed = [], False
         for r in recs:
+            if scoped is not None and r.get("player_id") not in scoped:
+                plan.counts["out_of_scope"] += 1      # left exactly as stored
+                out.append(r)
+                continue
+            if scoped is not None:
+                seen_scoped.add(r.get("player_id"))
             plan.visibility[r.get("task_visibility") or "missing"] += 1
             plan.formula_ids[(r.get("instrument") or {}).get("formula_id") or "(none)"] += 1
             status, new, refusal = plan_record(r, ctx, f.name)
@@ -236,6 +296,10 @@ def plan_records(files: list[tuple[Path, list[dict]]], ctx: Context, arena: str,
             p["old"].append((r.get("score") or {}).get("primary") or 0.0)
             p["new"].append((new.get("score") or {}).get("primary") or 0.0)
         plan.files.append((f, out, changed))
+    for pid in sorted((scoped or set()) - seen_scoped):
+        plan.refusals.append(Refusal("-", None, pid, "player_not_on_board",
+                                     "a named player has no record on this board"))
+        plan.counts["refused"] += 1
     return plan
 
 
@@ -289,9 +353,12 @@ def registry_prompt_check(manifest: dict, task_set: str, arena_id: str, *, repo:
     return check
 
 
-def load_board(arena_id: str, task_set: str | None, *, reason: str, repo: Path = REPO) -> BoardPlan:
-    """Load an arena's scorer, schema, gold and run files and plan every record. Writes nothing."""
+def load_board(arena_id: str, task_set: str | None, *, reason: str, repo: Path = REPO,
+               scope: Scope | None = None) -> BoardPlan:
+    """Load an arena's scorer, schema, gold and run files and plan every record (or, with a `scope`,
+    every record of the named players). Writes nothing."""
     ctx, files = load_context(arena_id, task_set, reason=reason, repo=repo)
+    ctx.scope = scope
     return plan_records(files, ctx, arena_id, ctx.task_set)
 
 

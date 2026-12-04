@@ -1,0 +1,15 @@
+version: v3
+seed: 0
+released_on: "2026-11-28"
+n_tasks: 25       # T1:3 + T2:3 + T3:9 + T4:5 + T5:3 + T6:2 (9 issue kinds), per split
+generator_signature: |
+  task_set_version=v3, revealed_seed=0, issue_kinds=9, tiers=[1..6],
+  catalogs=references_v3.yaml+clean_controls_v3.yaml, opaque reference ids
+notes: |
+  Draft, not current (arena.yaml status: draft): no player has run it, and v2 (never
+  played) is replaced by it. The REVEALED split is generated from
+  (task_set_version="v3", seed=0); its gold is committed in _ground_truth.json and
+  regenerates byte for byte. The PRIVATE split uses the secret seed in
+  task_sets/v3/.private_seed (gitignored); its gold, inputs and ids are never
+  committed. Private task ids carry the tag "private", not the seed. Both splits
+  cover the same tier matrix and every issue kind (tools/check_parity.py).

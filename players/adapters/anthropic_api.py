@@ -54,6 +54,7 @@ from pathlib import Path
 
 import requests
 
+from framework.prompt_fill import fill_template
 from framework.player_adapter import (
     PlayerAdapter,
     _extract_json_value,
@@ -181,7 +182,7 @@ def build_messages(template: str, envelope: dict, document_to_text: str | None =
     if document_to_text == "pdftotext" and isinstance(payload, dict) and payload.get("document_bytes_b64"):
         from players.adapters.openai_compatible import _pdf_to_text
         text = _pdf_to_text(payload["document_bytes_b64"], timeout_s)
-        return [{"role": "user", "content": template.replace("{{INPUT_TEXT}}", text)}]
+        return [{"role": "user", "content": fill_template(template, text)}]
     if isinstance(payload, dict) and payload.get("document_bytes_b64"):
         b64 = payload["document_bytes_b64"]
         # Same fallback as the CLI PDF players (llm_pdf.py), so both see one prompt.
@@ -199,7 +200,7 @@ def build_messages(template: str, envelope: dict, document_to_text: str | None =
         input_str = payload["text"]
     else:
         input_str = json.dumps(payload, ensure_ascii=False)
-    return [{"role": "user", "content": template.replace("{{INPUT_TEXT}}", input_str)}]
+    return [{"role": "user", "content": fill_template(template, input_str)}]
 
 
 #: Longest silence tolerated inside a stream; the API sends `ping` events far more often than this.

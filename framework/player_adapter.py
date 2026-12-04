@@ -1036,17 +1036,22 @@ class SubprocessCliAdapter(PlayerAdapter):
         model_call.prepare(self._resolved_command, effort=self.cli_effort,
                            effort_reason=self.cli_effort_reason, purpose="player-preflight")
 
-    def play_task(self, envelope: dict, *, timeout_s: int) -> dict:
-        if self._template is None or self._resolved_command is None:
-            self.prepare()
-        self._last_usage = None
-        self._last_meta = None
+    def _fill_text_prompt(self, envelope: dict) -> str:
+        """The prompt: every text placeholder filled (framework.prompt_fill, d-2f5c9e)."""
+        from framework.prompt_fill import fill_template
         input_payload = envelope["input"]
         if isinstance(input_payload, dict) and "text" in input_payload:
             input_str = input_payload["text"]
         else:
             input_str = json.dumps(input_payload, ensure_ascii=False)
-        prompt = self._template.replace("{{INPUT_TEXT}}", input_str)
+        return fill_template(self._template, input_str)
+
+    def play_task(self, envelope: dict, *, timeout_s: int) -> dict:
+        if self._template is None or self._resolved_command is None:
+            self.prepare()
+        self._last_usage = None
+        self._last_meta = None
+        prompt = self._fill_text_prompt(envelope)
         # The prompt goes on STDIN wherever the CLI accepts it, never as a
         # positional argument: `--tools` is variadic, so `--tools "" "<prompt>"`
         # swallows the prompt as a second tool name and the CLI dies asking for
@@ -1089,6 +1094,7 @@ class SubprocessCliAdapter(PlayerAdapter):
             else:
                 argv.append(prompt)
             stdin_payload = None
+        hermetic.refuse_multiline_argv_through_shim(argv)  # the appended prompt, d-727394
         spawn = dict(self._spawn_kwargs)
         proc = None
         try:

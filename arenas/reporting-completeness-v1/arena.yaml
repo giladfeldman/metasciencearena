@@ -15,7 +15,32 @@ task_set_versions:
   # different, revealed-only hash and will report DRIFT THAT IS NOT DRIFT.
   # `framework audit` says so in the DRIFT output too. Do not "fix" a mismatch
   # by rewriting this value until you have confirmed the seed is present.
-  - {version: v1, prompt: players/prompts/reporting_completeness.txt, generator_fingerprint: "sha256:02abc83de9dd99419ab42eb8fbbe45ab7cb17f2e6907a457a0aa95873af24b88", n_tasks: 30, released_on: "2026-06-06", status: current}
+  - version: v1
+    prompt: players/prompts/reporting_completeness.txt
+    generator_fingerprint: "sha256:02abc83de9dd99419ab42eb8fbbe45ab7cb17f2e6907a457a0aa95873af24b88"
+    n_tasks: 30
+    released_on: "2026-06-06"
+    status: current
+    # Shown on the arena page (leaderboard-app/scripts/lib/publication.mjs knownDefectsFor).
+    known_defects:
+    - id: d-af7843
+      summary: >-
+        One item is miskeyed: task rc-t4-0-s0 keys a regression result as missing an effect
+        size, but its unstandardised coefficient b = 0.52 is an effect size, reported with
+        its own 95% CI. The item still counts in v1 scores. Fixed in task set v2 (not yet
+        published).
+      size: "1 of 30 revealed tasks (the only missing-effect-size key on a b or r report); 1 of 25 stored answers raised it"
+      since: "2026-11-12"
+    - id: d-82e68c
+      summary: >-
+        The flawed sentences come from a fixed bank shared by every seed and by the private
+        split, so answers can be memorised: flags learned from public seeds 1-6 and replayed
+        sentence by sentence score 0.976 on unseen seeds 7-12 (an empty answer scores 0.200).
+        A player that has seen the public tasks can answer the private ones from memory, so the
+        private split does not show whether a score comes from reading. v2 has the same bank
+        (0.994).
+      size: "every task (measured on public seeds 7-12, 2026-11-28)"
+      since: "2026-11-28"
   # v2 is minted but NOT run and NOT published. `frozen` (the schema allows only current |
   # frozen | superseded) keeps it out of the runner (it refuses to append records to a frozen
   # task set) and out of the board (build-data builds a non-current version only when

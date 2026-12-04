@@ -208,6 +208,8 @@ def _stub(**kw):
     base.setdefault("n_ai_models", base["n_ranked"])
     base.setdefault("ai_median_score", base["median_score"])
     base.setdefault("n_ai_at_ceiling", base.get("n_at_ceiling"))
+    # the separator label also needs the top two separated or the power to be (consult S3)
+    base.setdefault("separated", True)
     return base
 
 
@@ -236,6 +238,32 @@ def test_label_and_gap_read_the_ai_models_not_tools_or_baselines():
     only_one = _board_records({"ref": [1.0] * 30}, ptype="tool") + _board_records({"m1": [0.6] * 30})
     r1 = hr.row_for(only_one, arena_id="x-v1", version="v1", status="current")
     assert r1["label"] == "unscored" and "AI model" in r1["label_reason"]
+
+
+def test_separator_needs_the_top_two_separated_or_the_power_to_separate():
+    """Sonnet consult S3: a median under the ceiling on enough sources said 'separator' even when the
+    top four AI models were indistinguishable. Now the gap must be separated, or the board must have
+    power .8 at the default delta."""
+    label, why = hr.propose_label(_stub(separated=False, power=0.3))
+    assert label == "no separation shown" and "not separated" in why, why
+    assert hr.propose_label(_stub(separated=False, power=0.85))[0] == "separator"
+    assert hr.propose_label(_stub(separated=True, power=None))[0] == "separator"
+    assert hr.propose_label(_stub(separated=None, power=None))[0] == "no separation shown"
+
+
+def test_top_two_gap_is_adjusted_for_choosing_the_pair_on_the_same_data():
+    """Sonnet consult S1: the top two are picked on the data their gap is computed from; the
+    interval, power and MDD80 are Bonferroni-adjusted over every pair of AI models."""
+    import random
+    rnd = random.Random(3)
+    means = {f"m{k}": [min(1.0, max(0.0, 0.6 - 0.02 * k + rnd.gauss(0, 0.2))) for _ in range(40)] for k in range(4)}
+    r = hr.row_for(_board_records(means), arena_id="x-v1", version="v1", status="current")
+    g, raw = r["gap"], r["gap_unadjusted"]
+    assert g["n_pairs"] == 6 and g["alpha"] == pytest.approx(0.05 / 6)
+    assert g["mean_diff"] == pytest.approx(raw["mean_diff"])
+    assert (g["hi"] - g["lo"]) > (raw["hi"] - raw["lo"]) * 1.2
+    p_raw = hr.power_to_separate(sd=raw["sd"], n=raw["n_units"], delta=r["delta"])
+    assert r["power"] < p_raw
 
 
 def test_label_saturated_field_is_a_basic_competence_check():
@@ -422,3 +450,26 @@ def test_the_commit_stamp_counts_an_untracked_run_record_and_never_claims_clean_
         return real_run(cmd, *a, **k)
     monkeypatch.setattr(subprocess, "run", status_fails)
     assert hr._git_head(tmp_path) == f"{clean} + uncommitted state unknown"
+
+
+def test_a_constant_nonzero_gap_is_separated_by_the_sign_test():
+    """Consult 2026-11-28 S7: model A beats B by exactly .2 on every source; the zero spread marked
+    the gap degenerate and the pair "not separated" ("no separation shown")."""
+    r = hr.row_for(_board_records({"m1": [0.6] * 30, "m2": [0.4] * 30, "m3": [0.1] * 30}),
+                   arena_id="x-v1", version="v1", status="current")
+    assert r["separated"] is True, r["gap"]
+    assert r["gap"]["degenerate"] and r["gap"]["sign_p"] < r["gap"]["alpha"], r["gap"]
+    tie = hr.row_for(_board_records({"m1": [0.6] * 30, "m2": [0.6] * 30}),
+                     arena_id="x-v1", version="v1", status="current")
+    assert tie["separated"] is False, "identical players are never separated"
+
+
+def test_a_constant_nonzero_gap_is_not_rendered_as_identical_players():
+    """Consult 2026-11-28 round 2 F7: the separated constant gap still printed "(identical)"."""
+    r = hr.row_for(_board_records({"m1": [0.6] * 30, "m2": [0.4] * 30, "m3": [0.1] * 30}),
+                   arena_id="x-v1", version="v1", status="current")
+    text = hr._gap_text(r)
+    assert "identical" not in text and "constant gap" in text, text
+    tie = hr.row_for(_board_records({"m1": [0.6] * 30, "m2": [0.6] * 30}),
+                     arena_id="x-v1", version="v1", status="current")
+    assert "(identical)" in hr._gap_text(tie)

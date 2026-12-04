@@ -32,7 +32,8 @@ task_set_versions:
     known_defects:
       - id: d-08021c
         summary: "A value's location counts as correct when the extracted span contains the gold anchor (scorer.py _match_score), so one span covering the whole input localises every value."
-        size: "not yet measured on stored records; the fix (a sentence-bounded span rule) is planned for task set v7"
+        size: "no live records on this board (all archived); nothing to measure"
+        size_measured: true
         since: "2026-11-17"
     n_tasks: 36
     released_on: "2026-04-29"
@@ -50,10 +51,20 @@ task_set_versions:
       still reproduces them.
   - version: v2
     known_defects:
+      - id: d-da6752
+        summary: "The verification head counts as 1.0 when the player's matched items include none the key can check (scorer.py verification_score, `if v_total else 1.0`), so an answer that matches only uncheckable items keeps precision x recall untouched while another player is charged for its verdicts on the same task."
+        size: "measured 2026-12-02 on stored records: 5 public records (escimate 2, statcheck 3) score above 0 only through the neutral 1.0; at 0.0 their board means fall by 0.028 (escimate) and 0.060 (statcheck), no rank change. Upper bound: it also counts records whose checkable matches were all forgiven accusations. Fixed for task set v7 (verification 0.0 when the key has checkable items and the answer verified none, forgiven accusations excepted)."
+        since: "2026-12-02"
       - id: d-08021c
         summary: "A value's location counts as correct when the extracted span contains the gold anchor (scorer.py _match_score), so one span covering the whole input localises every value."
-        size: "not yet measured on stored records; the fix (a sentence-bounded span rule) is planned for task set v7"
+        size: "measured 2026-12-03 on the stored public records (in-memory re-score; records whose stored score does not reproduce today are excluded): 27 of 158 records change; player means fall 0.000 to 0.156 (Claude Haiku 4.5 -0.156, Opus 4.8 -0.047, ESCImate -0.046, Sonnet 5 -0.038, statcheck 0); ESCImate and statcheck swap ranks 4 and 5; 7 records excluded as not reproducing; fixed for task set v7 (sentence-bounded span rule)"
+        size_measured: true
         since: "2026-11-17"
+      - id: d-ebe729
+        summary: "Locations are matched on the character offsets the model counts itself, so a correct value quoted at a miscounted offset scores as a miss: the score partly measures offset counting, and the harm falls unequally across models."
+        size: "measured 2026-12-03 on the stored public records (in-memory re-score; records whose stored score does not reproduce today are excluded), re-placing each quote at its occurrence nearest the claimed offset: 7 of 158 records change; Claude Haiku 4.5 rises +0.110 (rank 3 to 1), others 0.000; fixed for task set v7 (quotes located in the passage)"
+        size_measured: true
+        since: "2026-12-03"
     generator_fingerprint: "sha256:a52734dcdfe6182cf82e5762e1175fdb2029feca830e9f34a2e7da85b4fa0deb"
     n_tasks: 36
     released_on: "2026-08-09"
@@ -78,10 +89,20 @@ task_set_versions:
       not directly comparable.
   - version: v3
     known_defects:
+      - id: d-da6752
+        summary: "The verification head counts as 1.0 when the player's matched items include none the key can check (scorer.py verification_score, `if v_total else 1.0`), so an answer that matches only uncheckable items keeps precision x recall untouched while another player is charged for its verdicts on the same task."
+        size: "measured 2026-12-02 on stored records: 6 public records (escimate 2, statcheck 4); at 0.0 their board means fall by 0.037 and 0.042, no rank change. Upper bound: it also counts records whose checkable matches were all forgiven accusations. Fixed for task set v7 (verification 0.0 when the key has checkable items and the answer verified none, forgiven accusations excepted)."
+        since: "2026-12-02"
       - id: d-08021c
         summary: "A value's location counts as correct when the extracted span contains the gold anchor (scorer.py _match_score), so one span covering the whole input localises every value."
-        size: "not yet measured on stored records; the fix (a sentence-bounded span rule) is planned for task set v7"
+        size: "measured 2026-12-03 on the stored public records (in-memory re-score; records whose stored score does not reproduce today are excluded): 15 of 134 records change; player means fall 0.000 to 0.122 (Claude Haiku 4.5 -0.122, Sonnet 5 -0.012, ESCImate -0.006); no rank change; 28 records excluded as not reproducing; fixed for task set v7 (sentence-bounded span rule)"
+        size_measured: true
         since: "2026-11-17"
+      - id: d-ebe729
+        summary: "Locations are matched on the character offsets the model counts itself, so a correct value quoted at a miscounted offset scores as a miss: the score partly measures offset counting, and the harm falls unequally across models."
+        size: "measured 2026-12-03 on the stored public records (in-memory re-score; records whose stored score does not reproduce today are excluded), re-placing each quote at its occurrence nearest the claimed offset: 7 of 134 records change; Claude Haiku 4.5 +0.088 (rank 3 to 2), Opus 4.8 +0.024; fixed for task set v7 (quotes located in the passage)"
+        size_measured: true
+        since: "2026-12-03"
     generator_fingerprint: "sha256:662b1c7afd9a70aeadbf54d290779cae823822d0f4d18d3e5ff17deb62a6a5a5"
     n_tasks: 36
     released_on: "2026-08-21"
@@ -113,10 +134,20 @@ task_set_versions:
       separable; see docs/reports/2026-08-21-stats-arena-coverage-gaps.md.
   - version: v4
     known_defects:
+      - id: d-da6752
+        summary: "The verification head counts as 1.0 when the player's matched items include none the key can check (scorer.py verification_score, `if v_total else 1.0`), so an answer that matches only uncheckable items keeps precision x recall untouched while another player is charged for its verdicts on the same task."
+        size: "measured 2026-12-02 on stored records: 0 records reach it with primary above 0, so no published number on this board moved. Fixed for task set v7."
+        since: "2026-12-02"
       - id: d-08021c
         summary: "A value's location counts as correct when the extracted span contains the gold anchor (scorer.py _match_score), so one span covering the whole input localises every value."
-        size: "not yet measured on stored records; the fix (a sentence-bounded span rule) is planned for task set v7"
+        size: "measured 2026-12-03 on the stored public records (in-memory re-score; records whose stored score does not reproduce today are excluded): 32 of 173 records change; player means fall 0.000 to 0.080 (Claude Haiku 4.5 -0.080, Sonnet 5 -0.065, ESCImate -0.052, Opus 4.8 -0.038); no rank change; fixed for task set v7 (sentence-bounded span rule)"
+        size_measured: true
         since: "2026-11-17"
+      - id: d-ebe729
+        summary: "Locations are matched on the character offsets the model counts itself, so a correct value quoted at a miscounted offset scores as a miss: the score partly measures offset counting, and the harm falls unequally across models."
+        size: "measured 2026-12-03 on the stored public records (in-memory re-score; records whose stored score does not reproduce today are excluded), re-placing each quote at its occurrence nearest the claimed offset: 7 of 173 records change; Claude Haiku 4.5 +0.103 (rank 3 to 2); fixed for task set v7 (quotes located in the passage)"
+        size_measured: true
+        since: "2026-12-03"
     generator_fingerprint: "sha256:b1d169cd40ae289dea1d7006ca02dd46c7755133e8526344c5a42e7cf74ff6ea"
     n_tasks: 36
     released_on: "2026-08-28"
@@ -151,10 +182,25 @@ task_set_versions:
       task-set version, so v4 is a fresh draw rather than a re-render.
   - version: v5
     known_defects:
+      - id: d-da6752
+        summary: "The verification head counts as 1.0 when the player's matched items include none the key can check (scorer.py verification_score, `if v_total else 1.0`), so an answer that matches only uncheckable items keeps precision x recall untouched while another player is charged for its verdicts on the same task."
+        size: "measured 2026-12-02 on stored records: 6 public records (5 local players, 1 record each except local-gemma4-26b-a4b-q4 with 2); at 0.0 their board means fall by 0.001 to 0.003, no rank change. Upper bound: it also counts records whose checkable matches were all forgiven accusations. Fixed for task set v7 (verification 0.0 when the key has checkable items and the answer verified none, forgiven accusations excepted)."
+        since: "2026-12-02"
       - id: d-08021c
         summary: "A value's location counts as correct when the extracted span contains the gold anchor (scorer.py _match_score), so one span covering the whole input localises every value."
-        size: "not yet measured on stored records; the fix (a sentence-bounded span rule) is planned for task set v7"
+        size: "measured 2026-12-03 on the stored public records (in-memory re-score; records whose stored score does not reproduce today are excluded): 148 of 1076 records change; player means fall 0.000 to 0.095 (Command R7B -0.095, local gpt-oss-20b -0.081, Sonnet 5.5 medium -0.064); ranks shift for most of the 32 players (largest: Sonnet 5.5 medium 2 to 7); fixed for task set v7 (sentence-bounded span rule)"
+        size_measured: true
         since: "2026-11-17"
+      - id: d-ebe729
+        summary: "Locations are matched on the character offsets the model counts itself, so a correct value quoted at a miscounted offset scores as a miss: the score partly measures offset counting, and the harm falls unequally across models."
+        size: "measured 2026-12-03 on the stored public records (in-memory re-score; records whose stored score does not reproduce today are excluded), re-placing each quote at its occurrence nearest the claimed offset: 233 of 1076 records change; player means rise 0.000 to 0.463 (Nemotron 3.5 Lightning +0.463 rank 31 to 20, Command R+ +0.444 rank 29 to 17, local models +0.14 to +0.28, Claude/API models 0.000 to +0.132); ranks shift for most players; fixed for task set v7 (quotes located in the passage)"
+        size_measured: true
+        since: "2026-12-03"
+      - id: d-33d80d
+        summary: "A reply holding more than one complete JSON answer was scored on its FIRST answer. Owner ruling 1 (2026-12-03): the last complete answer is scored, through one shared reader; new records follow it, stored records keep their scores (this board has held-out rows)."
+        size: "measured 2026-12-03 by re-parsing every stored public raw reply and re-scoring in memory with the current scorer: 1 of 828 public records reads a different answer (anthropic-api-sonnet-5-5-medium-stats, t-tier3-d3-1-s5feceb66) and its score does not change (0.667 either way); mean change 0.000 for every player; held-out rows (72) not measured (their replies are in custody)"
+        size_measured: true
+        since: "2026-12-03"
     generator_fingerprint: "sha256:d01ead82ccecf11625d4f7abd91d2c2f0dbc978fe60122069d4b47110ac7090b"
     n_tasks: 36
     released_on: "2026-08-29"
@@ -211,10 +257,20 @@ task_set_versions:
   - version: v6
     prompt: players/prompts/stats_extraction.txt
     known_defects:
+      - id: d-da6752
+        summary: "The verification head counts as 1.0 when the player's matched items include none the key can check (scorer.py verification_score, `if v_total else 1.0`), so an answer that matches only uncheckable items keeps precision x recall untouched while another player is charged for its verdicts on the same task."
+        size: "measured 2026-12-02 on stored records: 0 records reach it with primary above 0, so no published number on this board moved. Fixed for task set v7."
+        since: "2026-12-02"
       - id: d-08021c
         summary: "A value's location counts as correct when the extracted span contains the gold anchor (scorer.py _match_score), so one span covering the whole input localises every value."
-        size: "not yet measured on stored records; the fix (a sentence-bounded span rule) is planned for task set v7"
+        size: "measured 2026-12-03 on the stored public records (in-memory re-score; records whose stored score does not reproduce today are excluded): 15 of 107 records change; ESCImate 0.7.21 and 0.7.25 fall -0.044 each, others 0.000; no rank change; fixed for task set v7 (sentence-bounded span rule)"
+        size_measured: true
         since: "2026-11-17"
+      - id: d-ebe729
+        summary: "Locations are matched on the character offsets the model counts itself, so a correct value quoted at a miscounted offset scores as a miss: the score partly measures offset counting, and the harm falls unequally across models."
+        size: "measured 2026-12-03 on the stored public records (in-memory re-score; records whose stored score does not reproduce today are excluded), re-placing each quote at its occurrence nearest the claimed offset: 2 of 107 records change; Claude Opus 4.8 +0.146 (rank 3 to 2, n = 3); fixed for task set v7 (quotes located in the passage)"
+        size_measured: true
+        since: "2026-12-03"
     generator_fingerprint: "sha256:b0d8305e9b73be09f5798aa5562c52c12ced3dc90757d47e2951a7b0918144b1"
     n_tasks: 36
     released_on: "2026-11-07"

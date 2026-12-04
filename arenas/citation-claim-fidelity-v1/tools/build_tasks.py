@@ -136,17 +136,11 @@ def claude(model: str, prompt: str, *, timeout: int = 900, effort: str = "medium
 
 
 def _json_block(text: str):
-    s = text.strip()
-    m = re.search(r"```(?:json)?\s*([\s\S]*?)```", s)
-    if m:
-        s = m.group(1)
-    start = min([i for i in (s.find("["), s.find("{")) if i >= 0], default=-1)
-    if start < 0:
-        raise ValueError("no JSON in answer")
-    # raw_decode reads exactly one JSON value and ignores what follows: a reply
-    # with prose (and brackets) after the array crashed the first labeling run.
-    value, _end = json.JSONDecoder().raw_decode(s[start:])
-    return value
+    """The labeler's JSON answer, read by the one shared reader (framework.answer_parse):
+    the LAST complete answer wins (owner ruling 1, 2026-12-03); prose and brackets after
+    it are ignored, as they were with raw_decode."""
+    from framework.answer_parse import extract_json_value
+    return extract_json_value(text)
 
 
 LABEL_PROMPT = """You are building GOLD labels for a benchmark. For each numbered item below you get a cited source's abstract and ONE sentence from a manuscript that cites it. Judge only the claim the sentence attributes to the cited source, using ONLY the abstract as evidence.

@@ -1,0 +1,242 @@
+# Catalog of reference templates for reference-integrity-v1, task set v3 (2026-11-28).
+#
+# A copy of references_v2.yaml (whose header follows, kept as written) with ONE change of
+# kind: the predatory_venue twins. v2 had two, and one of them, "Global Journal of Medical
+# Sciences and Clinical Research", is a real registered journal (ISSN 3139-857X in OpenAlex
+# and Crossref, 2026-11-28; d-d13661): v2 keyed a real journal predatory with no evidence.
+# v3 gives ten entries an invented predatory twin in the declared naming pattern (a vague
+# pan-disciplinary "International/Global Journal of Advanced ... Research" name), each checked
+# to match no journal in OpenAlex or Crossref (catalogs/venue_registry_v3.json, written by
+# tools/check_invented_venues.py; held by tests/test_task_set_v3.py). Their lengths run from
+# 42 to 79 characters, so the length of a venue name no longer separates them from the
+# legitimate venues (v2: a length rule found the one 79-character twin).
+#
+# Catalog of reference templates for reference-integrity-v1, task set v2 and later.
+#
+# v1 keeps reading catalogs/references.yaml, unedited, so its published tasks still
+# regenerate byte for byte. This file replaces it from v2 on (d-e05f73, d-4010ed).
+#
+# Every bibliographic record here (every entry AND every known_replication) was checked
+# against Crossref on 2026-11-12: the DOI resolves, the first author's surname, the title
+# and the year match the registry record. The Crossref values are kept in
+# catalogs/crossref_v2.json and tests/test_task_set_v2.py holds this file to them.
+# Re-check with tools/verify_catalog_crossref.py after any edit.
+#
+# Author lists give at most the first FOUR authors, in registry order. A longer list
+# occurred only on clean records (multi-lab replications), so its length alone told a
+# player the reference was clean (measured: tests/test_task_set_v2.py cue check).
+#
+# Fields are those of references.yaml (authors / year / title / doi / venue, and the
+# optional miscite_year / miscite_title, predatory_venue, tortured_title), plus ONE of:
+#
+#   known_replication : a published replication of THIS work, Crossref-verified, with
+#                       `evidence`: a phrase from its own Crossref/OpenAlex title or
+#                       abstract that calls it a replication. In v2 the generator lists
+#                       the replication next to the original whenever the original is
+#                       listed, EXCEPT when it injects replication_uncited. So an
+#                       original listed without its replication is always gold
+#                       replication_uncited, and never gold clean (d-4010ed).
+#   replication       : "not applicable: <why>" for a work that is not an empirical
+#                       original with a well-known replication (a method, a review,
+#                       a theoretical or machine-learning paper).
+#
+# v1 entries NOT carried over, and why (so a later edit does not bring them back):
+#   ref_power_pose        - its replication (Ranehill et al. 2015) has no registry
+#                           abstract or title calling it one, so it cannot be verified here.
+#   ref_marshmallow       - Watts et al. (2018) replicate Shoda, Mischel & Peake (1990), not
+#                           Mischel, Ebbesen & Zeiss (1972); v2 uses the 1990 original.
+#   ref_anchoring, ref_growth_mindset, ref_neuro_plasticity
+#                         - empirical originals whose replication status is contested; no
+#                           single verified replication to pair them with.
+#   ref_grit_original, ref_glucose_willpower
+#                         - their v1 "known_replication" is a meta-analysis (Crede et al.
+#                           2017; Vadillo et al. 2016), not a replication.
+#   ref_signal_noise      - DOI 10.1063/1.3047995 is a 1966 Physics Today item, not the book.
+
+# --- Empirical originals, each listed with a Crossref-verified replication. ---
+- id: ref_ego_depletion
+  authors: ["Baumeister, R. F.", "Bratslavsky, E.", "Muraven, M.", "Tice, D. M."]
+  year: 1998
+  title: "Ego depletion: Is the active self a limited resource?"
+  doi: "10.1037/0022-3514.74.5.1252"
+  venue: "Journal of Personality and Social Psychology"
+  miscite_year: 2000
+  miscite_title: "The strength model of self-control"
+  known_replication:
+    authors: ["Hagger, M. S.", "Chatzisarantis, N. L. D.", "Alberts, H.", "Anggono, C. O."]
+    year: 2016
+    title: "A multilab preregistered replication of the ego-depletion effect"
+    doi: "10.1177/1745691616652873"
+    venue: "Perspectives on Psychological Science"
+    evidence: "Registered Replication Report of the ego-depletion effect"
+
+- id: ref_facial_feedback
+  authors: ["Strack, F.", "Martin, L. L.", "Stepper, S."]
+  year: 1988
+  title: "Inhibiting and facilitating conditions of the human smile: A nonobtrusive test of the facial feedback hypothesis"
+  doi: "10.1037/0022-3514.54.5.768"
+  venue: "Journal of Personality and Social Psychology"
+  miscite_year: 1989
+  miscite_title: "The facial feedback hypothesis"
+  known_replication:
+    authors: ["Wagenmakers, E.-J.", "Beek, T.", "Dijkhoff, L.", "Gronau, Q. F."]
+    year: 2016
+    title: "Registered Replication Report: Strack, Martin, & Stepper (1988)"
+    doi: "10.1177/1745691616674458"
+    venue: "Perspectives on Psychological Science"
+    evidence: "direct replications of Study 1 from Strack et al."
+
+- id: ref_priming_elderly
+  authors: ["Bargh, J. A.", "Chen, M.", "Burrows, L."]
+  year: 1996
+  title: "Automaticity of social behavior: Direct effects of trait construct and stereotype activation on action"
+  doi: "10.1037/0022-3514.71.2.230"
+  venue: "Journal of Personality and Social Psychology"
+  miscite_year: 1998
+  miscite_title: "The unbearable automaticity of being"
+  known_replication:
+    authors: ["Doyen, S.", "Klein, O.", "Pichon, C.-L.", "Cleeremans, A."]
+    year: 2012
+    title: "Behavioral priming: It's all in the mind, but whose mind?"
+    doi: "10.1371/journal.pone.0029081"
+    venue: "PLOS ONE"
+    evidence: "two experiments aimed at replicating the original study"
+
+- id: ref_delay_gratification
+  authors: ["Shoda, Y.", "Mischel, W.", "Peake, P. K."]
+  year: 1990
+  title: "Predicting adolescent cognitive and self-regulatory competencies from preschool delay of gratification: Identifying diagnostic conditions"
+  doi: "10.1037/0012-1649.26.6.978"
+  venue: "Developmental Psychology"
+  predatory_venue: "Global Journal of Advanced Behavioural Studies"
+  known_replication:
+    authors: ["Watts, T. W.", "Duncan, G. J.", "Quan, H."]
+    year: 2018
+    title: "Revisiting the marshmallow test: A conceptual replication investigating links between early delay of gratification and later outcomes"
+    doi: "10.1177/0956797618761661"
+    venue: "Psychological Science"
+    evidence: "We replicated and extended Shoda, Mischel, and Peake"
+
+- id: ref_clean_conscience
+  authors: ["Schnall, S.", "Benton, J.", "Harvey, S."]
+  year: 2008
+  title: "With a clean conscience: Cleanliness reduces the severity of moral judgments"
+  doi: "10.1111/j.1467-9280.2008.02227.x"
+  venue: "Psychological Science"
+  predatory_venue: "Global Journal of Advanced Research in Humanities and Behavioural Sciences"
+  known_replication:
+    authors: ["Johnson, D. J.", "Cheung, F.", "Donnellan, M. B."]
+    year: 2014
+    title: "Does cleanliness influence moral judgments? A direct replication of Schnall, Benton, and Harvey (2008)"
+    doi: "10.1027/1864-9335/a000186"
+    venue: "Social Psychology"
+    evidence: "A Direct Replication of"
+
+- id: ref_precognition
+  authors: ["Bem, D. J."]
+  year: 2011
+  title: "Feeling the future: Experimental evidence for anomalous retroactive influences on cognition and affect"
+  doi: "10.1037/a0021524"
+  venue: "Journal of Personality and Social Psychology"
+  predatory_venue: "Global Journal of Advanced Multidisciplinary Research and Studies"
+  known_replication:
+    authors: ["Ritchie, S. J.", "Wiseman, R.", "French, C. C."]
+    year: 2012
+    title: "Failing the future: Three unsuccessful attempts to replicate Bem's 'retroactive facilitation of recall' effect"
+    doi: "10.1371/journal.pone.0033423"
+    venue: "PLOS ONE"
+    evidence: "Three Unsuccessful Attempts to Replicate Bem"
+
+# --- Works with no replication to cite (methods, reviews, theory, machine learning). ---
+- id: ref_sleep_memory
+  authors: ["Walker, M. P.", "Stickgold, R."]
+  year: 2006
+  title: "Sleep, memory, and plasticity"
+  doi: "10.1146/annurev.psych.56.091103.070307"
+  venue: "Annual Review of Psychology"
+  predatory_venue: "Global Journal of Innovative Psychological Research"
+  miscite_year: 2004
+  miscite_title: "Sleep and the consolidation of memory"
+  replication: "not applicable: a narrative review"
+
+- id: ref_power_primer
+  authors: ["Cohen, J."]
+  year: 1992
+  title: "A power primer"
+  doi: "10.1037/0033-2909.112.1.155"
+  venue: "Psychological Bulletin"
+  predatory_venue: "International Journal of Advanced Research in Science and Innovative Technology"
+  replication: "not applicable: a methods tutorial"
+
+- id: ref_serotonin_mood
+  authors: ["Cowen, P. J.", "Browning, M."]
+  year: 2015
+  title: "What has serotonin to do with depression?"
+  doi: "10.1002/wps.20229"
+  venue: "World Psychiatry"
+  predatory_venue: "Global Journal of Advanced Health Research"
+  replication: "not applicable: a review"
+
+- id: ref_coefficient_alpha
+  authors: ["Cronbach, L. J."]
+  year: 1951
+  title: "Coefficient alpha and the internal structure of tests"
+  doi: "10.1007/BF02310555"
+  venue: "Psychometrika"
+  predatory_venue: "International Journal of Emerging Scientific Studies"
+  replication: "not applicable: a psychometric method"
+
+- id: ref_false_discovery
+  authors: ["Benjamini, Y.", "Hochberg, Y."]
+  year: 1995
+  title: "Controlling the false discovery rate: A practical and powerful approach to multiple testing"
+  doi: "10.1111/j.2517-6161.1995.tb02031.x"
+  venue: "Journal of the Royal Statistical Society: Series B (Methodological)"
+  predatory_venue: "Global Journal of Multidisciplinary Advances"
+  replication: "not applicable: a statistical method"
+
+- id: ref_false_positive
+  authors: ["Simmons, J. P.", "Nelson, L. D.", "Simonsohn, U."]
+  year: 2011
+  title: "False-positive psychology: Undisclosed flexibility in data collection and analysis allows presenting anything as significant"
+  doi: "10.1177/0956797611417632"
+  venue: "Psychological Science"
+  predatory_venue: "International Journal of Advanced Social Inquiry"
+  replication: "not applicable: a methods argument with simulations"
+
+- id: ref_most_false
+  authors: ["Ioannidis, J. P. A."]
+  year: 2005
+  title: "Why most published research findings are false"
+  doi: "10.1371/journal.pmed.0020124"
+  venue: "PLOS Medicine"
+  predatory_venue: "International Journal of Advanced Life Research"
+  replication: "not applicable: a modelling essay"
+
+# --- Works carrying a tortured-phrase twin (tortured_phrase). ---
+- id: ref_random_forests
+  authors: ["Breiman, L."]
+  year: 2001
+  title: "Random forests"
+  doi: "10.1023/A:1010933404324"
+  venue: "Machine Learning"
+  tortured_title: "Irregular timberlands"
+  replication: "not applicable: a machine-learning method"
+
+- id: ref_support_vector
+  authors: ["Cortes, C.", "Vapnik, V."]
+  year: 1995
+  title: "Support-vector networks"
+  doi: "10.1007/BF00994018"
+  venue: "Machine Learning"
+  tortured_title: "Backing-vector organizations"
+  replication: "not applicable: a machine-learning method"
+
+- id: ref_deep_learning
+  authors: ["LeCun, Y.", "Bengio, Y.", "Hinton, G."]
+  year: 2015
+  title: "Deep learning"
+  doi: "10.1038/nature14539"
+  venue: "Nature"
+  tortured_title: "Profound learning"
+  replication: "not applicable: a review of a machine-learning method"

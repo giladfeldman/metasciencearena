@@ -103,9 +103,10 @@ def test_the_published_run_file_has_no_error_records_left():
     runs = arenas_root() / "replication-target-lookup-v1" / "runs" / "v1"
     for name in ("scimeto-replication-api__revealed__v1_71_3.jsonl",
                  "scimeto-replication-api-1-74-107__revealed__v1_74_107.jsonl"):
-        path = runs / name
-        if not path.is_file():
-            continue
+        # Stored runs are never mirrored: skip there, naming the file (it was a silent
+        # `continue`, a vacuous pass in the public mirror -- d-58aa5a).
+        from framework.tests._withheld import withheld
+        path = withheld(runs / name, "stored run records")
         records = [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()
                    if line.strip()]
         assert len(records) == 20, f"{name}: expected 20 records, got {len(records)}"

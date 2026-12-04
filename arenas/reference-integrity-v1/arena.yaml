@@ -15,7 +15,45 @@ task_set_versions:
   # different, revealed-only hash and will report DRIFT THAT IS NOT DRIFT.
   # `framework audit` says so in the DRIFT output too. Do not "fix" a mismatch
   # by rewriting this value until you have confirmed the seed is present.
-  - {version: v1, prompt: players/prompts/reference_integrity.txt, generator_fingerprint: "sha256:5b0ab42de5c7f17380d0331920eaa6445d0cdfa03f8d73aaf68d1429cdaa5c4d", n_tasks: 25, released_on: "2026-06-06", status: current}
+  - version: v1
+    prompt: players/prompts/reference_integrity.txt
+    generator_fingerprint: "sha256:5b0ab42de5c7f17380d0331920eaa6445d0cdfa03f8d73aaf68d1429cdaa5c4d"
+    n_tasks: 25
+    released_on: "2026-06-06"
+    status: current
+    # Shown on the arena page (leaderboard-app/scripts/lib/publication.mjs knownDefectsFor).
+    # Size measured 2026-11-28 on the 25 revealed v1 tasks against the Crossref check of
+    # catalogs/crossref_v2.json and the replication pairs of references_v2.yaml.
+    known_defects:
+    - id: d-ece24f
+      summary: >-
+        Parts of this task set's answer key are wrong. Five catalog records are contradicted
+        by Crossref (two clean controls are other papers, one control DOI does not resolve,
+        one DOI belongs to a 1966 article, one title is truncated), so a player that flags
+        them is charged a false alarm. Famous originals listed without their published
+        replication are keyed clean, and the "missing replication" keys of two originals
+        rest on meta-analyses, not replications. Fixed in the next task set (v2, then v3), not yet
+        published.
+      size: "19 of 25 revealed tasks: 21 references keyed clean that are not their DOI's record, 16 originals keyed clean without their replication, 3 replication keys resting on a meta-analysis"
+      since: "2026-11-12"
+    - id: d-a8533b
+      summary: >-
+        The 4 references keyed miscitation carry the right DOI with another paper's title and
+        year. This task set's prompt defines miscitation as a citation used for a claim its
+        metadata does not support, and the tasks give no claims, so under the prompt these are
+        metadata mismatches: a player who says so is charged a wrong kind. Fixed in v3, whose
+        prompt defines miscitation as the wrong work at the DOI.
+      size: "4 references in 4 of 25 revealed tasks (kind only; the flag is right)"
+      since: "2026-11-28"
+    - id: d-82e68c
+      summary: >-
+        Every seed and the private split draw their references from one fixed public catalog,
+        so answers can be memorised: a lookup of each exact rendered reference learned from
+        public seeds 1-6 scores 0.699 on seed 0 of task set v3 (marking everything clean scores
+        0.240). The private split does not show whether a score comes from checking the
+        references. Measured on v3; v1 and v2 draw on the same kind of fixed catalog.
+      size: "every task"
+      since: "2026-11-28"
   # v2 is STAGED, not published: `frozen` makes the runner refuse records for it
   # (framework/runner.py is_frozen) and the leaderboard builds a non-current version
   # only when arenas/<id>/runs/v2 exists (leaderboard-app/scripts/build-data.mjs).
@@ -38,6 +76,26 @@ task_set_versions:
       Crossref-verified catalogs, lists every original next to its replication unless
       the replication is the injected issue, and gives references opaque ids.
       Different instrument: do not compare with v1.
+    rationale_path: CHANGELOG.md
+  # v3 replaces v2 before v2 was ever played (2026-11-28). v2 stays a draft, unedited, so
+  # its approved bars (pass_bars below) still describe the set they were written for.
+  - version: v3
+    prompt: players/prompts/reference_integrity_v3.txt
+    generator_fingerprint: "sha256:887ed64c47cb219d32864a324fc32212636d00db4e0c884a2033c39ebd7a43d4"
+    n_tasks: 25
+    released_on: "2026-11-28"
+    status: draft  # minted, fingerprinted, not yet played: never published; v1 stays current
+    supersedes: v1
+    comparable_with_previous: false
+    rationale: >-
+      Stage 1 repair (2026-11-28). v2's key called a real registered journal predatory:
+      of its two invented predatory venue names, "Global Journal of Medical Sciences and
+      Clinical Research" is a journal in OpenAlex and Crossref (d-d13661). With only two
+      such names, a player could also memorise them, and venue length alone found the
+      79-character one. v3 = v2 plus ten invented predatory twins, each checked to match
+      no journal in either registry (catalogs/venue_registry_v3.json), and four real
+      long-named clean venues ("International Journal of ..."), Crossref-verified. Same
+      prompt, matrix and kinds as v2. Not comparable with v1.
     rationale_path: CHANGELOG.md
 benchmark_splits:
   revealed: {seed: 0, published: true}
@@ -196,3 +254,120 @@ pass_bars:
   open_after_approval:  # still open when the owner approved these bars 2026-11-13
     - "length-only and metadata-only strategies across seeds (consult r2: a possible nuisance correlation, not demonstrated)"
     - "an independent review of the v2 key"
+  # Proposed bars for task set v3 (Stage 1 text repair, 2026-11-28), written before any player
+  # ran v3. framework/pass_bars.py refuses to score v3 while this block is proposed.
+  proposed_v3:
+    schema: pass-bars-v2
+    task_set_versions: [v3]
+    status: "proposed 2026-11-28 by the Stage 1 text-repair session, before any v3 score existed; the approved v2 bars re-pointed at v3, plus three instrument bars for the v3 repairs (invented venues unregistered, venue length, no-effort ceiling). NOT FOR APPROVAL AS IS: the same-day Sonnet + Sol consult found, and this session reproduced on public seeds, three shortcuts these bars do not catch: an exact-reference lookup memorised from seeds 1-6 scores 0.699 on seed 0 (all-clean 0.240; d-82e68c), the venue prefixes Global Journal of / International Journal of Advanced find predatory twins at precision 1.00, recall 0.83, and every venue of 68+ characters is predatory (d-06f187), and the task id and difficulty field carry the tier and issue count (d-f831a3). A v4 is needed"
+    formula_id: reference-integrity-F1xKIND-v3  # scorer unchanged from v2
+    populations:
+      revealed: "25 revealed v3 tasks (seed 0; T1:3 T2:3 T3:9 T4:5 T5:3 T6:2); every eligible player"
+      private: "25 private v3 tasks (task_sets/v3/.private_seed), same tier matrix; tools and local models only (framework/runner.py refuses held-out tasks to third-party players)"
+    bars:
+      - id: reference_answer
+        unit: instrument
+        consequence: stop the stage
+        checker: "pytest:arenas/reference-integrity-v1/tests/test_task_set_v3.py::test_the_reference_answer_scores_one_on_every_revealed_v3_task"
+        denominator: "every revealed v3 task (25)"
+        rule: "the gold-derived answer scores 1.0 on every task"
+      - id: no_surface_cue
+        unit: instrument
+        consequence: stop the stage
+        checker: "pytest:arenas/reference-integrity-v1/tests/test_task_set_v3.py::test_no_surface_cue_on_v3"
+        denominator: "references of the v3 tasks"
+        rule: "a surface-cue classifier does not beat chance"
+      - id: opaque_reference_ids
+        unit: instrument
+        consequence: stop the stage
+        checker: "pytest:arenas/reference-integrity-v1/tests/test_task_set_v3.py::test_reference_ids_are_opaque_on_v3"
+        denominator: "every reference id"
+        rule: "no id names its catalog entry, control status or slot"
+      - id: replications_listed
+        unit: instrument
+        consequence: stop the stage
+        checker: "pytest:arenas/reference-integrity-v1/tests/test_task_set_v3.py::test_replications_listed_on_v3"
+        denominator: "every listed original with a known replication"
+        rule: "an original appears without its replication only when that IS the keyed defect (d-4010ed)"
+      - id: catalog_matches_crossref
+        unit: instrument
+        consequence: stop the stage
+        checker: "pytest:arenas/reference-integrity-v1/tests/test_task_set_v3.py::test_catalog_matches_crossref_on_v3"
+        denominator: "every v3 catalog record (33, catalogs/crossref_v3.json)"
+        rule: "clean records are real, verified bibliographic records"
+      - id: invented_venues_unregistered
+        unit: instrument
+        consequence: stop the stage
+        checker: "pytest:arenas/reference-integrity-v1/tests/test_task_set_v3.py::test_every_invented_predatory_venue_names_no_registered_journal"
+        denominator: "the 10 invented predatory venue names, and their 9 real venues as controls"
+        rule: "no invented name matches a journal in OpenAlex or Crossref; every real venue is found by the same lookup (d-d13661; record catalogs/venue_registry_v3.json)"
+      - id: venue_length_no_cue
+        unit: instrument
+        consequence: stop the stage
+        checker: "pytest:arenas/reference-integrity-v1/tests/test_task_set_v3.py::test_venue_length_no_longer_finds_the_predatory_twin"
+        denominator: "every rendered reference of the revealed split and seven throwaway private seeds"
+        rule: "the best venue-length threshold rule stays under predatory F1 0.45 (measured v3 0.378; v2 0.545)"
+      - id: no_effort_below_ceiling
+        unit: instrument
+        consequence: stop the stage
+        checker: "pytest:arenas/reference-integrity-v1/tests/test_probe_trivial.py::test_every_no_effort_strategy_stays_below_the_ceiling[v3]"
+        denominator: "every revealed v3 task (25)"
+        rule: "all-clean, flag-all and coin each score at most 0.35 (measured 0.240, 0.026, 0.036)"
+      - id: run_completeness
+        unit: run
+        consequence: invalidate the run
+        checker: "run:completeness"
+        denominator: "tasks of the split x requested trials, per player and split"
+        rule: "one record per planned attempt; an errored attempt is a record, never dropped"
+      - id: run_provenance
+        unit: run
+        consequence: invalidate the run
+        checker: "run:provenance"
+        denominator: "records of the run file"
+        rule: "every record carries env_sha, this task_set_version and this block's formula_id (framework.runner writes them)"
+      - id: answer_coverage
+        unit: player-reported
+        consequence: report only
+        metric: {framework: answer_rate}
+        denominator: "attempts of the run file, failed ones included"
+        expected_n: {revealed: 25, private: 25}
+        reference_point: {k_of_n: "23/25", note: "as the approved v2 bar"}
+        rule: "share of attempts answered and scored"
+      - id: primary
+        expected_n: {revealed: 25, private: 25}
+        unit: player-reported
+        consequence: report only
+        metric: {mean: score.primary}
+        denominator: "attempts of the run file (an errored attempt scores 0)"
+        reference_point: {value: 0.240, note: "all-clean answer on v3, 6/25 (1.0 on the six T1/T2 tasks), measured 2026-11-28; flag-all .026, coin .036"}
+        rule: "mean task score"
+      - id: controls_left_unflagged
+        unit: player-reported
+        consequence: report only
+        metric: {arena: control_left_unflagged}
+        denominator: "control occurrences pooled over the run (revealed: 65 = 12 clean look-alikes + 53 replications listed beside their originals, measured 2026-11-28); occurrences, not independent papers"
+        expected_n: {revealed: 65}
+        reference_point: {value: 0.75, direction: at_least, note: "as the approved v2 bar"}
+        rule: "share of clean controls the player leaves unflagged"
+      - id: issue_detection
+        unit: player-reported
+        consequence: report only
+        metric: {arena: issue_task_detection_f1}
+        denominator: "tasks with at least one injected issue (revealed: 19, tiers T3-T6)"
+        expected_n: {revealed: 19}
+        reference_point: {value: 0.50, note: "as the approved v2 bar"}
+        rule: "mean detection F1"
+      - id: replication_uncited_detected
+        unit: player-reported
+        consequence: report only
+        metric: {arena: replication_uncited_detected}
+        denominator: "originals listed without their known replication (revealed: 3)"
+        expected_n: {revealed: 3}
+        rule: "k/3 flagged with any kind; flagging everything also gets 3/3, so read it beside controls_left_unflagged"
+      - id: replication_uncited_typed
+        unit: player-reported
+        consequence: report only
+        metric: {arena: replication_uncited_typed}
+        denominator: "originals listed without their known replication (revealed: 3)"
+        expected_n: {revealed: 3}
+        rule: "k/3 flagged as replication_uncited"

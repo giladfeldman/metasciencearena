@@ -39,9 +39,8 @@ def _rec(err: str, tid: str = "t1", pid: str = "p") -> dict:
 
 
 def _load(name: str, rel: str):
-    path = REPO / rel
-    if not path.is_file():
-        pytest.skip(f"{rel} is not published - private checkout only")
+    from framework.tests._withheld import withheld
+    path = withheld(REPO / rel, "private checkout only")
     spec = importlib.util.spec_from_file_location(name, path)
     mod = importlib.util.module_from_spec(spec)
     sys.modules[name] = mod

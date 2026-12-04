@@ -467,7 +467,13 @@ def run_tournament(
                             problems = preflight.record_problems(record, entry, request_sent=sent)
                         if problems:
                             msg = f"{entry['player_id']} / {envelope['task_id']}: " + "; ".join(problems)
-                            if gate["costly"]:
+                            # Only an ANSWERED record without its evidence stops a costly run at
+                            # once (a paid answer we cannot attribute). An errored record -- a
+                            # container timeout, a proxy error, a crash mid-call -- has no answer
+                            # to protect; stopping on it lost every unplayed task (d-225133). It
+                            # is reported with the others at the end, and the all-pretest-failed
+                            # refusal below still stops an adapter that fails every call.
+                            if gate["costly"] and outcome == "ok":
                                 raise preflight.RecordContractViolation(msg)
                             contract_problems.append(msg)
                         pid = entry["player_id"]
@@ -816,7 +822,7 @@ def _validate_findings(score: dict, arena_id: str, task_id: str | None) -> None:
 #: from now cannot tell a field's ABSENCE ("that run predates the field") from its
 #: omission ("not applicable to that run") — Codex and Sonnet both flagged this
 #: as the first thing a replication attempt would demand.
-RECORD_SCHEMA_VERSION = 17  # v17 moved_from (2026-11-29); v16 usage.reasoning_tokens
+RECORD_SCHEMA_VERSION = 18  # v18 instrument.rescore.gold_match/scope (2026-12-03); v17 moved_from (2026-11-29); v16 usage.reasoning_tokens
 
 
 def _code_version_for(repo_root) -> str | None:
@@ -984,10 +990,12 @@ def _build_response_meta(adapter, entry: dict, visibility: str) -> dict | None:
     # published a version it was not running; a queryable flag makes that drift
     # visible across every record instead of needing a manual diff.
     served = meta.get("served_model")
-    asked = (entry.get("openai_model") or entry.get("anthropic_model") or entry.get("codex_model")
-             or entry.get("gemini_model") or entry.get("player_version") or "").strip()
-    if served and asked:
-        meta["model_mismatch"] = served.strip() != asked
+    # One comparison rule for every consumer (framework/served_model.py, d-2ee7b7): the provider
+    # path is dropped, a CLI player's --model is what it asked for, a "-latest" alias may resolve.
+    # The verbatim player_version comparison it replaces flagged every Claude CLI record.
+    from framework.served_model import requested_model, served_model_problem
+    if served and requested_model(entry):
+        meta["model_mismatch"] = served_model_problem(entry, served) is not None
 
     if visibility == "held_out":
         meta.pop("provider_request_id", None)
@@ -1144,6 +1152,37 @@ def _refuse_version_drift(entry: dict, adapter) -> None:
             "the leaderboard build would refuse these records.")
 
 
+def request_provenance(entry: dict, body: dict | None, adapter, timeout_s) -> dict:
+    """``provenance.request_temperature`` / ``request_timeout_s``, read off what was put on the wire.
+
+    The temperature is parsed from the adapter's request body by the same reader that builds the
+    record's call_config (run_env.build_call_config), so every API shape (OpenAI-compatible,
+    Gemini generationConfig, Anthropic) is read one way; no body means no request was made, and the
+    field is null rather than the registry's description of a request. The timeout is the
+    adapter's own transport deadline when it applies one (``last_request_timeout_s``), else the
+    runner's per-task clock."""
+    temperature = None
+    if body:
+        try:
+            cfg = run_env.build_call_config(entry=entry, body=body, prompt_template_sha256=None,
+                                            timeout_s=None)
+            t = cfg.get("temperature")
+            if isinstance(t, (int, float)) and not isinstance(t, bool):
+                temperature = t
+        except Exception:  # noqa: BLE001 -- an unreadable body records no temperature, never a guess
+            temperature = None
+    sent_timeout = None
+    try:
+        sent_timeout = adapter.last_request_timeout_s() if hasattr(adapter, "last_request_timeout_s") else None
+    except Exception:  # noqa: BLE001
+        sent_timeout = None
+    if isinstance(sent_timeout, (int, float)) and not isinstance(sent_timeout, bool) and sent_timeout > 0:
+        timeout = int(sent_timeout)
+    else:
+        timeout = timeout_s
+    return {"request_temperature": temperature, "request_timeout_s": timeout}
+
+
 def cohere_spend_request_sent(adapter):
     """True / False / None (unknown) for "did the last play_task put a request on the wire?".
 
@@ -1189,7 +1228,7 @@ def _play_one(envelope, ground_truth, entry, adapter, scorer_mod, output_validat
                 rejected_output = output
         else:
             from framework.scoring.dispatch import score_task
-            score = score_task(scorer_mod, output, ground_truth, envelope)
+            score = score_task(scorer_mod, output, ground_truth, envelope, validator=output_validator)
             _validate_findings(score, arena_id, envelope.get("task_id"))
             output_to_store = output
     except cohere_spend.CohereBudgetExceeded:
@@ -1435,12 +1474,10 @@ def _play_one(envelope, ground_truth, entry, adapter, scorer_mod, output_validat
         # records, 0 carrying a request ceiling in provenance, and only the 542 from
         # the local llama.cpp adapter carrying one in `response_meta`. So for every
         # hosted-provider record a `finish_reason == "length"` was unattributable.
-        "request_temperature": (
-            entry.get("openai_temperature")
-            if entry.get("openai_temperature") is not None
-            else entry.get("gemini_temperature")
-        ),
-        "request_timeout_s": timeout_s,
+        # Read off the REQUEST SENT, never the registry (d-061d01): a temperature set in
+        # openai_extra_body was sent while the record said null, and an adapter's own transport
+        # cap (PowerReviewFreeAdapter, 55 s) was recorded as the runner's clock (d-f91519).
+        **request_provenance(entry, body, adapter, timeout_s),
         "request_max_tokens": request_max_tokens,
         "resolved_tool_version": resolved_tool_version,
         "trials": trials,

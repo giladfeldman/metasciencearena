@@ -45,7 +45,7 @@ task_set_versions:
     known_defects:
       - id: d-455f91
         summary: "A finding is matched to a planted error by cue words (scorer.py:77), and unmatched findings cost nothing, so repeating one finding that lists every cue word is credited with every plant without locating any error."
-        size: "on the error twin one such finding scores 0.125 and eight copies score recall 1.0 (arenas/i4r-repro-audit-synthetic-v1/tests/test_keyword_dump_probe.py, measured 2026-11-16); whether any stored record did this was not measured"
+        size: "on the error twin one such finding scores 0.125 and eight copies score recall 1.0 (arenas/i4r-repro-audit-synthetic-v1/tests/test_keyword_dump_probe.py, measured 2026-11-16); measured on the 109 stored records 2026-12-02: no record repeats a finding text; in 11 of 53 error-twin records a credited finding carries the cue words of 3 or more planted kinds, and the 3 read are genuine bundled findings (a missing accuracy column named with its knock-on effects), not dumps; refusing such findings would lower each of those 11 by one plant (0.125)"
         since: "2026-11-17"
 
 # ---------------------------------------------------------------------------

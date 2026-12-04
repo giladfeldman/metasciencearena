@@ -14,7 +14,6 @@ adds a result, and a value it cannot read as the schema's type becomes null, nev
 """
 from __future__ import annotations
 
-import json
 import math
 import re
 
@@ -48,20 +47,13 @@ def _str(x):
 
 
 def _load(raw: str):
-    s = (raw or "").strip()
-    fence = re.search(r"```(?:json)?\s*([\s\S]*?)```", s)
-    if fence:
-        s = fence.group(1).strip()
+    # The one shared reader (owner ruling 1, 2026-12-03): reasoning stripped, a cut-off final
+    # answer refused (consult 2026-12-02, C1-c), the LAST complete answer wins (d-33d80d).
+    from framework.answer_parse import extract_json_value
     try:
-        return json.loads(s)
+        return extract_json_value(raw or "")
     except ValueError:
-        m = re.search(r"\{[\s\S]*\}", s)
-        if not m:
-            return None
-        try:
-            return json.loads(m.group(0))
-        except ValueError:
-            return None
+        return None
 
 
 def coerce_stats_pdf(raw: str) -> dict:

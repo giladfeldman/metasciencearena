@@ -21,6 +21,19 @@ task_set_versions:
         basis: "The 162 legacy records without an instrument block were scored by the scorer that now stamps code-translation-r-EXECxSTAT-v1."
         evidence: "Re-scored in memory 2026-11-17 with the current scorer against the revealed-split gold (input hashes matched; debt-100 formula-size measurement): 162 of 162 unstamped and 281 of 281 scorable stamped records reproduce their stored primary exactly (7 errored records carry no answer); all 450 records are public."
         decided: "2026-11-17"
+    known_defects:
+      - id: d-bf8331
+        summary: "The R harvester's put() crashed on some value shapes, and a harness failure (timeout, harvester produced no output, nonzero exit) was scored as the player's code failing to execute. Fixed 2026-12-02 for new records (formula code-translation-r-EXECxSTAT-v1-harvest2: harness failures retried, then a control translation decides player vs harness); stored records keep their scores."
+        size: "measured 2026-12-02 by in-memory re-score with the fixed scorer: 2 stored records (local Gemma 4) move from 0.0 to 1.0. The whole-board rescore was refused 2026-12-03 because 162 of 885 records cannot be re-scored (126 name no prompt hash, 36 no gold hash), so under the 2026-11-16 rule the board keeps its scores until the next run window."
+        size_measured: true
+        since: "2026-12-03"
+      # Owner 2026-11-29 chose to rewrite these two records; the declared rescore refuses
+      # (scorer_drift on both, and 164 of 828 older records cannot be rescored), so the board
+      # keeps the stored scores with this note until the records can be corrected (d-4a9a23).
+      - id: d-4a9a23
+        summary: "Two answers by local-gemma4-26b-a4b-q4-xlat were scored 0 because the scoring harness crashed (the same 2 records as d-bf8331 above) while reading results (a harness fault, fixed 2026-11-28), not because the answers were wrong."
+        size: "2 of 18 tasks; an offline re-score gives both 1.0, which would move that player's mean from 0.694 to 0.806"
+        since: "2026-11-29"
     prompt: "players/prompts/code_translation_r.txt"
     generator_fingerprint: "sha256:a1b8a4079fbcacd722153a49918e742f201e8308447ce0b88e65d1037ca32f12"
     n_tasks: 18

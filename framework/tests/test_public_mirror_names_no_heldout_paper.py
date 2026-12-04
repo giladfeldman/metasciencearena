@@ -153,6 +153,11 @@ DOI_BASELINE: dict[str, int] = {
     # new to the mirror, the rest already counted in the v1 catalogs.
     "arenas/reference-integrity-v1/catalogs/clean_controls_v2.yaml": 7,
     "arenas/reference-integrity-v1/catalogs/references_v2.yaml": 23,
+    # 2026-11-28 (d-9e14db): the v3 catalogs from the Stage 1 text repair (task set v3). Published
+    # work, the generator's public input for both splits like v2; held-out overlap is checked by
+    # test_no_mirrored_file_names_a_HELD_OUT_paper_by_DOI below (0 of 36 on 2026-11-29).
+    "arenas/reference-integrity-v1/catalogs/clean_controls_v3.yaml": 11,
+    "arenas/reference-integrity-v1/catalogs/references_v3.yaml": 23,
     # The prompt's own worked example of a valid DOI with parentheses (published work).
     "arenas/reference-integrity-v1/tests/test_task_set_v2.py": 1,
     "arenas/transparency-statements-v1/catalogs/statements.yaml": 4,

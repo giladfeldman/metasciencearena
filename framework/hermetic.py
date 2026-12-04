@@ -115,6 +115,22 @@ class UnhardenedCliError(RuntimeError):
     """Raised when a CLI would be spawned without a verified containment profile."""
 
 
+class ForbiddenCliError(UnhardenedCliError):
+    """Raised when a CLI the project may never drive would be spawned (d-72e459)."""
+
+
+#: CLIs no code path may launch, whatever the caller. Google's terms forbid a third-party tool
+#: driving the Antigravity (`agy`) or Gemini CLI login; the owner's account was suspended on
+#: 2026-11-12. Checked in `spawn_kwargs`, the one seam every contained launch (and every
+#: `framework.model_call.prepare`) goes through, so a retired registry entry, a revived
+#: adapter or a new script all stop here. The Gemini API route (GeminiGenerateContentAdapter)
+#: is a different, permitted path and is not affected.
+FORBIDDEN_CLI_BINARIES: dict[str, str] = {
+    "agy": "Google terms forbid a third-party tool driving the Antigravity CLI login (2026-11-12)",
+    "gemini": "Google terms forbid a third-party tool driving the Gemini CLI login (2026-11-12)",
+}
+
+
 @dataclass(frozen=True)
 class HermeticProfile:
     """How one CLI family is contained.
@@ -483,6 +499,34 @@ def harden_argv(argv: Sequence[str], *, allow_tools: Sequence[str] = ()) -> list
     return hardened
 
 
+def launches_through_batch_shim(argv: Sequence[str]) -> bool:
+    """Is the program a Windows ``.cmd`` / ``.bat`` launcher (npm shims, cursor-agent's)?"""
+    if not argv:
+        return False
+    first = str(argv[0])
+    suffix = Path(first).suffix.lower()
+    if not suffix and os.name == "nt":
+        import shutil
+        found = shutil.which(first)
+        suffix = Path(found).suffix.lower() if found else ""
+    return suffix in (".cmd", ".bat")
+
+
+def refuse_multiline_argv_through_shim(argv: Sequence[str]) -> None:
+    """Refuse a line break in an argument that a batch launcher would cut (d-727394).
+
+    MEASURED 2026-12-02: ``subprocess.run(["x.cmd", "-p", "line one<LF>line two"])`` delivers
+    ``"line one"`` and exits 0, through a plain ``@echo off`` + ``%*`` shim and through an
+    npm-style shim forwarding to an interpreter alike; the same argv to an ``.exe`` arrives
+    whole. A prompt cut that way is answered anyway (cursor-agent, 2026-08-19), so it must be
+    refused, not run.
+    """
+    if launches_through_batch_shim(argv) and any("\n" in str(a) or "\r" in str(a) for a in argv[1:]):
+        raise UnhardenedCliError(
+            f"{Path(str(argv[0])).name}: a multi-line argument through a .cmd/.bat launcher is cut at "
+            "the first line break; pass the prompt on stdin or in a file (d-727394)")
+
+
 def prompt_goes_in_a_file(argv: Sequence[str]) -> bool:
     """Must this CLI receive its prompt as a workspace file rather than on argv?"""
     profile = HERMETIC_PROFILES.get(effective_binary(argv))
@@ -651,12 +695,15 @@ def spawn_kwargs(
     validated: a cwd inside the repo defeats the whole boundary and raises.
     """
     binary = effective_binary(argv) if argv else ""
+    if binary in FORBIDDEN_CLI_BINARIES:
+        raise ForbiddenCliError(f"refusing to launch {binary!r}: {FORBIDDEN_CLI_BINARIES[binary]} (d-72e459)")
     if binary in ALLOWLIST_ENV_BINARIES and not via_recorder:
         # Every claude/codex launch goes through framework.model_call, which states the
         # effort, picks the session id and records what the CLI logged. A second path
         # here would be a call nobody can describe afterwards.
         raise UnhardenedCliError(
             f"{binary} must be launched through framework.model_call.prepare(), not spawn_kwargs()")
+    refuse_multiline_argv_through_shim(argv)
     hardened = harden_argv(argv, allow_tools=allow_tools)
 
     if not is_agentic_cli(binary):
@@ -795,6 +842,7 @@ CLI_ADAPTER_CLASSES: frozenset[str] = frozenset({
     "AgenticContainerAdapter",
     "PowerReviewCliAdapter",  # SubprocessCliAdapter subclass (power-review players)
     "ClaudeCliImageAdapter",  # SubprocessCliAdapter subclass (image-duplication players, Read-only)
+    "CodexCliAdapter",  # SubprocessCliAdapter subclass (codex exec players; d-1a39e4)
 })
 
 

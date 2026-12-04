@@ -310,8 +310,11 @@ def check_self_consistency(adir: Path, cases: list[dict], golds: list[Any]) -> t
 
     from framework.scoring.dispatch import score_task
 
+    # The runner's output-schema gate (d-7989df): a non-answer scores 0 here as on the board.
+    ov = _validator(adir / "schemas" / "output.schema.json")
+
     def primary(out: Any, g: Any, env: dict) -> float:
-        return float(score_task(scorer, out, g, env)["primary"])
+        return float(score_task(scorer, out, g, env, validator=ov)["primary"])
 
     for i, (c, g) in enumerate(zip(cases, golds), 1):
         exp = c["expected_output"]
@@ -406,25 +409,15 @@ def claude_runner(prompt: str, *, timeout_s: int = 600) -> str:
     return proc.stdout
 
 
-def _first_json_object(text: str) -> dict:
-    start = text.find("{")
-    while start != -1:
-        depth = 0
-        for i in range(start, len(text)):
-            if text[i] == "{":
-                depth += 1
-            elif text[i] == "}":
-                depth -= 1
-                if depth == 0:
-                    try:
-                        obj = json.loads(text[start:i + 1])
-                        if isinstance(obj, dict):
-                            return obj
-                    except json.JSONDecodeError:
-                        break
-                    break
-        start = text.find("{", start + 1)
-    raise ValueError("no JSON object in the model output")
+def _json_object(text: str) -> dict:
+    """The review's JSON object, read by the one shared reader (framework.answer_parse):
+    reasoning stripped, a cut-off block refused, the LAST complete answer wins (owner
+    ruling 1, 2026-12-03). It took the FIRST object until then."""
+    from framework.answer_parse import extract_json_object
+    try:
+        return extract_json_object(text)
+    except ValueError as exc:
+        raise ValueError(f"no JSON object in the model output ({exc})") from exc
 
 
 def ai_review(adir: Path, sub: dict, runner: Callable[[str], str] = claude_runner) -> dict:
@@ -442,7 +435,7 @@ def ai_review(adir: Path, sub: dict, runner: Callable[[str], str] = claude_runne
         submission=json.dumps(visible, ensure_ascii=False, indent=1)[:60000],
     )
     raw = runner(prompt)
-    out = _first_json_object(raw)
+    out = _json_object(raw)
     out["model"] = f"claude --print --model {AI_MODEL} (headless Claude Code, hermetic)"
     return out
 
@@ -541,6 +534,7 @@ def favouring(adir: Path, cases: list[dict], golds: list[Any], declared: list[di
             return build_adapter(entry).play_task(envelope, timeout_s=t)
 
     scorer = _import_scorer(adir)
+    ov = _validator(adir / "schemas" / "output.schema.json")   # the runner's gate (d-7989df)
     rows = []
     for pid in chosen:
         entry = by_id[pid]
@@ -553,7 +547,7 @@ def favouring(adir: Path, cases: list[dict], golds: list[Any], declared: list[di
             try:
                 out = play(entry, envelope, timeout_s)
                 from framework.scoring.dispatch import score_task
-                scores.append(float(score_task(scorer, out, g, envelope)["primary"]))
+                scores.append(float(score_task(scorer, out, g, envelope, validator=ov)["primary"]))
             except Exception as exc:
                 scores.append(None)
                 errors.append(f"{type(exc).__name__}: {exc}"[:200])

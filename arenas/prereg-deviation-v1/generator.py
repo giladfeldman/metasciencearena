@@ -83,7 +83,7 @@ def _assemble(task_id, tier, dims_modes, rng, split, visibility,
 
 #: Task-set versions this generator knows. An unknown one is refused rather than
 #: silently generated under v1's rules.
-KNOWN_TASK_SET_VERSIONS = ("v1", "v2", "v3")
+KNOWN_TASK_SET_VERSIONS = ("v1", "v2", "v3", "v4")
 
 
 def _task_id(task_set_version: str, tier: int, idx: int, seed: int, split: str) -> str:
@@ -94,6 +94,10 @@ def _task_id(task_set_version: str, tier: int, idx: int, seed: int, split: str) 
     never fetch v2 gold."""
     if task_set_version == "v1":
         return f"pd-t{tier}-{idx}-s{seed}"
+    if task_set_version == "v4":
+        # v4 ids carry no tier: v3's tier in the id told a reader how many rows deviate
+        # and how (tier 4 = only subtle deviations, tier 5 = only clear ones).
+        return f"pdv4-{idx:02d}-" + (f"s{seed}" if split == "revealed" else "private")
     tag = f"s{seed}" if split == "revealed" else "private"
     return f"pd{task_set_version}-t{tier}-{idx}-{tag}"
 
@@ -105,6 +109,9 @@ def generate(task_set_version: str, seed: int, split: str = "revealed"):
     visibility = "public" if split == "revealed" else "held_out"
     if task_set_version == "v3":
         yield from _generate_v3(seed, split, visibility)
+        return
+    if task_set_version == "v4":
+        yield from _generate_v4(seed, split, visibility)
         return
     dims = _load_dimensions()
     n = len(dims)
@@ -158,7 +165,10 @@ def _generate_v3(seed: int, split: str, visibility: str):
     for i in range(g3.N_TASKS):
         inp, gold, difficulty = g3.build_task(i, seed, studies)
         tid = _task_id("v3", difficulty["tier"], i, seed, split)
-        _GROUND_TRUTH_CACHE[tid] = gold
+        # `scoring` selects the kind-equivalence formula (scorer.FORMULA_ID_V3B, owner ruling 7,
+        # 2026-12-03). A formula selector only: the key's content is unchanged, so a record graded
+        # before it was added still matches by hash without it (framework/rescore.py).
+        _GROUND_TRUTH_CACHE[tid] = dict(gold, scoring="v3b")
         yield {
             "task_id": tid,
             "arena_id": "prereg-deviation-v1",
@@ -166,6 +176,29 @@ def _generate_v3(seed: int, split: str, visibility: str):
             "split": split,
             "visibility": visibility,
             "difficulty": difficulty,
+            "input": inp,
+        }
+
+
+def _generate_v4(seed: int, split: str, visibility: str):
+    """Task set v4: counterfactual preregistration / paper pairs (generator_v4.py)."""
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("pd_generator_v4", ARENA_DIR / "generator_v4.py")
+    g4 = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(g4)
+    for i, inp, gold, difficulty in g4.generate_split(seed):
+        tid = _task_id("v4", difficulty["tier"], i, seed, split)
+        # The tier and the deviation count are functions of the answer key, so they live in the
+        # gold, never in the envelope a player is handed: in the v4 draft's envelope a per-tier
+        # majority vote scored 0.345 against a coin's 0.137 (consult 2026-11-28).
+        _GROUND_TRUTH_CACHE[tid] = dict(gold, difficulty=difficulty)
+        yield {
+            "task_id": tid,
+            "arena_id": "prereg-deviation-v1",
+            "task_set_version": "v4",
+            "split": split,
+            "visibility": visibility,
+            "difficulty": {"n_dimensions": len(inp["dimensions"])},
             "input": inp,
         }
 

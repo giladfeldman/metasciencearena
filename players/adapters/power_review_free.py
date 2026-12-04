@@ -20,11 +20,14 @@ def review_task(arena_id):
 
 
 class PowerReviewFreeAdapter(OpenAIChatCompletionsAdapter):
+    def last_request_timeout_s(self):
+        return getattr(self,'_last_request_timeout_s',None)
+
     def play_task(self,envelope,*,timeout_s):
         from powerbench.review.assistant import assistant_prompt, validate_assistance
         if self._url is None or self._key is None:self.prepare()
         self._last_usage=None;self._last_meta=None;self._last_request_max_tokens=None
-        self._last_request_body=None;self._last_raw_response=None
+        self._last_request_body=None;self._last_raw_response=None;self._last_request_timeout_s=None
         text=envelope['input']['text'];task=review_task(envelope['arena_id'])
         confirmed=envelope['input'].get('confirmed')
         prompt=assistant_prompt(task,text,confirmed)
@@ -38,6 +41,8 @@ class PowerReviewFreeAdapter(OpenAIChatCompletionsAdapter):
             wait=max(0,30-(time.monotonic()-getattr(self,'_last_started',0)))
             if wait:time.sleep(wait)
         self._last_started=time.monotonic()
+        # The transport deadline bounded_post applies (min(timeout, 55)), recorded as provenance.request_timeout_s (d-f91519).
+        self._last_request_timeout_s=min(float(timeout_s),55)
         captured=bounded_post(self._url,self._key,body,timeout_s)
         inference_seconds=time.monotonic()-self._last_started
         response=requests.Response();response.status_code=captured['status'];response._content=captured['body'].encode('utf-8')

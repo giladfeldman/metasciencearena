@@ -222,6 +222,10 @@ PUBLIC_ARENA_GLOBS = (
     # path or a private package is dropped by the checks below.
     "*.py",
     "catalogs/**/*.yaml",
+    # prereg-deviation-v1's v3b scorer reads its reviewed kind-equivalence map
+    # (owner ruling 7, 2026-12-03): which deviation-kind labels name the same fact.
+    # Scoring rules, not answers; without it the published scorer cannot score v3.
+    "kind_equivalence_*.yaml",
     "schemas/*.json",
     # Versioned schemas (publication-bias-v1/schemas/v2/) — tests load them, so
     # the flat rule alone shipped a suite that failed at collection.
@@ -621,6 +625,9 @@ PRIVATE_TEST_FILES = frozenset({
     #     mirrored, so its row-count tests fail there and its other two pass on no rows.
     #     framework/headroom.py and its unit tests (test_headroom.py) stay published.
     "framework/tests/test_headroom_real_records.py",
+    #   * ADDED 2026-12-04 (d-58aa5a). The mirror read guard's own test loads
+    #     scripts/mirror_read_guard.py, which the mirror never ships.
+    "framework/tests/test_mirror_read_guard.py",
 })
 
 #: Files that contain the marker strings as VOCABULARY rather than as a
@@ -680,6 +687,12 @@ NEVER_PUBLISH = re.compile(
     # import). framework/headroom.py does not import it and stays published.
     r"|^framework/attacks(/|$)"
     r"|^framework/tests/test_attack_library\.py$"
+    # Its oracle-control test (2026-11-28) imports the same package.
+    r"|^framework/tests/test_attack_oracles\.py$"
+    # The held-out bank attack tests (2026-12-02) import attacks.heldout and attacks.library.
+    r"|^framework/tests/test_heldout_attacks\.py$"
+    # The import-shadowing guard (2026-11-28) opens the private ma-* arenas by name.
+    r"|^framework/tests/test_import_shadowing\.py$"
     # It imports article-finder's ai_gold_client to prove the root conftest restores the gold
     # folder (release 2026-11-27): it reaches the real-paper gold path, so it is private-only.
     r"|^framework/tests/test_article_finder_root_does_not_leak\.py$"

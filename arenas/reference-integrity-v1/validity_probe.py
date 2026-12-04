@@ -46,6 +46,29 @@ def _phantom_flag(a, e, g):
 EQUIVALENT = {"reverse_order": _reverse, "omit_clean_records": _omit_clean,
               "confidence_as_p_flagged": _conf_as_p_flagged}
 CORRUPTIONS = {"flip_all": _flip, "wrong_kind": _wrong_kind, "flag_a_phantom_reference": _phantom_flag}
+
+
+def _constant(flag):
+    """A no-effort answer (env only): every listed reference gets the same verdict, a flagged one
+    the fixed kind `retracted`; dangling markers are not reported. Measured 2026-11-28 (mean over
+    the 25 revealed tasks): v1 all_clean 0.240, flag_all 0.034, coin 0.057; v2 0.240, 0.029, 0.029;
+    v3 0.240, 0.026, 0.036."""
+    def fn(env):
+        r = __import__("random").Random(env["task_id"])
+        recs = []
+        for ref in env["input"]["references"]:
+            f = flag(r)
+            recs.append({"reference_id": ref["reference_id"], "flagged": f,
+                         "issue_kind": "retracted" if f else None, "confidence": 0.5})
+        return {"records": recs}
+    return fn
+
+
+#: No-effort strategies (d-b4d75d). framework/tests/test_scoring_validity.py holds each to the 0.6
+#: ceiling; arenas/reference-integrity-v1/tests/test_probe_trivial.py to 0.35 on v1, v2 and v3.
+TRIVIAL = {"all_clean": _constant(lambda r: False),
+           "flag_all": _constant(lambda r: True),
+           "coin": _constant(lambda r: r.random() < 0.5)}
 KNOWN_DEFECTS: dict = {}
 
 

@@ -125,7 +125,15 @@ def arena_scorer():
             raise ArenaOutputRejected(
                 "output_schema_violation: " + "; ".join(e.message for e in errors)
             )
-        result = score_task(_SCORER, output, _TASKS[task_id]["ground_truth"], _TASKS[task_id].get("envelope"))
+        # one gate, on the validator above (consult 2026-11-28 S8: a second gate resolving its own
+        # schema could refuse what this one passed and return 0.0)
+        result = score_task(_SCORER, output, _TASKS[task_id]["ground_truth"], _TASKS[task_id].get("envelope"),
+                            validator=_VALIDATOR)
+        bd = result.get("breakdown")
+        if isinstance(bd, dict) and bd.get("error"):
+            # an errored result (a scorer harness fault, a refusal) is an errored record on the
+            # leaderboard, never a 0.0: Inspect's accuracy() would average it in
+            raise ArenaOutputRejected(f"errored result: {{bd['error']}}")
         return Score(value=float(result["primary"]), answer=raw,
                      explanation=json.dumps(result.get("breakdown", {{}}), ensure_ascii=False))
 

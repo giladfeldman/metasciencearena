@@ -128,7 +128,9 @@ def _record_error(rec: dict) -> object:
 #: Lower-case exception TYPES that are a transport failure by name. `TransportError`
 #: is the class sanitize_error writes; the rest are what requests / urllib3 /
 #: http.client / the OS raise when the connection, not the answer, fails.
-TRANSPORT_ERROR_TYPES = ("transporterror", "connectionerror", "connectionreseterror", "connectionabortederror", "connectionrefusederror", "remotedisconnected", "chunkedencodingerror", "protocolerror", "proxyerror", "sslerror", "incompleteread", "brokenpipeerror")
+#: `ScorerFault` (d-bf8331, 2026-12-02) is OUR scoring machinery dying on an answer the
+#: player did give (code-translation's R harvester): the same rule, never scored.
+TRANSPORT_ERROR_TYPES = ("transporterror", "connectionerror", "connectionreseterror", "connectionabortederror", "connectionrefusederror", "remotedisconnected", "chunkedencodingerror", "protocolerror", "proxyerror", "sslerror", "incompleteread", "brokenpipeerror", "scorerfault")
 
 #: The HTTP status, ANCHORED to the adapter's own wording before any provider body
 #: or model text: `<Type>: [<player-id>: ]... returned HTTP <code>` (openai_compatible,
@@ -283,9 +285,9 @@ def undeclared_clock_players(entries: list[dict], timeout_s: int | None) -> list
     """
     if timeout_s is not None:
         return []
-    from framework.preflight import MODEL_ADAPTER_CLASSES
+    from framework.preflight import spends  # class-tree membership, not exact name (d-1a39e4)
     return [e["player_id"] for e in entries
-            if e.get("adapter_class") in MODEL_ADAPTER_CLASSES
+            if spends(e)
             and not declared_max_tokens(e)
             and not (isinstance(e.get("task_timeout_s"), int) and not isinstance(e.get("task_timeout_s"), bool)
                      and e["task_timeout_s"] > 0)]

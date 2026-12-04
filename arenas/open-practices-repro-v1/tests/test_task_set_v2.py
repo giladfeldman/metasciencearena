@@ -115,8 +115,9 @@ def test_v2_committed_gold_does_not_carry_the_replaced_string(replaced_string):
     """The committed gold is what build-data.mjs publishes, so it is the file
     that actually reaches the site."""
     gone, added = replaced_string
-    v2 = (ARENA_DIR / "task_sets" / "v2" / "_ground_truth.json").read_text(encoding="utf-8")
-    v1 = (ARENA_DIR / "task_sets" / "v1" / "_ground_truth.json").read_text(encoding="utf-8")
+    from framework.tests._withheld import withheld
+    v2 = withheld(ARENA_DIR / "task_sets" / "v2" / "_ground_truth.json").read_text(encoding="utf-8")
+    v1 = withheld(ARENA_DIR / "task_sets" / "v1" / "_ground_truth.json").read_text(encoding="utf-8")
     assert gone not in v2
     assert added in v2                    # positive control: v2 gold is real gold
     assert gone in v1                     # positive control: the search works
@@ -126,7 +127,8 @@ def test_v2_committed_gold_does_not_carry_the_replaced_string(replaced_string):
 def test_v1_committed_gold_reproduces_byte_for_byte():
     """v1 is superseded and its published scores were computed on these exact
     tasks. Minting v2 must not have moved a byte of it."""
-    committed = (ARENA_DIR / "task_sets" / "v1" / "_ground_truth.json").read_text(encoding="utf-8")
+    from framework.tests._withheld import withheld
+    committed = withheld(ARENA_DIR / "task_sets" / "v1" / "_ground_truth.json").read_text(encoding="utf-8")
     regen = {}
     for env in generator.generate("v1", 0, split="revealed"):
         regen[env["task_id"]] = {"envelope": env,

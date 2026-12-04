@@ -25,7 +25,7 @@ NEWEST = {
     "p-curve-v1": "pcurve_evidential_v3.txt",
     "power-reporting-v1": "power_reporting_v2.txt",
     "prereg-deviation-fullpaper-v1": "prereg_deviation_fullpaper_v2.txt",
-    "prereg-deviation-v1": "prereg_deviation_v3.txt",
+    "prereg-deviation-v1": "prereg_deviation_v4.txt",  # task set v4 (draft, 2026-11-28): hit-minus-false-alarm scoring
     "prereg-extraction-v1": "prereg_extraction_v2.txt",
     "reference-integrity-v1": "reference_integrity_v3.txt",
     "reporting-completeness-v1": "reporting_completeness_v3.txt",
@@ -70,8 +70,11 @@ def test_no_newer_prompt_version_is_missed(arena):
 
 #: Versions minted for the definition (2026-11-12): each must equal its predecessor except
 #: for lines that mention confidence, so no earlier fix is lost by copying the wrong base.
-MINTED_2026_11_12 = sorted((set(NEWEST.values()) | {"reporting_completeness_v2.txt", "reference_integrity_v2.txt"})
-                           - {"stats_extraction_v2.txt", "sprite_plausibility_v2.txt"})
+#: prereg_deviation_v4.txt was minted later for a scoring change, not for the definition, so it is
+#: checked by the newest-prompt test above and v3 keeps its minted-version check here.
+MINTED_2026_11_12 = sorted((set(NEWEST.values()) | {"reporting_completeness_v2.txt", "reference_integrity_v2.txt",
+                                                    "prereg_deviation_v3.txt"})
+                           - {"stats_extraction_v2.txt", "sprite_plausibility_v2.txt", "prereg_deviation_v4.txt"})
 #: Versions minted for another fix on top of a confidence version: the lines each may change.
 OTHER_FIX = {
     # task set v2 (d-a6994c): r, b and the other effect-size statistics count as an effect size

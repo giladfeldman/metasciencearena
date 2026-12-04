@@ -1,0 +1,59 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "prereg-deviation-v1 player output (task set v4)",
+  "description": "Per-dimension deviation judgements comparing the paper to the preregistration.",
+  "type": "object",
+  "required": [
+    "deviations"
+  ],
+  "properties": {
+    "deviations": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "dimension",
+          "deviation",
+          "confidence"
+        ],
+        "properties": {
+          "dimension": {
+            "type": "string",
+            "description": "Dimension id (must be one of input.dimensions)."
+          },
+          "deviation": {
+            "type": "boolean",
+            "description": "True if the paper departs from the preregistration on this dimension (for results_leakage and analysis_contingency: if the preregistration text itself has the defect)."
+          },
+          "deviation_kind": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "If deviation=true, a short snake_case kind (e.g. 'sample_size_change'); null otherwise. Not scored in v4."
+          },
+          "confidence": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1,
+            "description": "Player's confidence in the deviation judgement."
+          },
+          "registered_summary": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Optional; may be null or omitted (v2). What the preregistration said about this dimension. Not scored."
+          },
+          "paper_summary": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Optional; may be null or omitted (v2). What the paper said about this dimension. Not scored."
+          }
+        }
+      }
+    }
+  }
+}

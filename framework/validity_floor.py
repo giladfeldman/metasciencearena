@@ -183,7 +183,6 @@ def probe_arena(arena_id: str, *, repo: Path = REPO, task_set: str | None = None
 
     from framework import runner
     from framework.discovery import load_arena, output_schema_path_for, resolve_task_set_version
-    from framework.scoring.dispatch import score_task
 
     arena_dir = repo / "arenas" / arena_id
     arena = load_arena(arena_dir)
@@ -204,19 +203,36 @@ def probe_arena(arena_id: str, *, repo: Path = REPO, task_set: str | None = None
         return {"task_set": ts, "no_public_tasks": "the revealed split generated no public task"}
     gold = {e["task_id"]: gen.ground_truth(e["task_id"]) for e in envs}
     result = {"task_set": ts, "n_tasks": len(envs), "strategies": {}}
-    for name, answer in strategies(schema, validator).items():
+    result["strategies"] = _score_strategies(strategies(schema, validator), validator, scorer, envs, gold)
+    return result
+
+
+def _score_strategies(answers: dict, validator, scorer, envs: list, gold: dict) -> dict:
+    """{name: {'valid', 'mean', 'max', 'n_full', 'raised', 'unmeasured', 'excluded', 'scores',
+    'task_ids'}} for each constant answer over the tasks. A task the scorer excludes by design for
+    every player (primary None with ``breakdown.excluded``) leaves the mean, as on the board
+    (framework/leaderboard.py); it was counted 0.0 and unmeasured before 2026-11-29."""
+    from framework.scoring import dispatch
+    out = {}
+    for name, answer in answers.items():
         valid = not list(validator.iter_errors(answer))
-        scores = []
+        scores, ids = [], []
         errors = 0
         unmeasured = 0   # raised, errored, or no numeric primary: the task was not measured (consult r3)
+        excluded = 0
         for e in envs:
             if not valid:
                 scores.append(0.0)       # the runner records a schema violation at 0.0
+                ids.append(e["task_id"])
                 continue
             try:
-                s = score_task(scorer, copy.deepcopy(answer), copy.deepcopy(gold[e["task_id"]]), copy.deepcopy(e))
+                s = dispatch.score_task(scorer, copy.deepcopy(answer), copy.deepcopy(gold[e["task_id"]]),
+                                        copy.deepcopy(e), validator=validator)
                 p = (s or {}).get("primary")
                 bd = (s or {}).get("breakdown")
+                if p is None and isinstance(bd, dict) and bd.get("excluded") is True and "error" not in bd:
+                    excluded += 1
+                    continue
                 if isinstance(bd, dict) and "error" in bd:
                     p = None             # an errored record is excluded from a mean, never credited
             except Exception:  # noqa: BLE001 -- a scorer that raises scores the answer 0.0 in the runner
@@ -225,10 +241,14 @@ def probe_arena(arena_id: str, *, repo: Path = REPO, task_set: str | None = None
                 unmeasured += 1
                 p = 0.0
             scores.append(float(p))
-        result["strategies"][name] = {"valid": valid, "mean": statistics.mean(scores), "max": max(scores),
-                                      "n_full": sum(1 for x in scores if x >= 0.999), "raised": errors,
-                                      "unmeasured": unmeasured}
-    return result
+            ids.append(e["task_id"])
+        out[name] = {"valid": valid, "mean": statistics.mean(scores) if scores else None,
+                     "max": max(scores) if scores else None,
+                     "n_full": sum(1 for x in scores if x >= 0.999), "raised": errors,
+                     "unmeasured": unmeasured, "excluded": excluded,
+                     # per task, in envs order: the attack library clusters a standard error on them
+                     "scores": scores, "task_ids": ids}
+    return out
 
 
 def all_arenas(repo: Path = REPO) -> list[str]:
@@ -285,13 +305,17 @@ def evaluate(arenas: list[str], results: dict, config: dict) -> tuple[list[str],
             if not re.search(r"\bd-[0-9a-f]{6}\b|\bNEW\b", str(why or "")):
                 failures.append(f"{a}: known_failing {name!r} must name its debt id (d-xxxxxx) or NEW")
         for name, v in sorted(strat.items()):
+            if v.get("mean") is None:
+                # every task excluded by design for every player: nothing to compare with the floor
+                notes.append(f"{a}: {name}: every task is excluded by the scorer, no floor measured")
+                continue
             # A strategy the scorer could not score is NOT a low score (debt-100 consult r2, sol 12):
             # a scorer that raises on every task gives mean 0 and would pass the floor having
             # measured nothing. Fail unless declared; some raises on some tasks are a note.
             # "Unmeasured" = raised, returned breakdown.error, or returned no numeric primary.
             unm = int(v.get("unmeasured", v.get("raised")) or 0)
             if v.get("valid") and unm:
-                n = res.get("n_tasks") or 0
+                n = (res.get("n_tasks") or 0) - int(v.get("excluded") or 0)  # measured-or-not tasks
                 if unm >= n:
                     if name in known:
                         # Declared: say so, and skip the "now under the floor, remove the entry" check,

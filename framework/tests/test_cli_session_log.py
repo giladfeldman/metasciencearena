@@ -175,8 +175,8 @@ def test_public_view_handles_an_aggregate():
 def R():
     # scripts/ is not part of the public mirror (mirrored-suite run, 2026-11-02): the tests that
     # use this fixture skip there by name instead of erroring.
-    if not (REPO / "scripts" / "recover_cli_provenance.py").is_file():
-        pytest.skip("scripts/recover_cli_provenance.py is not in the public mirror -- NOT verified here")
+    from framework.tests._withheld import withheld
+    withheld(REPO / "scripts" / "recover_cli_provenance.py")
     sys.path.insert(0, str(REPO))
     from scripts import recover_cli_provenance as mod
     return mod

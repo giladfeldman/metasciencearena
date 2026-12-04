@@ -136,16 +136,14 @@ def _coerce_json_object(text: str) -> str:
         return t
     except Exception:
         pass
-    start = t.find("{")
-    end = t.rfind("}")
-    if start != -1 and end != -1 and end > start:
-        candidate = t[start : end + 1]
-        try:
-            json.loads(candidate)
-            return candidate
-        except Exception:
-            return candidate
-    return t
+    # The one shared reader (owner ruling 1, 2026-12-03): the LAST complete JSON object wins.
+    # The first-`{`-to-last-`}` cut handed regcheck an unparseable span for a reply that
+    # held two answers.
+    from framework.answer_parse import extract_json_object
+    try:
+        return json.dumps(extract_json_object(t), ensure_ascii=False)
+    except ValueError:
+        return t
 
 
 # ---------------------------------------------------------------------------

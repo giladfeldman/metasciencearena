@@ -7,11 +7,9 @@ need to exercise > 8 tables/paper should be configured differently.
 """
 from __future__ import annotations
 
-import json
-import re
 
 from framework.player_adapter import register_adapter_class
-from players.adapters.llm_pdf import LlmCliPdfAdapter, _strip_fences
+from players.adapters.llm_pdf import LlmCliPdfAdapter
 from players.adapters.llm_pdf_references import UnparseableModelReply
 
 from framework import hermetic
@@ -25,18 +23,14 @@ def _coerce_tables(raw: str) -> dict:
     # 2026-11-18; same rule as llm_pdf_references since 2026-09-28).
     if not isinstance(raw, str):
         raise UnparseableModelReply(f"reply is not text ({type(raw).__name__})")
-    candidate = _strip_fences(raw)
+    # The one shared reader (owner ruling 1, 2026-12-03, d-66c2d7): reasoning stripped, a
+    # cut-off answer refused, the LAST complete answer wins. The greedy first-`{`-to-last-`}`
+    # cut lost a reply holding two answers (or a prose brace) as unparseable.
+    from framework.answer_parse import extract_json_value
     try:
-        data = json.loads(candidate)
-    except Exception:
-        m = re.search(r"\{[\s\S]*\}", raw)
-        if not m:
-            raise UnparseableModelReply(f"no JSON object in reply ({len(raw)} chars): {raw[-200:]!r}")
-        try:
-            data = json.loads(m.group(0))
-        except Exception as exc:
-            raise UnparseableModelReply(
-                f"reply JSON does not parse ({exc}); {len(raw)} chars, ends {raw[-200:]!r}") from exc
+        data = extract_json_value(raw)
+    except ValueError as exc:
+        raise UnparseableModelReply(f"{exc}; {len(raw)} chars, ends {raw[-200:]!r}") from exc
     if not isinstance(data, dict) or not isinstance(data.get("tables"), list):
         raise UnparseableModelReply("reply is not an object with a `tables` list")
     raw_tables = data["tables"]

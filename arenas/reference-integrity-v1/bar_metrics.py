@@ -6,8 +6,8 @@ attempt earns no success and stays in the denominator. The framework pools k and
 the run file.
 
 Controls are identified by DOI against the arena's own catalogs, never by the reference id
-(v2 ids are opaque): a clean look-alike from catalogs/clean_controls_v2.yaml, or the known
-replication listed beside its original (catalogs/references_v2.yaml#known_replication).
+(v2 ids are opaque): a clean look-alike from catalogs/clean_controls_v2.yaml or _v3.yaml, or the known
+replication listed beside its original (catalogs/references_v2.yaml / _v3.yaml#known_replication).
 """
 from __future__ import annotations
 
@@ -17,6 +17,9 @@ from pathlib import Path
 import yaml
 
 _HERE = Path(__file__).resolve().parent
+#: Task sets whose catalogs define the controls. v3 (2026-11-28) adds four clean look-alike
+#: venues to v2's; a v2 task never lists them, so the union leaves v2's counts unchanged.
+_CONTROL_CATALOG_VERSIONS = ("v2", "v3")
 
 
 def _errored(record: dict) -> bool:
@@ -26,11 +29,13 @@ def _errored(record: dict) -> bool:
 
 @lru_cache(maxsize=1)
 def _control_dois() -> frozenset[str]:
-    looks = yaml.safe_load((_HERE / "catalogs" / "clean_controls_v2.yaml").read_text(encoding="utf-8"))
-    refs = yaml.safe_load((_HERE / "catalogs" / "references_v2.yaml").read_text(encoding="utf-8"))
-    dois = {e["doi"].lower() for pool in looks.values() for e in pool if e.get("doi")}
-    dois |= {e["known_replication"]["doi"].lower() for e in refs
-             if isinstance(e.get("known_replication"), dict) and e["known_replication"].get("doi")}
+    dois: set[str] = set()
+    for v in _CONTROL_CATALOG_VERSIONS:
+        looks = yaml.safe_load((_HERE / "catalogs" / f"clean_controls_{v}.yaml").read_text(encoding="utf-8"))
+        refs = yaml.safe_load((_HERE / "catalogs" / f"references_{v}.yaml").read_text(encoding="utf-8"))
+        dois |= {e["doi"].lower() for pool in looks.values() for e in pool if e.get("doi")}
+        dois |= {e["known_replication"]["doi"].lower() for e in refs
+                 if isinstance(e.get("known_replication"), dict) and e["known_replication"].get("doi")}
     return frozenset(dois)
 
 
