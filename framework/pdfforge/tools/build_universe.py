@@ -21,6 +21,7 @@ from dataclasses import asdict
 from pathlib import Path
 
 from framework.pdfforge import universe as U
+from framework.workers import default_workers  # noqa: E402
 
 MANIFEST = Path(U.__file__).resolve().parent / "universe_manifest.json"
 
@@ -57,7 +58,7 @@ def _check(spec_d: dict) -> dict:
 
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--jobs", type=int, default=6)
+    ap.add_argument("--jobs", type=int, default=default_workers(6))
     ap.add_argument("--limit", type=int, default=None)
     a = ap.parse_args(argv)
     sys.stdout.reconfigure(encoding="utf-8")

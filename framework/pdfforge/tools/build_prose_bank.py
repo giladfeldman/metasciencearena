@@ -21,6 +21,7 @@ import re
 from pathlib import Path
 
 from framework.paperforge.prose import call_claude, parse_blocks
+from framework.workers import default_workers  # noqa: E402
 
 BANK = Path(__file__).resolve().parents[1] / "prose_bank.json"
 
@@ -124,7 +125,7 @@ def build_one(topic: str, model: str) -> dict:
 
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--jobs", type=int, default=3)
+    ap.add_argument("--jobs", type=int, default=default_workers(3))
     ap.add_argument("--model", default="sonnet")
     ap.add_argument("--limit", type=int, default=None)
     a = ap.parse_args(argv)

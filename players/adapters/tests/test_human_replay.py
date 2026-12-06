@@ -37,6 +37,14 @@ _needs_app_fixture = pytest.mark.skipif(
          / "human-canonical-vectors.json").is_file(),
     reason="the leaderboard app's fixture is not in the public mirror",
 )
+# Scoring refuses unless the recorded instrument evidence matches a fingerprint that covers every file
+# of the task-set folder, the gitignored .private_seed included. A worktree or clean clone has no seed,
+# so the evidence reads "stale" there for that reason alone (2026-11-26, clean-clone suite).
+_needs_private_seed = pytest.mark.skipif(
+    not (REPO / "arenas" / "prereg-deviation-v1" / "task_sets" / "v3" / ".private_seed").is_file(),
+    reason="arenas/prereg-deviation-v1/task_sets/v3/.private_seed is gitignored and absent here; "
+           "the scoring gate's instrument fingerprint covers it",
+)
 
 
 @pytest.fixture(scope="module")
@@ -66,6 +74,7 @@ def _records(out_dir: Path, slug: str) -> dict[str, dict]:
 
 
 @_needs_human_score
+@_needs_private_seed
 def test_scored_by_the_arena_scorer_two_sided(arena, tmp_path):
     human_score = _load(REPO / "tools" / "human_score.py", "human_score_under_test")
     gen, tasks = arena
@@ -98,6 +107,7 @@ def test_scored_by_the_arena_scorer_two_sided(arena, tmp_path):
 
 
 @_needs_human_score
+@_needs_private_seed
 def test_answer_to_unseen_content_is_an_error_not_a_score(arena, tmp_path):
     human_score = _load(REPO / "tools" / "human_score.py", "human_score_under_test2")
     gen, tasks = arena

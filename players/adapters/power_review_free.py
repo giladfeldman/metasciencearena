@@ -19,6 +19,9 @@ def review_task(arena_id):
     return task
 
 
+#: Minimum seconds between two calls, by API-key variable (d-f7e668). Providers absent here are unpaced.
+_MIN_GAP_S={'GROQ_API_KEY':30.0,'COHERE_API_KEY':3.2}
+
 class PowerReviewFreeAdapter(OpenAIChatCompletionsAdapter):
     def last_request_timeout_s(self):
         return getattr(self,'_last_request_timeout_s',None)
@@ -36,9 +39,11 @@ class PowerReviewFreeAdapter(OpenAIChatCompletionsAdapter):
         self._last_request_max_tokens=body.get('max_tokens')
         self._last_request_body=request_body_record(body,getattr(self,'openai_extra_headers',None))
         wait=0
-        if self.openai_api_key_env=='GROQ_API_KEY':
-            # Keep diagnostic calls under the account token-per-minute budget.
-            wait=max(0,30-(time.monotonic()-getattr(self,'_last_started',0)))
+        # Per-provider minimum gap between calls (d-f7e668): Groq's token-per-minute budget, and Cohere's
+        # ~20 calls/minute trial limit (a fast thinking-off player hit HTTP 429 after 20 calls in 42 s).
+        gap=_MIN_GAP_S.get(self.openai_api_key_env)
+        if gap:
+            wait=max(0,gap-(time.monotonic()-getattr(self,'_last_started',0)))
             if wait:time.sleep(wait)
         self._last_started=time.monotonic()
         # The transport deadline bounded_post applies (min(timeout, 55)), recorded as provenance.request_timeout_s (d-f91519).

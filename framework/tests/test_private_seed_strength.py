@@ -65,10 +65,36 @@ def _seed_files():
 SEEDS = list(_seed_files())
 
 
+#: The one dated addition (owner decision 2026-11-25): two private splits of not-yet-listed arenas, in use since
+#: 2026-11-06, that lived on a feature branch when the list was frozen. They live in
+#: framework/private_seed_unlisted.json (this file must not name an unlisted arena, or the mirror drops it).
+GRANDFATHERED_2026_11_25 = private_seed.GRANDFATHERED_UNLISTED
+#: The two entries, pinned by hash (sha256 of "arena|task_set|kind") so this file names no unlisted arena. Comparing the
+#: JSON with itself let an entry be swapped for any other weak seed (review 2026-11-27, Opus seat).
+GRANDFATHERED_2026_11_25_SHA256 = frozenset({
+    "771ec227958d6c874e0ab0c15f77945f302a8c62077bb9e8224ebcb57df11a84",
+    "a459eb5e683c9fa5b77c70e6148880f3a73b82916b66d9403a95cd5db43988f1",
+})
+
+
+def _entry_sha(entry) -> str:
+    import hashlib
+    return hashlib.sha256("|".join(entry).encode("utf-8")).hexdigest()
+
+
+def test_the_grandfathered_entries_are_the_two_pinned_ones():
+    assert {_entry_sha(e) for e in GRANDFATHERED_2026_11_25} <= GRANDFATHERED_2026_11_25_SHA256
+    # Control: an entry that is not pinned is caught.
+    assert _entry_sha(("some-other-arena-v1", "v1", "site")) not in GRANDFATHERED_2026_11_25_SHA256
+
+
 def test_the_legacy_list_only_shrinks():
-    # Frozen in the source as of 2026-11-12: 30 site seeds, 1 Kaggle seed, the PDF universe.
-    assert private_seed.WEAK_LEGACY <= WEAK_LEGACY_2026_11_12
-    assert len(WEAK_LEGACY_2026_11_12) == 32
+    # Frozen in the source as of 2026-11-12: 30 site seeds, 1 Kaggle seed, the PDF universe; plus the dated
+    # 2026-11-25 addition of two branch-era splits (this branch) and main's 2026-11-27 fingerprints of the same
+    # owner decision (d-d82d01). Both may only shrink.
+    assert private_seed.WEAK_LEGACY <= WEAK_LEGACY_2026_11_12 | GRANDFATHERED_2026_11_25
+    assert len(WEAK_LEGACY_2026_11_12) == 32 and len(GRANDFATHERED_2026_11_25) <= 2   # may only shrink
+    assert all(k == "site" and v == "v1" for _, v, k in GRANDFATHERED_2026_11_25)
     assert private_seed.WEAK_LEGACY_FINGERPRINTS <= WEAK_LEGACY_FINGERPRINTS_2026_11_27
     assert all(k in {"site", "kaggle", "pdfu"} for _, _, k in private_seed.WEAK_LEGACY)
 

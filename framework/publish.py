@@ -628,6 +628,15 @@ PRIVATE_TEST_FILES = frozenset({
     #   * ADDED 2026-12-04 (d-58aa5a). The mirror read guard's own test loads
     #     scripts/mirror_read_guard.py, which the mirror never ships.
     "framework/tests/test_mirror_read_guard.py",
+    #   * ADDED 2026-12-05 (debt bundle S1). These read paths the mirror never ships (tools/, scripts/, leaderboard-app/,
+    #     run_env/ or the private registry), so they would fail or skip there; they run in the maintainer suite.
+    "framework/tests/test_check_parity_skips_absent_corpus.py",
+    "framework/tests/test_content_hashes_ignore_line_endings.py",
+    "framework/tests/test_discovery_strict_for_gates.py",
+    "framework/tests/test_manifest_schema_matches_the_js_build.py",
+    "framework/tests/test_no_remote_schema_refs.py",
+    "framework/tests/test_registry_loads_real.py",
+    "framework/tests/test_worker_pools_follow_loadq_width.py",
 })
 
 #: Files that contain the marker strings as VOCABULARY rather than as a

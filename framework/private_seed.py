@@ -44,7 +44,30 @@ WEAK_LEGACY: frozenset[tuple[str, str, str]] = frozenset({
     ("transparency-statements-v1", "v1", "site"), ("zcurve-evidential-v1", "v1", "site"),
     ("publication-bias-v1", "v2", "kaggle"),
     ("pdf-universe", "shared", "pdfu"),
-})
+}) | frozenset()  # + the dated 2026-11-25 addition below, read from a file withheld from the mirror
+
+
+def _grandfathered_unlisted() -> frozenset[tuple[str, str, str]]:
+    """Weak seeds grandfathered 2026-11-25 for arenas that are not yet listed (owner decision, relayed
+    from the parent session: "Grandfather both"). Both private splits were in use from 2026-11-06, before
+    this rule, but lived on a feature branch when the 2026-11-12 list was frozen; re-seeding would change
+    their manuscripts and break every comparison. Protection is the opaque-id rule above.
+
+    Kept in framework/private_seed_unlisted.json, not here: the public-mirror manifest drops any file that
+    names an unlisted arena, and dropping this module broke six published importers (2026-11-26,
+    framework/tests/test_public_imports_are_published.py; same as pass_bars.py on 2026-11-13). The JSON is
+    withheld by that rule, so the public package reads it as absent. Move an entry back here once listed.
+    """
+    import json
+    f = Path(__file__).with_name("private_seed_unlisted.json")
+    if not f.is_file():
+        return frozenset()
+    rows = json.loads(f.read_text(encoding="utf-8")).get("weak_legacy_grandfathered_2026_11_25", [])
+    return frozenset(tuple(r) for r in rows)
+
+
+GRANDFATHERED_UNLISTED = _grandfathered_unlisted()
+WEAK_LEGACY = WEAK_LEGACY | GRANDFATHERED_UNLISTED
 
 #: Legacy entries for arenas that are unlisted (off the public board). Their ids may not appear
 #: in a published file (the public manifest drops any file naming an unlisted arena, and this

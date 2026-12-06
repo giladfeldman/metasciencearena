@@ -102,6 +102,15 @@ def test_every_arena_keeps_trivial_answers_below_its_floor():
     if absent:
         pytest.skip("held-out corpus absent (a worktree or clean clone holds none; run in the main checkout) -- NOT verified here (d-99c552)")
     arenas = vf.all_arenas()
+    # The floor reads each arena's output schema and the floor contract, which the mirror withholds for private arenas:
+    # declare them so the mirror read guard (d-58aa5a) accepts the read and a mirror without them skips by name (d-5f6501).
+    from framework.tests._withheld import withheld
+    root = Path(__file__).resolve().parents[2]
+    withheld(root / "framework" / "contract" / "trivial_answer_floor.yaml")
+    for a in arenas:
+        schema = root / "arenas" / a / "schemas" / "output.schema.json"
+        if schema.exists():
+            withheld(schema)
     assert len(arenas) >= 30, "the arena list itself came back short"
     absent_ok = absent  # read once above, by name (no static import of the private helper)
     results, unverified = {}, []

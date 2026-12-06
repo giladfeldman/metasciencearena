@@ -901,6 +901,26 @@ def load_arena_records(arena_dir: Path, task_set_version: str = "v1") -> list[di
     return out
 
 
+def transport_error_counts(records: list[dict]) -> dict[str, tuple[int, int]]:
+    """``{player_id: (transport-failure records, all records)}`` for players that have any.
+
+    d-467a45: a transport failure (ConnectionError / SSLError / ReadTimeout / HTTP 429 or 5xx /
+    a dead container) left in a finished run file reads as a model failure and lowers the
+    answer rate, although it is excluded from the mean. A run file that still holds one is
+    not finished: ``retry-failed`` it before reporting or scoring.
+    """
+    from framework import timeouts
+
+    out: dict[str, list[int]] = {}
+    for r in records:
+        pid = str(r.get("player_id"))
+        c = out.setdefault(pid, [0, 0])
+        c[1] += 1
+        if timeouts.record_is_transport_failure(r):
+            c[0] += 1
+    return {p: (c[0], c[1]) for p, c in out.items() if c[0]}
+
+
 # --- frozen task-set drift ---------------------------------------------------
 
 

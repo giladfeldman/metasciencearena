@@ -27,6 +27,23 @@ _CLOSE_TAG_RE = re.compile(r"</(?:%s)>" % "|".join(REASONING_TAGS), re.IGNORECAS
 _OPEN_TAG_AT_LINE_START_RE = re.compile(r"(?:^|\n)[ \t]*<(?:%s)>" % "|".join(REASONING_TAGS), re.IGNORECASE)
 
 
+def _whole_json_document(text: str):
+    """The reply parsed whole when it IS one JSON object/array, else None (d-6fe73b).
+
+    A CLI envelope whose `result` string quotes a closing reasoning tag must not be cut at the
+    tag inside its string. Reasoning tags sit OUTSIDE the JSON (`<think>..</think>{...}`), so a
+    reply that parses whole as an object or array has no reasoning wrapper to strip.
+    """
+    text = text.strip()
+    if text[:1] not in ("{", "["):
+        return None
+    try:
+        whole = json.loads(text)
+    except json.JSONDecodeError:
+        return None
+    return whole if isinstance(whole, (dict, list)) else None
+
+
 def _strip_reasoning(text: str) -> str:
     """What follows the LAST closing reasoning tag; raise when the reply ends inside one."""
     closes = list(_CLOSE_TAG_RE.finditer(text))
@@ -116,6 +133,9 @@ def extract_json_value(raw: str):
     # <thinking>, <reasoning>, <thought>); only what follows the LAST closing tag is the
     # answer. Parsing the first balanced block would score the draft (a rehearsed answer
     # once PASSED that way). A reply ending inside an unclosed block raises.
+    whole = _whole_json_document(text)
+    if whole is not None:
+        return whole
     text = _strip_reasoning(text)
     # 1. Whole-output parse, after stripping a leading fence.
     candidate = text

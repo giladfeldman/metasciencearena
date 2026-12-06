@@ -940,10 +940,18 @@ def _record_after_validation_failure(record: dict, exc: Exception) -> dict:
         out["output"] = {}
     if bad - set(_DROPPABLE_ON_SCHEMA_FAILURE) - {"output"}:
         raise exc
-    error = model_call.mask_home_paths(
-        f"RunRecordValidationError: invalid {', '.join(sorted(bad))}: {exc}")[:600]
-    if out.get("task_visibility", "held_out") != "public":
-        error = sanitize_error(error)
+    # A record that already failed keeps ITS error: RunRecordValidationError counts as transport
+    # (unscoreable), so overwriting a player's own failure with it would excuse that failure
+    # (d-5769da). Only the invalid telemetry block is dropped.
+    prior = ((record.get("score") or {}).get("breakdown") or {}).get("error") \
+        if isinstance(record.get("score"), dict) else None
+    if isinstance(prior, str) and prior:
+        error = prior
+    else:
+        error = model_call.mask_home_paths(
+            f"RunRecordValidationError: invalid {', '.join(sorted(bad))}: {exc}")[:600]
+        if out.get("task_visibility", "held_out") != "public":
+            error = sanitize_error(error)
     out["score"] = {"primary": 0.0, "breakdown": {"error": error}}
     out["adherence"] = {"outcome": adherence.outcome(out),
                         "classes": adherence.classify_record(out, enum_values=frozenset())}
@@ -1020,8 +1028,10 @@ def _canonical_sha256(obj) -> str | None:
 
 @functools.lru_cache(maxsize=64)
 def _file_sha256(path: str) -> str | None:
+    """Content hash of a scorer file, line endings normalised (d-cba82f): the same scorer.py hashed d6a9f4 in a
+    CRLF checkout and 782664 in an LF one, so identical scores looked like a scorer change."""
     try:
-        return hashlib.sha256(Path(path).read_bytes()).hexdigest()
+        return hashlib.sha256(normalise_newlines(Path(path).read_bytes())).hexdigest()
     except Exception:
         return None
 

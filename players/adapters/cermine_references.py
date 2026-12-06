@@ -192,6 +192,13 @@ class CermineReferencesAdapter(PlayerAdapter):
             return None
         return known.get(digest, f"cermine-jar-sha1-{digest[:12]}")
 
+    def version_absence_reason(self):
+        from framework.player_adapter import VERSION_ABSENT_PROBE_FAILED, VersionAbsence
+
+        # resolved_tool_version() returns None only when the probe itself failed.
+        return VersionAbsence(VERSION_ABSENT_PROBE_FAILED,
+                              "the CERMINE jar could not be read or hashed (sha1); is cermine_jar present, or its container running?")
+
     def prepare(self) -> None:
         import shutil
         if self.docker_container:

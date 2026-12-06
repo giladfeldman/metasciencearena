@@ -837,6 +837,17 @@ def _cmd_report(args):
         envelopes_by_task = {env["task_id"]: env for env in mod.generate(args.task_set, args.seed, **gen_kwargs)}
         ground_truth_lookup = mod.ground_truth
 
+    # d-467a45: transport failures left in the run files read as model failures; say so
+    # before the report is read (stderr, so the printed bundle path stays the only stdout).
+    import sys as _sys
+    from framework.audit import load_arena_records, transport_error_counts
+    stuck = transport_error_counts(
+        [r for r in load_arena_records(arena_dir, args.task_set) if not args.player or r.get("player_id") == args.player])
+    for pid, (n_bad, n_all) in sorted(stuck.items()):
+        print(f"WARNING: {pid}: {n_bad} of {n_all} records are transport failures (connection / "
+              f"HTTP 429-5xx / container); the run is not finished -- run `retry-failed` before "
+              f"reporting or scoring (d-467a45).", file=_sys.stderr)
+
     bundle = generate_report(
         arena_dir=arena_dir,
         task_set_version=args.task_set,
@@ -918,7 +929,7 @@ def _cmd_audit(args):
         # stamped records is a real zero only if the reader can see it was zero.
         arena_dir = arenas_root() / args.arena if args.arena else None
         id_arenas = [arena_dir] if arena_dir else [
-            a["root"] for a in discover_arenas(arenas_root())
+            a["root"] for a in discover_arenas(arenas_root(), strict=True)
         ]
         n_records = n_stamped = 0
         record_problems: list[str] = []
@@ -972,7 +983,7 @@ def _cmd_audit(args):
                        if e.get("best_effort")}
         arena_dir = arenas_root() / args.arena if args.arena else None
         arenas = [arena_dir] if arena_dir else [
-            a["root"] for a in discover_arenas(arenas_root())
+            a["root"] for a in discover_arenas(arenas_root(), strict=True)
         ]
         for adir in arenas:
             ts = resolve_task_set_version(adir, args.task_set)
@@ -1030,7 +1041,7 @@ def _cmd_audit(args):
         print("\n== stale-input records (score vs task content that has changed) ==")
         arena_dir = arenas_root() / args.arena if args.arena else None
         arenas = [arena_dir] if arena_dir else [
-            a["root"] for a in discover_arenas(arenas_root())
+            a["root"] for a in discover_arenas(arenas_root(), strict=True)
         ]
         n_unchecked = 0
         for adir in arenas:
@@ -1114,7 +1125,7 @@ def _cmd_audit(args):
     # pinning a constant and merely reordering two `rng` calls each silently
     # rewrote a frozen task set before, caught only by diffing the oldest gold.
     frozen_arenas = ([arenas_root() / args.arena] if args.arena
-                     else [a["root"] for a in discover_arenas(arenas_root())])
+                     else [a["root"] for a in discover_arenas(arenas_root(), strict=True)])
     if getattr(args, "write_fingerprints", False):
         print("\n== baselining generator fingerprints for frozen task sets ==")
         for adir in frozen_arenas:
@@ -1247,7 +1258,7 @@ def _cmd_audit(args):
     # blocks, so this is a no-op today and fires only on a real future failure.
     print("\n== scoring-formula provenance ==")
     formula_arenas = ([arenas_root() / args.arena] if args.arena
-                      else [a["root"] for a in discover_arenas(arenas_root())])
+                      else [a["root"] for a in discover_arenas(arenas_root(), strict=True)])
     n_formula_problems = 0
     for adir in formula_arenas:
         recs = load_arena_records(adir, resolve_task_set_version(adir, args.task_set))
@@ -1272,7 +1283,7 @@ def _cmd_audit(args):
     # mixes machines, so it costs nothing to leave running.
     print("\n== one player, one machine ==")
     host_arenas = ([arenas_root() / args.arena] if args.arena
-                   else [a["root"] for a in discover_arenas(arenas_root())])
+                   else [a["root"] for a in discover_arenas(arenas_root(), strict=True)])
     n_legacy = 0
     n_checked_arenas = 0
     for adir in host_arenas:

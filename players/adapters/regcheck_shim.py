@@ -147,6 +147,15 @@ def _refuse_failed_run(proc, items, n_dims: int) -> None:
             f"regcheck judged none of {n_dims} dimension(s) ({len(items)} item(s) returned, "
             f"none with a yes/no/missing verdict; provider failure or unparseable replies): "
             f"{tail}")
+    # d-f56108: parse-failed dimensions (`_degraded_item`, "Insufficient evidence") are dropped by
+    # the converters and scored as missed, so a run where MOST dimensions degraded measures the
+    # provider, not the player. Above the stated threshold (more than half of the dimensions
+    # asked) the task errors, naming the count; at or below it the run is a partial answer.
+    degraded = len(items) - len(judged)
+    if n_dims and degraded * 2 > n_dims:
+        raise RuntimeError(
+            f"regcheck degraded {degraded} of {n_dims} dimension(s) (parse failure / no verdict; "
+            f"threshold: more than half): {tail}")
 
 
 class RegcheckShimAdapter(PlayerAdapter):

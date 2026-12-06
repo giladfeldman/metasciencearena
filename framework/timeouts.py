@@ -59,7 +59,7 @@ TIMEOUT_OVERHEAD_S = 180
 #: "answered") and the board zeroed it. Measured 2026-11-17: 41 live idv1 records (Groq
 #: 37, Mistral 1, Cohere ProxyError 3). Stripped only when what follows is itself an
 #: exception-type name, so a player id or free text after `RuntimeError: ` is untouched.
-CONTAINER_WRAP_PATTERN = r"^runtimeerror: (?=[a-z_][a-z0-9_]*(?:error|exception|timeout|expired|disconnected|incompleteread): )"
+CONTAINER_WRAP_PATTERN = r"^runtimeerror: (?=[a-z_][a-z0-9_]*(?:error|exception|timeout|expired|disconnected|incompleteread|failed): )"
 
 _CONTAINER_WRAP_RE = re.compile(CONTAINER_WRAP_PATTERN)
 
@@ -128,9 +128,11 @@ def _record_error(rec: dict) -> object:
 #: Lower-case exception TYPES that are a transport failure by name. `TransportError`
 #: is the class sanitize_error writes; the rest are what requests / urllib3 /
 #: http.client / the OS raise when the connection, not the answer, fails.
-#: `ScorerFault` (d-bf8331, 2026-12-02) is OUR scoring machinery dying on an answer the
+#: `RunnerContainerFailed` and `RunRecordValidationError` (d-fdb92e, 2026-12-05) are OUR
+#: infrastructure (the task container died; the run-record schema refused a record): never the
+#: model's answer. `ScorerFault` (d-bf8331, 2026-12-02) is OUR scoring machinery dying on an answer the
 #: player did give (code-translation's R harvester): the same rule, never scored.
-TRANSPORT_ERROR_TYPES = ("transporterror", "connectionerror", "connectionreseterror", "connectionabortederror", "connectionrefusederror", "remotedisconnected", "chunkedencodingerror", "protocolerror", "proxyerror", "sslerror", "incompleteread", "brokenpipeerror", "scorerfault")
+TRANSPORT_ERROR_TYPES = ("transporterror", "connectionerror", "connectionreseterror", "connectionabortederror", "connectionrefusederror", "remotedisconnected", "chunkedencodingerror", "protocolerror", "proxyerror", "sslerror", "incompleteread", "brokenpipeerror", "scorerfault", "runnercontainerfailed", "runrecordvalidationerror")
 
 #: The HTTP status, ANCHORED to the adapter's own wording before any provider body
 #: or model text: `<Type>: [<player-id>: ]... returned HTTP <code>` (openai_compatible,

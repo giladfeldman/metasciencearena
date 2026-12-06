@@ -567,7 +567,9 @@ def instrument_files(arena_id: str, task_set: str, block: dict) -> list[Path]:
     arena_dir = ROOT / "arenas" / arena_id
     files = {arena_dir / n for n in _ARENA_ENTRY_MODULES}
     ts_dir = arena_dir / "task_sets" / task_set
-    files |= set(ts_dir.glob("*")) if ts_dir.is_dir() else set()
+    # Committed files only: a dotfile here is local state (the gitignored `.private_seed`), and hashing it made the
+    # evidence differ per checkout and go stale on every seed re-mint (d-989cee).
+    files |= {f for f in ts_dir.glob("*") if not f.name.startswith(".")} if ts_dir.is_dir() else set()
     files |= {ROOT / f for f in _FRAMEWORK_INSTRUMENT_FILES}
     for bar in block.get("bars") or []:
         c = str(bar.get("checker", ""))

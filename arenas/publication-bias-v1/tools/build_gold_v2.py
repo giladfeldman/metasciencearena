@@ -42,6 +42,15 @@ from pathlib import Path
 ARENA_DIR = Path(__file__).resolve().parents[1]
 R_SCRIPT = ARENA_DIR / "tools" / "pubbias_v2_stats.R"
 GOLD_ROBMA_SEED = 20260930
+
+
+def default_workers(fallback: int) -> int:
+    """min(fallback, LOADQ_WIDTH) when loadq granted a width (d-e99b8c); same rule as framework.workers, inlined
+    because this tool imports nothing from the package."""
+    raw = os.environ.get("LOADQ_WIDTH", "").strip()
+    return max(1, min(fallback, int(raw))) if raw.isdigit() and int(raw) >= 1 else fallback
+
+
 DEFAULT_RSCRIPT = r"C:\Program Files\R\R-4.4.0\bin\Rscript.exe"
 
 
@@ -150,7 +159,7 @@ def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--task-set", default="v2")
     ap.add_argument("--split", choices=["revealed", "private"], required=True)
-    ap.add_argument("--workers", type=int, default=6)
+    ap.add_argument("--workers", type=int, default=default_workers(6))
     ap.add_argument("--rscript", default=os.environ.get("RSCRIPT", DEFAULT_RSCRIPT))
     ap.add_argument("--timeout", type=int, default=4 * 3600, help="per-dataset seconds")
     ap.add_argument("--stability-seeds", default="", help="comma list; writes --stability-out, not gold")

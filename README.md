@@ -182,6 +182,9 @@ republish; their prompt templates still ship (see below).
 `--arenas-root DIR` (overrides `SCIENCEARENA_ARENAS_ROOT`) and `--registry FILE` (overrides
 `SCIENCEARENA_REGISTRY`).
 
+`SCIENCEARENA_STRICT_DISCOVERY=1` makes arena discovery refuse an arena directory that cannot be loaded instead of
+skipping it with a warning; the audit commands set it themselves, so a broken arena can never read as a smaller pass.
+
 | Command | What it does |
 |---|---|
 | `metasciencearena arenas list` | every arena under the root |

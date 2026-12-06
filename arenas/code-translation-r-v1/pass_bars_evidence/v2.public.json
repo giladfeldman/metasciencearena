@@ -1,7 +1,7 @@
 {
   "arena_id": "code-translation-r-v1",
   "task_set": "v2",
-  "evaluated": "2026-12-04T15:47:25+00:00",
+  "evaluated": "2026-12-06T02:35:28+00:00",
   "attestation": "self-attested: written by the operator's own instrument run; the fingerprint shows the bars and the code it covers are unchanged since, not that the run took place. Re-run `python -m framework.pass_bars <arena> <task set> --instrument` to check it.",
   "bars_sha256": "72b34ef02e9dd84984824b43554fc1973609e6a28063612f9881175ca04f3ff0",
   "public_files": {
@@ -11,22 +11,22 @@
     "arenas/code-translation-r-v1/tests/test_v2_source_language_gold.py": "68b6350bf3df9aa45fed6ae8c497b1cd48ee0363888765e1936116ba0952d095",
     "arenas/code-translation-r-v1/validity_probe.py": "f1cfccb32939585387316f5f66d42e0ba560c6af39588efd54ffef75b39d44e6",
     "framework/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
-    "framework/audit.py": "786b7c01445b75f764fc8ee62ba516d76a9926ece005757ad058907d66d3742c",
-    "framework/container.py": "6f09c036c936933eef0864770586f1f1d472cc7db325f43c06dbaf37ba3af6e1",
-    "framework/discovery.py": "9633e42048583bd677aa5c614813c35cc028658811b75462285decda93e6de79",
+    "framework/audit.py": "163940f62c733e39707065d7e0537aa6fae26a72a26a82abe43f5e817070537c",
+    "framework/container.py": "1e8815353b0effb2ff24181221ad58f5f7c06cd0dc3996b1c0bef2e40f9a4157",
+    "framework/discovery.py": "7a648eec57e5c95b5ac0810e771f74098092ff90a1d5610fcdb25c96a5d213ba",
     "framework/export_kaggle.py": "3b8ec18c651ca448b0f1b6da3f9f8097c6a0f639cc22a5eb0e0d851a1dc1edb3",
     "framework/holdout.py": "610ee3c20d4cf493be80e2fc1c050660807e733764cb90969f988b5bab8995b3",
     "framework/kaggle_replay.py": "06ebf9772b21d7307deb3deb6bce641c93589a88b02387435a3bebf853b933fa",
-    "framework/pass_bars.py": "851228da338b7f1398fc09e3d333738643e6869c7a535921c9a3a60049a889f6",
+    "framework/pass_bars.py": "afc9552823e2d967cc27a3f5567585215f3c7d6384fc2b3cd101cca8fb7a44a7",
     "framework/paths.py": "77e370de35b9572be0a8e827e69b251633bc35b77ee017d0e26f01e679439d02",
-    "framework/publish.py": "839f60cbfc0e7135247a71a2d0f79fc414fc500f854520716235ed412cf62b92",
+    "framework/publish.py": "cee056a3f48ba758321f8703525f9cf2b74fc48d08701c0f8f898dc6c40a62df",
     "framework/rescore.py": "dd9853df14ed46527bf742b307409727ff2d76acd9ba628c907ea0ecc9be730a",
-    "framework/runner.py": "c9fb6d2d5575c66df42531d16ce1b1c4e4259202473c0228b69b46ef7405f280",
+    "framework/runner.py": "f86f5dcbd13a67bcbb8682236ab1effb6efa2418aff882e589c8a85446c781fa",
     "framework/tests/_withheld.py": "ea8be4669fe0166b902b6c9b394db4001a7dc4b4b3cd6cf8941d0db43100dfaa",
     "framework/tests/test_scoring_validity.py": "a300df846ddf81e18d9cd12ff4f6b3c0ba1a009a07c26d1d638e89a1d3c0d624",
     "framework/validity.py": "3ef28e33d8b12fd94a5f9a0908da818f8a3537cffe5fa7f87f94fce8a11d19e5"
   },
-  "withheld_file_count": 2,
+  "withheld_file_count": 1,
   "rows": [
     {
       "bar": "source_blind_program_scores_low",

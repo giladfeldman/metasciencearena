@@ -26,6 +26,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -104,6 +105,28 @@ EXEMPT_ADAPTER_CLASSES: dict[str, str] = {
     "StubFailAdapter": "test stub, no I/O",
     "StubSchemaViolationAdapter": "test stub, no I/O",
 }
+
+
+_CHILD_ERROR_RE = re.compile(r"^([A-Za-z_][A-Za-z0-9_.]*(?:Error|Exception|Timeout|Expired|Disconnected|IncompleteRead)): (.*)$", re.DOTALL)
+_CHILD_ERROR_TYPES: dict[str, type] = {}
+
+
+def _reraise_child_error(error: str) -> RuntimeError:
+    """The exception for a failure the task container reported as ``"<Type>: <message>"``.
+
+    d-eaf9df: re-raising the typed string as a bare ``RuntimeError`` made the runner write
+    ``RuntimeError: RuntimeError: ...`` (it prefixes ``type(exc).__name__``). The exception now
+    carries the child's own type NAME (a RuntimeError subclass), so the record reads
+    ``<Type>: <message>`` once. A string without a leading type name stays a plain RuntimeError.
+    """
+    m = _CHILD_ERROR_RE.match(error)
+    if not m:
+        return RuntimeError(error)
+    name = m.group(1).rsplit(".", 1)[-1]
+    cls = _CHILD_ERROR_TYPES.get(name)
+    if cls is None:
+        cls = _CHILD_ERROR_TYPES[name] = type(name, (RuntimeError,), {"__module__": __name__})
+    return cls(m.group(2))
 
 
 class RunnerUnavailable(RuntimeError):
@@ -359,7 +382,7 @@ def run_in_container(entry: dict, envelope: dict, timeout_s: int, runner: dict, 
             if kp.returncode != 0:
                 print(f"[container] WARNING: docker kill {name} failed (exit {kp.returncode}): "
                       f"{(kp.stderr or kp.stdout)[-300:]}; stop it by hand", file=sys.stderr, flush=True)
-            raise RuntimeError(f"RunnerContainerTimeout: {name} exceeded {host_timeout_s(timeout_s)}s and was killed")
+            raise _reraise_child_error(f"RunnerContainerTimeout: {name} exceeded {host_timeout_s(timeout_s)}s and was killed")
         res_path = work / "out" / "result.json"
         if not res_path.exists():
             return {"output": None, "error": f"RunnerContainerFailed: exit {cp.returncode}: "
@@ -418,7 +441,7 @@ class ContainerizedAdapter:
             # report request_sent are not probed on every success).
             _ROUTE_SUSPECT.add(self.host)
         if self._res.get("error"):
-            raise RuntimeError(self._res["error"])
+            raise _reraise_child_error(self._res["error"])
         return self._res.get("output")
 
     def last_usage(self):

@@ -79,7 +79,13 @@ def discover_arenas(search_root: Path, *, strict: bool = False) -> list[dict]:
     ``continue`` that made a typo'd arena.yaml vanish with zero diagnostic
     output (the 2026-06-06 trap, DR-0012). Pass ``strict=True`` to re-raise
     instead of skipping (useful in CI / `framework audit`).
+
+    Gates must not drop an arena in silence (d-aebcbf): the audit commands in `framework/cli.py` pass
+    ``strict=True``, and ``SCIENCEARENA_STRICT_DISCOVERY=1`` forces it for any caller (CI-like runs,
+    the release QA). Only the human-facing `list` keeps the warn-and-skip behaviour.
     """
+    import os
+    strict = strict or os.environ.get("SCIENCEARENA_STRICT_DISCOVERY") == "1"
     arenas: list[dict] = []
     for manifest_path in sorted(search_root.rglob("arena.yaml")):
         try:

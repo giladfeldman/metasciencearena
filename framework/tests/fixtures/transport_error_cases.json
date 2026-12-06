@@ -1,6 +1,10 @@
 {
   "_comment": "Shared case table for the TransportError class (d-685d09). Read by framework/tests/test_transport_error_rule.py AND leaderboard-app/lib/__tests__/unscoreable-parity.test.ts, so the Python and Node classifiers are held to the same answers. transport=true means the failure is the provider's or the network's (HTTP 429 / 5xx / connection), never the model's answer; sanitized is what framework.holdout.sanitize_error (and build-data.mjs sanitizeError) must reduce the message to on a held-out record.",
   "cases": [
+    {"error": "RunnerContainerFailed: exit 125: docker: Error response from daemon",
+     "transport": true, "sanitized": "RunnerContainerFailed", "why": "d-fdb92e 2026-12-05: the task container dying is our infrastructure, never the player's answer"},
+    {"error": "RunRecordValidationError: invalid usage: 12 is not of type 'string'",
+     "transport": true, "sanitized": "RunRecordValidationError", "why": "d-fdb92e 2026-12-05: the run-record schema refusing a record is our machinery, never the player's answer"},
     {"error": "ScorerFault: R harness failed (nonzero_exit_1) and the control translation failed too",
      "transport": true, "sanitized": "ScorerFault", "why": "d-bf8331 2026-12-02: our own scoring harness dying is never the player's answer"},
     {"error": "ValueError: x: y: returned HTTP 503 so I stopped",

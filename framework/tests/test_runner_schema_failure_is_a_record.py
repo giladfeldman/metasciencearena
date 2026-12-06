@@ -94,6 +94,26 @@ def test_a_held_out_schema_failure_keeps_only_the_error_type():
     check_record(fixed)  # the replacement passes the writer's own check (a still-invalid record is a dead run)
 
 
+@pytest.mark.parametrize("visibility", ["public", "held_out"])
+def test_a_player_failure_is_not_relabelled_as_transport(visibility):
+    """d-5769da: RunRecordValidationError counts as transport (unscoreable). A record whose
+    player already failed must keep that failure, or a bad telemetry block would excuse it."""
+    from framework.timeouts import is_transport_failure
+    own = "output_schema_violation: 'verdict' is a required property"
+    rec = _valid_record(visibility)
+    rec["score"] = {"primary": 0.0, "breakdown": {"error": own}}
+    rec["usage"] = {"prompt_tokens": "12"}
+    try:
+        check_record(rec)
+        raise AssertionError("fixture should be invalid")
+    except RunRecordValidationError as exc:
+        fixed = runner._record_after_validation_failure(rec, exc)
+    assert "usage" not in fixed
+    assert fixed["score"]["breakdown"]["error"] == own
+    assert not is_transport_failure(fixed["score"]["breakdown"]["error"])
+    check_record(fixed)
+
+
 def test_a_core_field_failure_still_raises():
     rec = _valid_record()
     rec["task_id"] = 5

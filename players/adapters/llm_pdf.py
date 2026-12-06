@@ -42,8 +42,9 @@ def _coerce_output(raw: str) -> dict:
     block, and never a JSON answer cut off at the output ceiling, whose scaffolding
     (`{"full_text": "...`) was scored as page text (consult 2026-12-02, C1-c): both raise.
     """
-    from framework.answer_parse import NoJsonAnswer, _strip_reasoning, extract_json_object
-    raw = _strip_reasoning(raw)
+    from framework.answer_parse import NoJsonAnswer, _strip_reasoning, _whole_json_document, extract_json_object
+    if _whole_json_document(raw) is None:  # d-6fe73b: never cut a JSON string at a quoted tag
+        raw = _strip_reasoning(raw)
     # The one shared reader (owner ruling 1, 2026-12-03, d-66c2d7): a cut-off answer raises,
     # the LAST complete answer OBJECT wins, and a reply with no JSON object at all is page
     # text (an object reader, so citation markers such as "[1]" in page text are not an answer).

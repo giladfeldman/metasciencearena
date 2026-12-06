@@ -1041,6 +1041,9 @@
   openai_model: mistral-small-latest
   openai_base_url_env: MISTRAL_BASE_URL
   openai_api_key_env: MISTRAL_API_KEY
+  retired:
+    since: '2026-12-05'
+    reason: 'the Mistral free key answers every call HTTP 429 with x-ratelimit-limit-req-minute: 0 (measured 2026-10-14 and again 2026-12-05, d-fe3b78); the route cannot run until a working key is registered'
   openai_available_models_env: MISTRAL_MODELS
   prompt_template_path: players/prompts/effect_size_conversion.txt
   confidence_strategy: native
@@ -1675,6 +1678,9 @@
   openai_model: mistral-small-latest
   openai_base_url_env: MISTRAL_BASE_URL
   openai_api_key_env: MISTRAL_API_KEY
+  retired:
+    since: '2026-12-05'
+    reason: 'the Mistral free key answers every call HTTP 429 with x-ratelimit-limit-req-minute: 0 (measured 2026-10-14 and again 2026-12-05, d-fe3b78); the route cannot run until a working key is registered'
   openai_available_models_env: MISTRAL_MODELS
   prompt_template_path: players/prompts/significance_language.txt
   confidence_strategy: native
@@ -1685,6 +1691,9 @@
   instrument: nvidia-nim-nemotron-nano-9b-v2
   adapter_class: OpenAIChatCompletionsAdapter
   openai_model: nvidia/nvidia-nemotron-nano-9b-v2
+  retired:
+    since: '2026-12-05'
+    reason: NVIDIA NIM answers HTTP 410 Gone for nvidia/nvidia-nemotron-nano-9b-v2 (1-token chat probe 2026-12-05, d-3072a9); published records stay, the route cannot be re-run
   openai_base_url_env: NVIDIA_NIM_BASE_URL
   openai_api_key_env: NVIDIA_NIM_API_KEY
   openai_available_models_env: NVIDIA_NIM_MODELS
@@ -1713,6 +1722,9 @@
   openai_model: mistral-large-latest
   openai_base_url_env: MISTRAL_BASE_URL
   openai_api_key_env: MISTRAL_API_KEY
+  retired:
+    since: '2026-12-05'
+    reason: 'the Mistral free key answers every call HTTP 429 with x-ratelimit-limit-req-minute: 0 (measured 2026-10-14 and again 2026-12-05, d-fe3b78); the route cannot run until a working key is registered'
   openai_available_models_env: MISTRAL_MODELS
   prompt_template_path: players/prompts/open_practices_repro.txt
   confidence_strategy: native
@@ -1725,6 +1737,9 @@
   openai_model: ministral-14b-2512
   openai_base_url_env: MISTRAL_BASE_URL
   openai_api_key_env: MISTRAL_API_KEY
+  retired:
+    since: '2026-12-05'
+    reason: 'the Mistral free key answers every call HTTP 429 with x-ratelimit-limit-req-minute: 0 (measured 2026-10-14 and again 2026-12-05, d-fe3b78); the route cannot run until a working key is registered'
   openai_available_models_env: MISTRAL_MODELS
   prompt_template_path: players/prompts/open_practices_repro.txt
   confidence_strategy: native
@@ -1738,6 +1753,9 @@
   openai_model: mistral-large-latest
   openai_base_url_env: MISTRAL_BASE_URL
   openai_api_key_env: MISTRAL_API_KEY
+  retired:
+    since: '2026-12-05'
+    reason: 'the Mistral free key answers every call HTTP 429 with x-ratelimit-limit-req-minute: 0 (measured 2026-10-14 and again 2026-12-05, d-fe3b78); the route cannot run until a working key is registered'
   openai_available_models_env: MISTRAL_MODELS
   prompt_template_path: players/prompts/pcurve_evidential.txt
   confidence_strategy: native
@@ -1750,6 +1768,9 @@
   openai_model: mistral-large-latest
   openai_base_url_env: MISTRAL_BASE_URL
   openai_api_key_env: MISTRAL_API_KEY
+  retired:
+    since: '2026-12-05'
+    reason: 'the Mistral free key answers every call HTTP 429 with x-ratelimit-limit-req-minute: 0 (measured 2026-10-14 and again 2026-12-05, d-fe3b78); the route cannot run until a working key is registered'
   openai_available_models_env: MISTRAL_MODELS
   prompt_template_path: players/prompts/power_reporting.txt
   confidence_strategy: native
@@ -1762,6 +1783,9 @@
   openai_model: mistral-large-latest
   openai_base_url_env: MISTRAL_BASE_URL
   openai_api_key_env: MISTRAL_API_KEY
+  retired:
+    since: '2026-12-05'
+    reason: 'the Mistral free key answers every call HTTP 429 with x-ratelimit-limit-req-minute: 0 (measured 2026-10-14 and again 2026-12-05, d-fe3b78); the route cannot run until a working key is registered'
   openai_available_models_env: MISTRAL_MODELS
   prompt_template_path: players/prompts/prereg_extraction.txt
   confidence_strategy: native
@@ -1774,6 +1798,9 @@
   openai_model: mistral-large-latest
   openai_base_url_env: MISTRAL_BASE_URL
   openai_api_key_env: MISTRAL_API_KEY
+  retired:
+    since: '2026-12-05'
+    reason: 'the Mistral free key answers every call HTTP 429 with x-ratelimit-limit-req-minute: 0 (measured 2026-10-14 and again 2026-12-05, d-fe3b78); the route cannot run until a working key is registered'
   openai_available_models_env: MISTRAL_MODELS
   prompt_template_path: players/prompts/publication_bias_v2.txt
   confidence_strategy: native
@@ -1786,6 +1813,9 @@
   openai_model: mistral-large-latest
   openai_base_url_env: MISTRAL_BASE_URL
   openai_api_key_env: MISTRAL_API_KEY
+  retired:
+    since: '2026-12-05'
+    reason: 'the Mistral free key answers every call HTTP 429 with x-ratelimit-limit-req-minute: 0 (measured 2026-10-14 and again 2026-12-05, d-fe3b78); the route cannot run until a working key is registered'
   openai_available_models_env: MISTRAL_MODELS
   prompt_template_path: players/prompts/reference_integrity.txt
   confidence_strategy: native
@@ -1798,6 +1828,9 @@
   openai_model: mistral-large-latest
   openai_base_url_env: MISTRAL_BASE_URL
   openai_api_key_env: MISTRAL_API_KEY
+  retired:
+    since: '2026-12-05'
+    reason: 'the Mistral free key answers every call HTTP 429 with x-ratelimit-limit-req-minute: 0 (measured 2026-10-14 and again 2026-12-05, d-fe3b78); the route cannot run until a working key is registered'
   openai_available_models_env: MISTRAL_MODELS
   prompt_template_path: players/prompts/reporting_completeness.txt
   confidence_strategy: native
@@ -1810,6 +1843,9 @@
   openai_model: mistral-large-latest
   openai_base_url_env: MISTRAL_BASE_URL
   openai_api_key_env: MISTRAL_API_KEY
+  retired:
+    since: '2026-12-05'
+    reason: 'the Mistral free key answers every call HTTP 429 with x-ratelimit-limit-req-minute: 0 (measured 2026-10-14 and again 2026-12-05, d-fe3b78); the route cannot run until a working key is registered'
   openai_available_models_env: MISTRAL_MODELS
   prompt_template_path: players/prompts/sprite_plausibility_v2.txt
   confidence_strategy: native
@@ -1822,6 +1858,9 @@
   openai_model: mistral-large-latest
   openai_base_url_env: MISTRAL_BASE_URL
   openai_api_key_env: MISTRAL_API_KEY
+  retired:
+    since: '2026-12-05'
+    reason: 'the Mistral free key answers every call HTTP 429 with x-ratelimit-limit-req-minute: 0 (measured 2026-10-14 and again 2026-12-05, d-fe3b78); the route cannot run until a working key is registered'
   openai_available_models_env: MISTRAL_MODELS
   prompt_template_path: players/prompts/transparency_statements.txt
   confidence_strategy: native
@@ -1834,6 +1873,9 @@
   openai_model: mistral-large-latest
   openai_base_url_env: MISTRAL_BASE_URL
   openai_api_key_env: MISTRAL_API_KEY
+  retired:
+    since: '2026-12-05'
+    reason: 'the Mistral free key answers every call HTTP 429 with x-ratelimit-limit-req-minute: 0 (measured 2026-10-14 and again 2026-12-05, d-fe3b78); the route cannot run until a working key is registered'
   openai_available_models_env: MISTRAL_MODELS
   prompt_template_path: players/prompts/zcurve_evidential.txt
   confidence_strategy: native
@@ -1846,6 +1888,9 @@
   openai_model: mistral-large-latest
   openai_base_url_env: MISTRAL_BASE_URL
   openai_api_key_env: MISTRAL_API_KEY
+  retired:
+    since: '2026-12-05'
+    reason: 'the Mistral free key answers every call HTTP 429 with x-ratelimit-limit-req-minute: 0 (measured 2026-10-14 and again 2026-12-05, d-fe3b78); the route cannot run until a working key is registered'
   openai_available_models_env: MISTRAL_MODELS
   prompt_template_path: players/prompts/grim_consistency.txt
   confidence_strategy: native
@@ -2094,6 +2139,9 @@
   instrument: nvidia-nim-nemotron-3-super-120b-a12b-nothink
   adapter_class: OpenAIChatCompletionsAdapter
   openai_model: nvidia/nemotron-3-super-120b-a12b
+  retired:
+    since: '2026-12-05'
+    reason: NVIDIA NIM answers HTTP 410 Gone for nvidia/nemotron-3-super-120b-a12b (1-token chat probe 2026-12-05, d-3072a9); published records stay, the route cannot be re-run
   openai_extra_body:
     chat_template_kwargs:
       enable_thinking: false
@@ -2109,6 +2157,9 @@
   instrument: nvidia-nim-nemotron-3-super-120b-a12b-nothink
   adapter_class: OpenAIChatCompletionsAdapter
   openai_model: nvidia/nemotron-3-super-120b-a12b
+  retired:
+    since: '2026-12-05'
+    reason: NVIDIA NIM answers HTTP 410 Gone for nvidia/nemotron-3-super-120b-a12b (1-token chat probe 2026-12-05, d-3072a9); published records stay, the route cannot be re-run
   openai_extra_body:
     chat_template_kwargs:
       enable_thinking: false
@@ -2124,6 +2175,9 @@
   instrument: nvidia-nim-nemotron-3-super-120b-a12b-nothink
   adapter_class: OpenAIChatCompletionsAdapter
   openai_model: nvidia/nemotron-3-super-120b-a12b
+  retired:
+    since: '2026-12-05'
+    reason: NVIDIA NIM answers HTTP 410 Gone for nvidia/nemotron-3-super-120b-a12b (1-token chat probe 2026-12-05, d-3072a9); published records stay, the route cannot be re-run
   openai_extra_body:
     chat_template_kwargs:
       enable_thinking: false
@@ -2139,6 +2193,9 @@
   instrument: nvidia-nim-nemotron-3-super-120b-a12b-nothink
   adapter_class: OpenAIChatCompletionsAdapter
   openai_model: nvidia/nemotron-3-super-120b-a12b
+  retired:
+    since: '2026-12-05'
+    reason: NVIDIA NIM answers HTTP 410 Gone for nvidia/nemotron-3-super-120b-a12b (1-token chat probe 2026-12-05, d-3072a9); published records stay, the route cannot be re-run
   openai_extra_body:
     chat_template_kwargs:
       enable_thinking: false
@@ -2154,6 +2211,9 @@
   instrument: nvidia-nim-nemotron-3-super-120b-a12b-nothink
   adapter_class: OpenAIChatCompletionsAdapter
   openai_model: nvidia/nemotron-3-super-120b-a12b
+  retired:
+    since: '2026-12-05'
+    reason: NVIDIA NIM answers HTTP 410 Gone for nvidia/nemotron-3-super-120b-a12b (1-token chat probe 2026-12-05, d-3072a9); published records stay, the route cannot be re-run
   openai_extra_body:
     chat_template_kwargs:
       enable_thinking: false
@@ -2169,6 +2229,9 @@
   instrument: nvidia-nim-nemotron-3-super-120b-a12b-nothink
   adapter_class: OpenAIChatCompletionsAdapter
   openai_model: nvidia/nemotron-3-super-120b-a12b
+  retired:
+    since: '2026-12-05'
+    reason: NVIDIA NIM answers HTTP 410 Gone for nvidia/nemotron-3-super-120b-a12b (1-token chat probe 2026-12-05, d-3072a9); published records stay, the route cannot be re-run
   openai_extra_body:
     chat_template_kwargs:
       enable_thinking: false
@@ -2184,6 +2247,9 @@
   instrument: nvidia-nim-nemotron-3-super-120b-a12b-nothink
   adapter_class: OpenAIChatCompletionsAdapter
   openai_model: nvidia/nemotron-3-super-120b-a12b
+  retired:
+    since: '2026-12-05'
+    reason: NVIDIA NIM answers HTTP 410 Gone for nvidia/nemotron-3-super-120b-a12b (1-token chat probe 2026-12-05, d-3072a9); published records stay, the route cannot be re-run
   openai_extra_body:
     chat_template_kwargs:
       enable_thinking: false
@@ -2199,6 +2265,9 @@
   instrument: nvidia-nim-nemotron-3-super-120b-a12b-nothink
   adapter_class: OpenAIChatCompletionsAdapter
   openai_model: nvidia/nemotron-3-super-120b-a12b
+  retired:
+    since: '2026-12-05'
+    reason: NVIDIA NIM answers HTTP 410 Gone for nvidia/nemotron-3-super-120b-a12b (1-token chat probe 2026-12-05, d-3072a9); published records stay, the route cannot be re-run
   openai_extra_body:
     chat_template_kwargs:
       enable_thinking: false
@@ -2214,6 +2283,9 @@
   instrument: nvidia-nim-nemotron-3-super-120b-a12b-nothink
   adapter_class: OpenAIChatCompletionsAdapter
   openai_model: nvidia/nemotron-3-super-120b-a12b
+  retired:
+    since: '2026-12-05'
+    reason: NVIDIA NIM answers HTTP 410 Gone for nvidia/nemotron-3-super-120b-a12b (1-token chat probe 2026-12-05, d-3072a9); published records stay, the route cannot be re-run
   openai_extra_body:
     chat_template_kwargs:
       enable_thinking: false
@@ -2229,6 +2301,9 @@
   instrument: nvidia-nim-nemotron-3-super-120b-a12b-nothink
   adapter_class: OpenAIChatCompletionsAdapter
   openai_model: nvidia/nemotron-3-super-120b-a12b
+  retired:
+    since: '2026-12-05'
+    reason: NVIDIA NIM answers HTTP 410 Gone for nvidia/nemotron-3-super-120b-a12b (1-token chat probe 2026-12-05, d-3072a9); published records stay, the route cannot be re-run
   openai_extra_body:
     chat_template_kwargs:
       enable_thinking: false
@@ -2244,6 +2319,9 @@
   instrument: nvidia-nim-nemotron-3-super-120b-a12b-nothink
   adapter_class: OpenAIChatCompletionsAdapter
   openai_model: nvidia/nemotron-3-super-120b-a12b
+  retired:
+    since: '2026-12-05'
+    reason: NVIDIA NIM answers HTTP 410 Gone for nvidia/nemotron-3-super-120b-a12b (1-token chat probe 2026-12-05, d-3072a9); published records stay, the route cannot be re-run
   openai_extra_body:
     chat_template_kwargs:
       enable_thinking: false
@@ -2259,6 +2337,9 @@
   instrument: nvidia-nim-nemotron-3-super-120b-a12b-nothink
   adapter_class: OpenAIChatCompletionsAdapter
   openai_model: nvidia/nemotron-3-super-120b-a12b
+  retired:
+    since: '2026-12-05'
+    reason: NVIDIA NIM answers HTTP 410 Gone for nvidia/nemotron-3-super-120b-a12b (1-token chat probe 2026-12-05, d-3072a9); published records stay, the route cannot be re-run
   openai_extra_body:
     chat_template_kwargs:
       enable_thinking: false
@@ -2274,6 +2355,9 @@
   instrument: nvidia-nim-nemotron-3-super-120b-a12b-nothink
   adapter_class: OpenAIChatCompletionsAdapter
   openai_model: nvidia/nemotron-3-super-120b-a12b
+  retired:
+    since: '2026-12-05'
+    reason: NVIDIA NIM answers HTTP 410 Gone for nvidia/nemotron-3-super-120b-a12b (1-token chat probe 2026-12-05, d-3072a9); published records stay, the route cannot be re-run
   openai_extra_body:
     chat_template_kwargs:
       enable_thinking: false
@@ -2289,6 +2373,9 @@
   instrument: nvidia-nim-nemotron-3-super-120b-a12b-nothink
   adapter_class: OpenAIChatCompletionsAdapter
   openai_model: nvidia/nemotron-3-super-120b-a12b
+  retired:
+    since: '2026-12-05'
+    reason: NVIDIA NIM answers HTTP 410 Gone for nvidia/nemotron-3-super-120b-a12b (1-token chat probe 2026-12-05, d-3072a9); published records stay, the route cannot be re-run
   openai_extra_body:
     chat_template_kwargs:
       enable_thinking: false
@@ -2304,6 +2391,9 @@
   instrument: nvidia-nim-nemotron-3-super-120b-a12b-nothink
   adapter_class: OpenAIChatCompletionsAdapter
   openai_model: nvidia/nemotron-3-super-120b-a12b
+  retired:
+    since: '2026-12-05'
+    reason: NVIDIA NIM answers HTTP 410 Gone for nvidia/nemotron-3-super-120b-a12b (1-token chat probe 2026-12-05, d-3072a9); published records stay, the route cannot be re-run
   openai_extra_body:
     chat_template_kwargs:
       enable_thinking: false
@@ -2319,6 +2409,9 @@
   instrument: nvidia-nim-nemotron-3-super-120b-a12b-nothink
   adapter_class: OpenAIChatCompletionsAdapter
   openai_model: nvidia/nemotron-3-super-120b-a12b
+  retired:
+    since: '2026-12-05'
+    reason: NVIDIA NIM answers HTTP 410 Gone for nvidia/nemotron-3-super-120b-a12b (1-token chat probe 2026-12-05, d-3072a9); published records stay, the route cannot be re-run
   openai_extra_body:
     chat_template_kwargs:
       enable_thinking: false
@@ -2334,6 +2427,9 @@
   instrument: nvidia-nim-nemotron-3-super-120b-a12b-nothink
   adapter_class: OpenAIChatCompletionsAdapter
   openai_model: nvidia/nemotron-3-super-120b-a12b
+  retired:
+    since: '2026-12-05'
+    reason: NVIDIA NIM answers HTTP 410 Gone for nvidia/nemotron-3-super-120b-a12b (1-token chat probe 2026-12-05, d-3072a9); published records stay, the route cannot be re-run
   openai_extra_body:
     chat_template_kwargs:
       enable_thinking: false
@@ -4479,6 +4575,9 @@
   openai_model: mistral-small-latest
   openai_base_url_env: MISTRAL_BASE_URL
   openai_api_key_env: MISTRAL_API_KEY
+  retired:
+    since: '2026-12-05'
+    reason: 'the Mistral free key answers every call HTTP 429 with x-ratelimit-limit-req-minute: 0 (measured 2026-10-14 and again 2026-12-05, d-fe3b78); the route cannot run until a working key is registered'
   openai_available_models_env: MISTRAL_MODELS
   document_to_text: pdftotext
   prompt_template_path: players/prompts/pdf_reference_parsing_text.txt
@@ -4492,6 +4591,9 @@
   openai_model: ministral-14b-2512
   openai_base_url_env: MISTRAL_BASE_URL
   openai_api_key_env: MISTRAL_API_KEY
+  retired:
+    since: '2026-12-05'
+    reason: 'the Mistral free key answers every call HTTP 429 with x-ratelimit-limit-req-minute: 0 (measured 2026-10-14 and again 2026-12-05, d-fe3b78); the route cannot run until a working key is registered'
   openai_available_models_env: MISTRAL_MODELS
   document_to_text: pdftotext
   prompt_template_path: players/prompts/pdf_reference_parsing_text.txt
@@ -4504,6 +4606,9 @@
   instrument: nvidia-nim-nemotron-3-super-120b-a12b-nothink
   adapter_class: OpenAIChatCompletionsAdapter
   openai_model: nvidia/nemotron-3-super-120b-a12b
+  retired:
+    since: '2026-12-05'
+    reason: NVIDIA NIM answers HTTP 410 Gone for nvidia/nemotron-3-super-120b-a12b (1-token chat probe 2026-12-05, d-3072a9); published records stay, the route cannot be re-run
   openai_base_url_env: NVIDIA_NIM_BASE_URL
   openai_api_key_env: NVIDIA_NIM_API_KEY
   openai_available_models_env: NVIDIA_NIM_MODELS
@@ -4591,6 +4696,9 @@
   openai_model: mistral-small-latest
   openai_base_url_env: MISTRAL_BASE_URL
   openai_api_key_env: MISTRAL_API_KEY
+  retired:
+    since: '2026-12-05'
+    reason: 'the Mistral free key answers every call HTTP 429 with x-ratelimit-limit-req-minute: 0 (measured 2026-10-14 and again 2026-12-05, d-fe3b78); the route cannot run until a working key is registered'
   openai_available_models_env: MISTRAL_MODELS
   document_to_text: pdftotext
   prompt_template_path: players/prompts/pdf_citation_matching_text.txt
@@ -4604,6 +4712,9 @@
   openai_model: ministral-14b-2512
   openai_base_url_env: MISTRAL_BASE_URL
   openai_api_key_env: MISTRAL_API_KEY
+  retired:
+    since: '2026-12-05'
+    reason: 'the Mistral free key answers every call HTTP 429 with x-ratelimit-limit-req-minute: 0 (measured 2026-10-14 and again 2026-12-05, d-fe3b78); the route cannot run until a working key is registered'
   openai_available_models_env: MISTRAL_MODELS
   document_to_text: pdftotext
   prompt_template_path: players/prompts/pdf_citation_matching_text.txt
@@ -4616,6 +4727,9 @@
   instrument: nvidia-nim-nemotron-3-super-120b-a12b-nothink
   adapter_class: OpenAIChatCompletionsAdapter
   openai_model: nvidia/nemotron-3-super-120b-a12b
+  retired:
+    since: '2026-12-05'
+    reason: NVIDIA NIM answers HTTP 410 Gone for nvidia/nemotron-3-super-120b-a12b (1-token chat probe 2026-12-05, d-3072a9); published records stay, the route cannot be re-run
   openai_base_url_env: NVIDIA_NIM_BASE_URL
   openai_api_key_env: NVIDIA_NIM_API_KEY
   openai_available_models_env: NVIDIA_NIM_MODELS
@@ -10412,6 +10526,9 @@
     reason: new player under the recovery regime; awaiting blinded audit
   adapter_class: OpenAIChatCompletionsAdapter
   openai_model: nvidia/nemotron-3-super-120b-a12b
+  retired:
+    since: '2026-12-05'
+    reason: NVIDIA NIM answers HTTP 410 Gone for nvidia/nemotron-3-super-120b-a12b (1-token chat probe 2026-12-05, d-3072a9); published records stay, the route cannot be re-run
   openai_base_url_env: NVIDIA_NIM_BASE_URL
   openai_api_key_env: NVIDIA_NIM_API_KEY
   openai_available_models_env: NVIDIA_NIM_MODELS
@@ -10513,6 +10630,9 @@
     reason: new player under the recovery regime; awaiting blinded audit
   adapter_class: OpenAIChatCompletionsAdapter
   openai_model: openai/gpt-oss-20b
+  retired:
+    since: '2026-12-05'
+    reason: NVIDIA NIM answers HTTP 410 Gone for openai/gpt-oss-20b (1-token chat probe 2026-12-05, d-3072a9); published records stay, the route cannot be re-run
   openai_base_url_env: NVIDIA_NIM_BASE_URL
   openai_api_key_env: NVIDIA_NIM_API_KEY
   openai_available_models_env: NVIDIA_NIM_MODELS
@@ -13497,6 +13617,9 @@
   instrument: nim-llama-3-2-90b-vision
   adapter_class: OpenAIChatCompletionsAdapter
   openai_model: meta/llama-3.2-90b-vision-instruct
+  retired:
+    since: '2026-12-05'
+    reason: NVIDIA NIM answers HTTP 410 Gone for meta/llama-3.2-90b-vision-instruct (1-token chat probe 2026-12-05, d-3072a9); published records stay, the route cannot be re-run
   openai_base_url_env: NVIDIA_NIM_BASE_URL
   openai_api_key_env: NVIDIA_NIM_API_KEY
   openai_temperature: 0
@@ -13579,6 +13702,9 @@
   openai_model: ministral-14b-2512
   openai_base_url_env: MISTRAL_BASE_URL
   openai_api_key_env: MISTRAL_API_KEY
+  retired:
+    since: '2026-12-05'
+    reason: 'the Mistral free key answers every call HTTP 429 with x-ratelimit-limit-req-minute: 0 (measured 2026-10-14 and again 2026-12-05, d-fe3b78); the route cannot run until a working key is registered'
   openai_temperature: 0
   openai_extra_body:
     max_tokens: 4096

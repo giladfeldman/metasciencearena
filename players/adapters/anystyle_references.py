@@ -171,6 +171,13 @@ class AnystyleReferencesAdapter(PlayerAdapter):
             return None
         return f"anystyle-{eng.group(1)}" + (f"-cli-{cli.group(1)}" if cli else "")
 
+    def version_absence_reason(self):
+        from framework.player_adapter import VERSION_ABSENT_PROBE_FAILED, VersionAbsence
+
+        # resolved_tool_version() returns None only when the probe itself failed.
+        return VersionAbsence(VERSION_ABSENT_PROBE_FAILED,
+                              "the `anystyle --version` probe returned nothing or failed; is the AnyStyle CLI (or its container) installed? See players/docker/README.md")
+
     def play_task(self, envelope: dict, *, timeout_s: int) -> dict:
         pdf_bytes = base64.b64decode(envelope["input"]["document_bytes_b64"])
         tmp_dir = Path.cwd() / ".tmp_pdfs"

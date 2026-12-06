@@ -23,6 +23,11 @@ reportlab==4.5.0
 requests==2.33.1
 scipy==1.17.1
 
+# Dev extras (pyproject `[dev]`): the mirror gate's test suite (sync_public_mirror.sh) needs them, and a venv
+# built from this lock alone could not run it (d-34c635). tests/test_lock_covers_dev_extras.py keeps this in step.
+pytest==9.0.3
+pydantic==2.13.4
+
 # --- docpluck: pinned by COMMIT, not by version and not by tag ---------------
 # Added 2026-08-22. docpluck produces PUBLISHED benchmark rows (the
 # `docpluck-2.4.137-*` players) and before 2026-08-22 was pinned NOWHERE: absent from
